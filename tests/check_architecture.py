@@ -11,6 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 PURE_DIRS = (
     "module/control_authority",
+    "module/gimbal_servo", "module/gimbal_trajectory", "module/dm_mit",
     "module/parameter_store",
     "module/vofa", "module/speed_ready", "module/dbus_input",
     "module/yaw_rate", "module/dm_velocity", "application/gimbal_control",
@@ -20,6 +21,8 @@ PURE_DIRS = (
     "application/robot_cmd",
 )
 PURE_FILES = (
+    "module/master_machine/vision_protocol_26.c",
+    "module/master_machine/vision_protocol_26.h",
     "application/parameters/friction_profile.c",
     "application/parameters/friction_profile.h",
     "application/friction_bench/friction_control.c",
@@ -79,12 +82,13 @@ def main():
             if path in pure and include:
                 header = include[1].split("/")[-1]
                 if label.startswith("application/gimbal_control/") and header in (
-                    "dbus_input.h", "gimbal_remote.h", "remote_control.h", "robot_cmd.h",
+                    "dbus_input.h", "gimbal_remote.h", "dual_remote.h", "gimbal_vision.h",
+                    "remote_control.h", "robot_cmd.h",
                     "vofa.h", "gimbal.h",
                 ):
                     errors.append(f"{label}:{line}: command-source dependency in actuator core")
                 if label.startswith("application/robot_cmd/") and header in (
-                    "gimbal_control.h", "dm_velocity.h", "yaw_rate.h", "gimbal.h",
+                    "gimbal_control.h", "dual_gimbal.h", "dm_velocity.h", "dm_mit.h", "gimbal_servo.h", "yaw_rate.h", "gimbal.h",
                     "dji_speed_group.h", "runtime_events.h", "friction.h", "friction_control.h",
                 ):
                     errors.append(f"{label}:{line}: actuator/runtime dependency in command producer")

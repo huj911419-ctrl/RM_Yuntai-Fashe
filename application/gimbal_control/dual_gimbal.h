@@ -1,0 +1,107 @@
+/** @file dual_gimbal.h
+ * @brief Single-owner dual-axis torque control and authorization contract. */
+#ifndef DUAL_GIMBAL_H
+#define DUAL_GIMBAL_H
+
+#include "dual_gimbal_types.h"
+#include "gimbal_servo.h"
+#include "gimbal_trajectory.h"
+#include "attitude.h"
+
+typedef struct
+{
+    GimbalServoConfig_s servo;
+    GimbalTrajectoryConfig_s trajectory;
+    bool limit_enabled;             /* Required for Pitch; optional continuous Yaw. */
+    float mechanical_min_rad;       /* Joint relative to base, calibrated encoder. */
+    float mechanical_max_rad;
+    float soft_margin_rad;
+    float maximum_measured_rate_rad_s;
+    float maximum_temperature_c;
+    float maximum_tracking_error_rad;
+} DualGimbalAxisConfig_s;
+
+typedef struct
+{
+    DualGimbalAxisConfig_s axis[GIMBAL_AXES];
+    uint32_t max_step_ms;
+    uint32_t remote_timeout_ms;
+    uint32_t imu_timeout_ms;
+    uint32_t motor_timeout_ms;
+    uint32_t vision_timeout_ms;
+    bool hardware_confirmed;        /* IDs, units, directions, limits, torque budget. */
+    bool velocity_feedforward;
+    bool acceleration_feedforward;
+} DualGimbalConfig_s;
+
+typedef struct
+{
+    double angle_rad[GIMBAL_AXES];   /* IMU, relative inertial frame. */
+    float rate_rad_s[GIMBAL_AXES];   /* ZYX Euler derivatives from body rates. */
+    float mechanical_rad[GIMBAL_AXES]; /* NOT interchangeable with inertial angles. */
+    float temperature_c[GIMBAL_AXES];
+    uint32_t attitude_ms;
+    uint32_t motor_ms[GIMBAL_AXES];
+    uint32_t reference_id;
+    uint8_t drive_ready_mask;       /* Confirmed MIT mode, feedback and drive health. */
+    bool attitude_valid;
+    bool installation_confirmed;   /* Both axes observable; rigidly on Pitch platform. */
+} DualGimbalFeedback_s;
+
+enum
+{
+    DUAL_FAULT_CONFIG = 1U,
+    DUAL_FAULT_REMOTE = 2U,
+    DUAL_FAULT_IMU = 4U,
+    DUAL_FAULT_MOTOR = 8U,
+    DUAL_FAULT_TIMING = 16U,
+    DUAL_FAULT_LIMIT = 32U,
+    DUAL_FAULT_DATA = 64U,
+    DUAL_FAULT_REFERENCE = 128U,
+    DUAL_FAULT_VISION = 256U,
+    DUAL_FAULT_TRACKING = 512U
+};
+
+typedef struct
+{
+    GimbalTrajectory_s reference[GIMBAL_AXES];
+    GimbalServoOutput_s axis[GIMBAL_AXES];
+    uint32_t sample_ms;
+    uint32_t fault;
+    uint8_t enabled_mask;          /* Software request only, never drive-ON evidence. */
+    DualGimbalMode_e mode;
+    bool needs_off;
+} DualGimbalStatus_s;
+
+typedef struct
+{
+    DualGimbalConfig_s config;
+    GimbalServo_s servo[GIMBAL_AXES];
+    DualGimbalStatus_s status;
+    uint32_t last_ms;
+    uint32_t reference_id;
+    uint8_t previous_axes;
+    DualGimbalMode_e previous_mode;
+    bool have_step;
+    bool configured;
+    bool off_seen;
+} DualGimbal_s;
+
+/** Pure, instance-based single owner. Config copied; no HAL, DBUS or CAN access.
+ * Default/zero config fails closed. This is a candidate MIT torque controller,
+ * NOT the currently deployed velocity-mode bench. Units are JOINT rad/rad/s/Nm. */
+bool DualGimbalInit(DualGimbal_s *gimbal, const DualGimbalConfig_s *config);
+/** Call once per control cycle. RC authorization is required even in AUTO.
+ * Faults latch; fresh healthy centered OFF clears runtime faults, then a new
+ * active selection is required. Axis changes require OFF. Mode changes capture
+ * actual pose, reset PI and trajectory; AUTO loss disables, never auto-restarts.
+ * Feed output to an independently guarded/confirmed MIT adapter only. */
+bool DualGimbalStep(DualGimbal_s *gimbal, const DualGimbalRequest_s *request,
+                    const GimbalVisionTarget_s *vision, const DualGimbalFeedback_s *feedback,
+                    uint32_t now_ms);
+/** Converts one valid ZYX IMU snapshot, preserving its timestamp. Does not fill
+ * motor data/installation/drive-ready flags. Rejects Euler singularities. */
+bool DualGimbalSetAttitude(DualGimbalFeedback_s *feedback, const AttitudeOutput_s *attitude,
+                           uint32_t reference_id, float minimum_cos_pitch);
+
+#endif

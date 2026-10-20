@@ -51,6 +51,19 @@ target_include_directories(portable_control PUBLIC
     ${REPO}/application/robot_cmd
     ${REPO}/application/friction_bench)
 
+target_sources(portable_control PRIVATE
+    ${REPO}/module/gimbal_servo/gimbal_servo.c
+    ${REPO}/module/gimbal_trajectory/gimbal_trajectory.c
+    ${REPO}/module/dm_mit/dm_mit.c
+    ${REPO}/application/gimbal_control/dual_gimbal.c
+    ${REPO}/application/robot_cmd/dual_remote.c
+    ${REPO}/application/robot_cmd/gimbal_vision.c
+    ${REPO}/module/master_machine/vision_protocol_26.c
+    ${REPO}/module/referee/crc_ref.c)
+target_include_directories(portable_control PUBLIC
+    ${REPO}/module/gimbal_servo ${REPO}/module/gimbal_trajectory
+    ${REPO}/module/dm_mit ${REPO}/module/master_machine ${REPO}/module/referee)
+
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(portable_control PRIVATE -Wall -Wextra -Werror -pedantic)
     target_link_libraries(portable_control PUBLIC m)
@@ -64,6 +77,13 @@ function(control_test name)
     target_compile_options(${name} PRIVATE -Wall -Wextra -Werror -pedantic -UNDEBUG)
     add_test(NAME ${name} COMMAND ${name})
 endfunction()
+
+control_test(gimbal_servo ${REPO}/tests/gimbal_dual/test_servo.c)
+control_test(dual_gimbal ${REPO}/tests/gimbal_dual/test_dual.c)
+target_include_directories(dual_gimbal PRIVATE ${REPO}/application/gimbal_bench)
+control_test(dual_gimbal_inputs ${REPO}/tests/gimbal_dual/test_inputs.c)
+control_test(dm_mit ${REPO}/tests/gimbal_dual/test_mit.c)
+control_test(dual_gimbal_simulation ${REPO}/tests/gimbal_dual/test_simulation.c)
 
 control_test(vofa ${REPO}/tests/vofa/test_vofa.c)
 control_test(control_authority ${REPO}/tests/control_authority/test_control_authority.c)
@@ -206,6 +226,7 @@ foreach(name diagnostics gimbal_application gimbal_imu friction_configured frict
 endforeach()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME gimbal_metrics COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/gimbal_dual/test_metrics.py)
 add_test(NAME profile_client COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/parameters/test_profiles.py)
 add_test(NAME architecture_boundaries COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/check_architecture.py)
 if(UNIX)

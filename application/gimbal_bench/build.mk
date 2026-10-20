@@ -36,3 +36,17 @@ C_INCLUDES += \
     -Iapplication/robot_cmd
 C_INCLUDES := $(filter-out -Iapplication/chassis -Iapplication/cmd -Iapplication/gimbal -Iapplication/shoot,$(C_INCLUDES))
 include application/diagnostics/build.mk
+
+# Candidate dual-axis core: compile-check on H723, deliberately no hardware
+# binding until both motors, IMU frame, joint limits and torque budget are verified.
+C_SOURCES += \
+    module/gimbal_servo/gimbal_servo.c \
+    module/gimbal_trajectory/gimbal_trajectory.c \
+    module/dm_mit/dm_mit.c \
+    application/gimbal_control/dual_gimbal.c \
+    application/robot_cmd/dual_remote.c \
+    application/robot_cmd/gimbal_vision.c \
+    module/master_machine/vision_protocol_26.c \
+    module/referee/crc_ref.c
+C_INCLUDES += -Imodule/gimbal_servo -Imodule/gimbal_trajectory -Imodule/dm_mit
+C_INCLUDES += -Imodule/master_machine -Imodule/referee

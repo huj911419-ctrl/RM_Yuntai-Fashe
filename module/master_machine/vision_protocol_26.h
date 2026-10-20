@@ -41,4 +41,8 @@ void VisionPackTxFrame(const Vision_Tx_Frame_s *frame, uint8_t *tx_buf, uint16_t
 
 uint8_t VisionUnpackRxFrame(const uint8_t *rx_buf, uint16_t rx_len, Vision_Rx_Frame_s *frame);
 
+/** Same wire format and first-valid-frame policy; sequence is optional. */
+uint8_t VisionUnpackRxFrameWithSequence(const uint8_t *rx_buf, uint16_t rx_len,
+                                       Vision_Rx_Frame_s *frame, uint8_t *sequence);
+
 #endif

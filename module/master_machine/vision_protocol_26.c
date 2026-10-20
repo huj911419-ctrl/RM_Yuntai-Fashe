@@ -35,16 +35,6 @@ enum
     PAYLOAD_LEN = 25,
 };
 
-static uint8_t VisionReadU8LE(const uint8_t *buffer)
-{
-    return (uint8_t)(buffer[0]);
-}
-
-static int8_t VisionReadI8LE(const uint8_t *buffer)
-{
-    return (int8_t)(buffer[0]);
-}
-
 static uint16_t VisionReadU16LE(const uint8_t *buffer)
 {
     return (uint16_t)(buffer[0] | ((uint16_t)buffer[1] << 8));
@@ -55,24 +45,13 @@ static int16_t VisionReadI16LE(const uint8_t *buffer)
     return (int16_t)(buffer[0] | ((uint16_t)buffer[1] << 8));
 }
 
-static uint32_t VisionReadU32LE(const uint8_t *buffer)
-{
-    uint32_t value;
-    memcpy(&value, buffer, sizeof(value));
-    return value;
-}
-
-static int32_t VisionReadI32LE(const uint8_t *buffer)
-{
-    int32_t value;
-    memcpy(&value, buffer, sizeof(value));
-    return value;
-}
-
 static float VisionReadF32LE(const uint8_t *buffer)
 {
+    uint32_t bits = (uint32_t)buffer[0] | ((uint32_t)buffer[1] << 8) |
+                    ((uint32_t)buffer[2] << 16) | ((uint32_t)buffer[3] << 24);
     float value;
-    memcpy(&value, buffer, sizeof(value));
+    _Static_assert(sizeof(float) == 4U, "Vision protocol requires binary32");
+    memcpy(&value, &bits, sizeof(value));
     return value;
 }
 
@@ -92,8 +71,12 @@ void VisionPackTxFrame(const Vision_Tx_Frame_s *frame, uint8_t *tx_buf, uint16_t
     *tx_len = VISION_READ_FRAME_LEN;
 }
 
-uint8_t VisionUnpackRxFrame(const uint8_t *rx_buf, uint16_t rx_len, Vision_Rx_Frame_s *frame)
+uint8_t VisionUnpackRxFrameWithSequence(const uint8_t *rx_buf, uint16_t rx_len, Vision_Rx_Frame_s *frame, uint8_t *sequence)
 {
+    if (rx_buf == NULL || frame == NULL)
+    {
+        return 0u;
+    }
     uint16_t offset;
     for (offset = 0; (uint32_t)offset + VISION_SEND_FRAME_LEN <= rx_len; offset++)
     {
@@ -104,27 +87,39 @@ uint8_t VisionUnpackRxFrame(const uint8_t *rx_buf, uint16_t rx_len, Vision_Rx_Fr
         uint16_t crc16_expect;
 
         if (p[SEND_IDX_SOF] != VISION_SEND_FRAME_SOF)
+        {
             continue;
+        }
 
         if (Get_CRC8_Check_Sum(p, SEND_IDX_CRC8, 0xffu) != p[SEND_IDX_CRC8])
+        {
             continue;
+        }
 
         data_len = VisionReadU16LE(&p[SEND_IDX_LEN_L]);
         if (data_len != PAYLOAD_LEN)
+        {
             continue;
+        }
 
         cmd_id = VisionReadU16LE(&p[SEND_IDX_CMD_L]);
         if (cmd_id != VISION_SEND_FRAME_CMD_ID)
+        {
             continue;
+        }
 
         if (p[SEND_IDX_PAYLOAD_START] != VISION_SEND_PAYLOAD_START ||
             p[SEND_IDX_PAYLOAD + PAYLOAD_IDX_END] != VISION_SEND_PAYLOAD_END)
+        {
             continue;
+        }
 
         crc16 = Get_CRC16_Check_Sum(p, VISION_SEND_FRAME_LEN - 2u, 0xffffu);
         crc16_expect = VisionReadU16LE(p + VISION_SEND_FRAME_LEN - 2u);
         if (crc16 != crc16_expect)
+        {
             continue;
+        }
 
         frame->pitch = VisionReadF32LE(&p[SEND_IDX_PAYLOAD + PAYLOAD_IDX_PITCH]);
         frame->yaw = VisionReadF32LE(&p[SEND_IDX_PAYLOAD + PAYLOAD_IDX_YAW]);
@@ -135,7 +130,16 @@ uint8_t VisionUnpackRxFrame(const uint8_t *rx_buf, uint16_t rx_len, Vision_Rx_Fr
         frame->enemy_kind = p[SEND_IDX_PAYLOAD + PAYLOAD_IDX_ENEMY_KIND];
         frame->enemy_x = VisionReadI16LE(&p[SEND_IDX_PAYLOAD + PAYLOAD_IDX_ENEMY_X]);
         frame->enemy_y = VisionReadI16LE(&p[SEND_IDX_PAYLOAD + PAYLOAD_IDX_ENEMY_Y]);
+        if (sequence != NULL)
+        {
+            *sequence = p[SEND_IDX_SEQ];
+        }
         return 1u;
     }
     return 0u;
+}
+
+uint8_t VisionUnpackRxFrame(const uint8_t *rx_buf, uint16_t rx_len, Vision_Rx_Frame_s *frame)
+{
+    return VisionUnpackRxFrameWithSequence(rx_buf, rx_len, frame, NULL);
 }
