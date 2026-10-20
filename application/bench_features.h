@@ -3,7 +3,7 @@
 
 /* 独立云台/摩擦轮工程的模块开关：1 开启，0 关闭，修改后重新编译烧录。
  * 默认保持原有功能。开关不等于运行命令，打开电机模块仍需正常解锁。
- * 不影响旧哨兵/步兵。详见 docs/architecture/module-switches.md。
+ * 不影响旧步兵。详见 docs/architecture/module-switches.md。
  * #ifndef 允许测试构建通过 -D 覆盖，不要在其他配置文件重复定义。 */
 
 /* 两套 bench 共用的调试功能。 */

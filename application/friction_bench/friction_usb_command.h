@@ -16,6 +16,11 @@ typedef enum
 } FrictionUsbResult_e;
 
 /** Diagnostic task only. Preserves set/pid/ramp syntax and mailbox semantics.
+ * line is a borrowed, NUL-terminated command without CR/LF. Numeric fields
+ * require space/tab separators; mask/wheel are unsigned decimal integers.
+ * Nonfinite, overflowing or underflowing floats and malformed tokens return
+ * SYNTAX without submitting control or tuning. now_ms is the caller's command
+ * timestamp in milliseconds, passed through to the control mailbox.
  * QUEUED acknowledges input only; motor status/applied tuning are separate.
  * off is a global sticky stop; selected USB ownership is retained.
  * The compatibility boolean API remains declared in friction.h. */

@@ -3,7 +3,7 @@
 统一入口：[`application/bench_features.h`](../../application/bench_features.h)。
 把对应 `#define` 的最后一个数字改成 **1 开启 / 0 关闭**，重新编译、烧录对应 bench 固件。
 默认全部为 1，保持此前功能选择；开启电机模块仍需原有运行命令、有效反馈和解锁流程。
-这是编译配置，不是 USB 命令或运行时热插拔。两个 bench 仍是两份固件，与旧哨兵/步兵独立。
+这是编译配置，不是 USB 命令或运行时热插拔。两个 bench 仍是两份固件，与旧步兵独立。
 
 ## 开关表
 
@@ -83,7 +83,9 @@ F1、F3 的 ID 可以继续为 0。协议编号仍为 F1/F2/F3，F2 不会因为
 make -f Makefile.gimbal BUILD_DIR=build/imu-raw "BENCH_DEFINES=-DBENCH_ENABLE_YAW=0 -DBENCH_ENABLE_REMOTE=0 -DBENCH_ENABLE_ATTITUDE=0"
 ```
 
-平时直接改头文件即可，Make 会根据头文件依赖重编译。命令行更换宏而复用旧构建目录时，Make 不会自动识别编译选项变化，因此要用独立目录或先清理对应构建。
+平时直接改头文件即可，Make 会根据头文件依赖重编译。命令行更换 `BENCH_DEFINES`、`OPT`、`DEBUG` 或编译器路径时，构建目录内的命令记录会触发对应重编译；恢复原配置也会重新生成，不再混用旧选项的目标文件。相同配置再次构建不会重复编译或链接。仅修改链接选项或链接脚本时只重新链接。
+
+独立目录仍适合保留多份固件、并行验证多个配置。同一个构建目录只能由一个 Make 进程使用；不要并发写入不同配置。若在原路径原地升级了工具链，或替换了链接使用的预编译库，请先清理对应构建目录。
 
 本轮验证入口仍为 [`tests/verify_offline.py`](../../tests/verify_offline.py)，新增模块关闭、单轮注册、固定编号调参、关闭设备无收发、关闭状态显示等组合。
 实际记录见 [本轮验证报告](../../.scratch/module-switches/verification.md)。软件测试/构建不代替接板确认。

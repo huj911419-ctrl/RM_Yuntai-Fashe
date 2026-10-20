@@ -10,7 +10,8 @@
  *   1. 通用消息契约：模块间通信用的枚举与结构体，与机器人种类无关，所有机器人共享。
  *   2. 参数选择：根据构建时宏引入对应机器人的专属物理参数头文件。
  *
- * 机器人种类由构建时宏决定：make ROBOT=sentry|infantry 会传入 -DROBOT_SENTRY / -DROBOT_INFANTRY。
+ * 旧步兵通过 make ROBOT=infantry 传入 -DROBOT_INFANTRY。
+ * 独立云台和摩擦轮应用使用各自的配置与命令接口，不引用本文件。
  * 机器人专属的物理参数请放在各自的 <robot>_def.h 中。
  */
 
@@ -101,12 +102,10 @@ typedef struct
 
 /* ========================= 机器人专属参数选择 ========================= */
 
-#if defined(ROBOT_SENTRY)
-#include "sentry_def.h" // 仅 sentry 参数
-#elif defined(ROBOT_INFANTRY)
+#if defined(ROBOT_INFANTRY)
 #include "infantry_def.h" // 仅 infantry 参数
 #else
-#error "未定义机器人类型：请通过 make ROBOT=sentry|infantry 传入 -DROBOT_*"
+#error "旧机器人模块需要通过 make ROBOT=infantry 传入 -DROBOT_INFANTRY"
 #endif
 
 #endif // !ROBOT_DEF_H

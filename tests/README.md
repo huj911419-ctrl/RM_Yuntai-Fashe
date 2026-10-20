@@ -66,16 +66,18 @@ ctest --test-dir build/host-tests --output-on-failure
 | speed_ready | 最终目标到位、连续时间、迟滞、样本间隔、方向/目标变化 |
 | gimbal_core | DBUS、斜坡/使能、DM 模式握手与故障锁定 |
 | gimbal_instances | 两个子系统实例不串状态、配置复制、非法配置禁止输出 |
-| gimbal_commands | 遥控方向/死区、同批停机保留、原始时间不续期；无需 DBUS 的执行链、非法角速度、空请求和时间回绕 |
+| gimbal_commands | DT7 左右拨杆/选轴、80/660 死区、双通道回中、HOLD/Pitch 拒绝、同批停机、短包/旧帧不续期；无需 DBUS 的执行链、非法角速度、空请求和时间回绕 |
 | attitude | 静止零偏/倾斜初始化、轴映射、已知旋转、多圈 Yaw、奇异位置、时序和非有限数据 |
 | bmi088_sensor | 真实传感器协议：配置回读、dummy 字节、SI/负温度、无新数据及错误锁定 |
 | imu_port | 真实 SPI 适配 + HAL 替身：片选、有限超时、错误传播与缓冲区保护 |
 | gimbal_imu | 完整采集→解算→快照链：校准授权、安装确认门槛、旧快照失效、采集故障 |
-| gimbal_application | 真实编排 + 模拟传输：掉线恢复、队列丢失、任务延迟、中途 IRQ 时间边界 |
+| gimbal_application | 真实编排 + 模拟传输：掉线恢复、队列丢失、任务延迟、中途 IRQ 时间边界、切轴/未支持模式/偏杆启用的失能与重新解锁 |
 | gimbal_port / gimbal_port_init_failure | 真实 IRQ 队列、溢出丢弃、UART 重启、初始化失败、CAN 类型过滤及发送失败 |
 | control_stress + 两个种子变体 | 每个种子 10 万步控制、1 万次 VOFA 轮询、50 万随机 DBUS 字节；数值边界和故障约束 |
 | friction_configured | 真实 DJI 驱动/PID + 模拟 HAL：电流分组、方向、到位、调参、初次停机确认 |
 | friction_unconfigured | 默认 ID 未配置时不注册、不驱动 |
+| friction_usb_syntax | USB 数字分隔符、无符号整数回绕、浮点溢出/下溢；拒绝输入不排队、不应用参数、不续期 |
+| firmware_incremental_build | POSIX + GNU Make：真实 Makefile 配合模拟工具，验证开关/优化/工具切换、链接脚本/目标列表变化、重复构建和应用隔离；不执行烧录 |
 | architecture_boundaries | 可移植代码不引入 HAL/RTOS/驱动内部依赖；命令源不控制电机、执行核心不解析遥控 |
 
 `portable_control` 构建时没有 HAL/RTOS/vendor include 路径，使用 C11 严格警告。
@@ -83,7 +85,11 @@ ctest --test-dir build/host-tests --output-on-failure
 架构检查只覆盖新维护的控制边界，不要求一次性重写整个旧工程；新增可移植模块时应更新检查范围。
 
 固件仍使用根 Makefile，分别运行 `make -f Makefile.gimbal`、`make -f Makefile.friction`、
-`make ROBOT=sentry`。这与主机测试是两个构建过程。
+`make ROBOT=infantry`。普通 `make` 默认选择摩擦轮。这与主机测试是两个构建过程。
+
+构建依赖回归在 Linux/macOS 检测到 Make 时加入 CTest，也可以单独运行
+`python tests/build_system/test_incremental.py`；脚本确认 GNU Make 后在临时目录执行并自动清理。
+它验证增量构建决定，不代替上述三种 ARM 固件编译。
 
 测试没有模拟电机物理响应、电气故障、真实 IRQ 延迟、串口 DMA 或 IMU 姿态误差。
 通过测试不代表已经完成实机控制验收。

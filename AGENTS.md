@@ -10,7 +10,7 @@
 - 当前已确认的 360° 水平轴是 DM-J4310。独立 `gimbal_bench` 使用参考工程的 CAN1/ESC_ID=0x000 速度模式和 UART5 DBUS；具体分层、测试与扩展边界见 `application/gimbal_bench/README.md`。不要把速度控制描述成已实现角度保持或 IMU 稳定控制。
 - 依据实际开源源码的分层调整见 `docs/architecture/open-source-review.md`。`application/robot_cmd/gimbal_remote` 独立负责 DBUS、通道/开关、方向和死区；`gimbal_control` 仅消费带原始时间戳的 `GimbalCommand_s`（电机侧 rad/s），不得重新引入遥控协议依赖。`YawRateStep` 现收 rad/s，状态快照分 `axis`/`remote`。保持同批停机不丢失、旧命令不续期、单控制任务所有者；多来源仲裁尚未实现。
 - 用户确认控制板随云台一起转动。板载 BMI088 的独立采集/姿态链见 `application/gimbal_bench/IMU.md`；轴向安装尚未确认，默认不可直接用于控制。纯 C 核心在 `module/bmi088_sensor`、`module/attitude` 和 `module/imu_sample`，SPI2 仅由 IMU 任务拥有；不与旧 INS/BMI088 同时驱动硬件。保持相对偏航、校准状态、过期和安装确认语义，不宣称六轴 IMU 提供无漂移绝对航向。
-- 用户的云台/发射应用与现有哨兵应用保持独立入口、配置和任务组织。可以复用明确的底层接口，但不得引入对哨兵业务状态或任务的依赖。
+- 旧哨兵应用已按用户要求删除。云台/发射应用继续使用独立入口、配置和任务组织；可以复用明确的底层接口，不得依赖旧机器人业务状态或任务。
 - 两套 bench 已分别接入原生 USB CDC 文本诊断，见 `application/diagnostics/README.md`。`module/text_console` 为可移植核心，`bsp/usb_console_port` 独占 CDC 回调和缓冲；必须在 Cube USB 初始化前绑定，不能混用旧 USBInit/CDC_Transmit_HS 或 VOFA 二进制输出。诊断只读应用快照，不能借查询刷新控制租约、使能电机或清故障。区分外设初始化、有效反馈、过期、未配置和未监测；GPIO 电源指令不等于实测供电。
 - 按职责分层：`bsp/` 管硬件与传输适配，`module/` 管可复用算法、驱动和协议，`application/` 管云台/摩擦轮业务及任务编排。通用算法和协议核心不依赖具体板卡、UART 编号或某个机器人应用。
 - 运行准备见 `application/runtime/README.md`：两套 bench 已接入状态变化历史（USB `events`，RAM 最近 32 条）及调用间隔统计；这些是只读观察，不改变控制权或恢复条件。`module/yaw_angle` 是已测试的连续角度→角速度 PI 核心，尚未接入电机链；组合前必须确认坐标、方向、零点参考编号及使能条件，不把核心测试通过说成已完成实机角度保持。
@@ -30,14 +30,14 @@ This is STM32H723 embedded RoboMaster controller firmware built from a CubeMX-st
 
 Build rules create their output directories with `mkdir -p`. Object, dependency and listing paths preserve source subdirectories to avoid basename collisions. Independent bench manifests live in `application/<bench>/build.mk`.
 
-The firmware is built per robot variant via the `ROBOT` variable (default `sentry`):
+The firmware is built per application via the `ROBOT` variable (default `friction_bench`). Supported values are `friction_bench`, `gimbal_bench`, and `infantry`:
 
-- `make -j ROBOT=sentry` / `make -j ROBOT=infantry`: builds `build/<robot>/Meta-Embedded-NG-<robot>.elf`, `.hex`, `.bin`, and the map file with `arm-none-eabi-gcc`. The `-j` flag enables parallel compilation (pass `-j<N>` to cap the job count, e.g. `-j8`). Each variant compiles into its own `build/<robot>/` subdirectory, so switching robots needs no `make clean`.
-- `make -j`: same as `make -j ROBOT=sentry` (the default variant).
+- `make -f Makefile.friction -j` / `make -f Makefile.gimbal -j` / `make -j ROBOT=infantry`: builds `build/<robot>/Meta-Embedded-NG-<robot>.elf`, `.hex`, `.bin`, and the map file with `arm-none-eabi-gcc`. The `-j` flag enables parallel compilation (pass `-j<N>` to cap the job count, e.g. `-j8`). Each application compiles into its own `build/<robot>/` subdirectory, so switching applications needs no `make clean`.
+- `make -j`: selects `friction_bench`, with the same default VOFA/RTT command switches as `Makefile.friction`. Explicit `BENCH_DEFINES` overrides remain available through the root Makefile for isolated builds.
 - `make clean`: removes the current variant's `build/<robot>/` directory (run per `ROBOT`).
 - `make -j GCC_PATH=/path/to/gcc-arm-none-eabi/bin`: builds with a specific GNU Arm toolchain without changing `PATH`.
 
-The robot type is selected at build time. Legacy sentry/infantry use `application/robot_def.h` and their params headers. New independent robot applications should compose portable subsystems in their own entry/task files and source manifest; do not copy sentry business state. Add a Makefile selection branch pointing to that manifest. See `docs/architecture/control-system.md` for current ownership and migration contracts.
+The application is selected at build time. Legacy infantry uses `application/robot_def.h` and its params header. New independent applications should compose portable subsystems in their own entry/task files and source manifest; do not copy legacy business state. Add a Makefile selection branch pointing to that manifest. See `docs/architecture/control-system.md` for current ownership and migration contracts.
 
 There is no repository-level flash target in the Makefile. Use the generated artifacts with the team debugger/programmer workflow.
 

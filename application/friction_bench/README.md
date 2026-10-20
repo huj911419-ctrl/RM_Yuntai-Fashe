@@ -3,7 +3,7 @@
 模块可单独开启/关闭：修改 [`bench_features.h`](../bench_features.h)。可只注册 F1、F2 或 F3，关闭轮不必填 ID，编号保持不变。具体操作见 [逐项验证配置](../../docs/architecture/module-switches.md)。
 
 本目标只控制 120° 布置的三只 M3508/C620。它有自己的应用入口、任务和参数，
-不编译或调用哨兵、步兵、底盘、云台、拨弹或自动发射应用。
+不编译或调用旧步兵、底盘、云台、拨弹或自动发射应用。
 复用 CubeMX 外设启动、FreeRTOS、BSP 和 DJI 驱动；没有另复制一套底层驱动。
 
 已提供 [转速就绪与运行状态](READINESS.md)：通用单通道判定与三轮状态组合分离，
@@ -26,11 +26,10 @@ USB控制需先发 `source usb`、`off`，待停机处理后每100ms发送原 `s
 在项目根目录执行：
 
 ```sh
-mkdir build
 make -f Makefile.friction -j8
 ```
 
-`build` 已存在时跳过创建。也可使用 `make ROBOT=friction_bench -j8`。
+输出目录会自动创建。也可使用 `make -j8` 或 `make ROBOT=friction_bench -j8`，默认模块配置相同。
 独立入口 `Makefile.friction` 固定选择本目标，产物位于：
 
 ```text
@@ -39,8 +38,7 @@ build/friction_bench/Meta-Embedded-NG-friction_bench.hex
 build/friction_bench/Meta-Embedded-NG-friction_bench.bin
 ```
 
-普通 `make` 仍遵循原工程默认值；编译台架请使用上面的专属命令。
-没有修改 `.ioc`、CubeMX 启动代码或哨兵/步兵目录。
+普通 `make` 默认构建本台架；独立入口 `Makefile.friction` 固定选择本目标。
 
 ## 填写配置
 

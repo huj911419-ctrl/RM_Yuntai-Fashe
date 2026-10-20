@@ -63,6 +63,77 @@ static void Tick(void)
     }
     FrictionTask();
 }
+
+static void TestCommandSyntax(void)
+{
+    static const char *const invalid[] =
+    {
+        "set 7+500+500+500",
+        "set 7 500+500+500",
+        "set 7 1.2.3 500",
+        "set +7 500 500 500",
+        "set -4294967289 500 500 500",
+        "set -18446744073709551609 500 500 500",
+        "set 184467440737095516160 500 500 500",
+        "set 7 500 500",
+        "set 7 500 500 500 extra",
+        "set 7 nan 500 500",
+        "set 7 1e999 500 500",
+        "set 7 1e-999 500 500",
+        "pid 1+3+0.1+0+12000",
+        "pid 1 3 0.1.0 12000",
+        "pid -4294967295 3 0.1 0 12000",
+        "pid -18446744073709551615 3 0.1 0 12000",
+        "pid 1 3 1e-999 0 12000",
+        "ramp 1000+1000",
+        "ramp 1e-999"
+    };
+    for (unsigned i = 0U; i < sizeof(invalid) / sizeof(invalid[0]); ++i)
+    {
+        Friction_Telemetry_s before = Snapshot();
+        FrictionUsbResult_e result = FrictionUsbExecute(invalid[i], clock_ms);
+        if (result != FRICTION_USB_SYNTAX)
+        {
+            fprintf(stderr, "Expected SYNTAX for '%s', got %s\n", invalid[i], FrictionUsbResultName(result));
+        }
+        assert(result == FRICTION_USB_SYNTAX);
+        assert(Snapshot().pending_mask_now == before.pending_mask_now);
+        assert(Snapshot().tuning_pending_now == before.tuning_pending_now);
+        Tick();
+        assert(Snapshot().command_generation == before.command_generation);
+        assert(Snapshot().tuning_revision == before.tuning_revision);
+        assert(Snapshot().status.enabled_mask == 0U && !Snapshot().status.fault);
+    }
+
+    /* Spaces/tabs, signed rates and scientific notation remain valid. */
+    assert(FrictionUsbExecute("set\t7\t+500\t5e2\t500.0 \t", clock_ms) == FRICTION_USB_QUEUED);
+    Tick();
+    assert(Snapshot().status.enabled_mask == 7U);
+    assert(Snapshot().status.requested_rpm[0] == 500.0f);
+    assert(Snapshot().status.requested_rpm[1] == 500.0f);
+    uint32_t generation = Snapshot().command_generation;
+    for (unsigned i = 0U; i < 249U; ++i)
+    {
+        Tick();
+    }
+    assert(Snapshot().status.command_age_ms == 250U);
+    assert(FrictionUsbExecute("set 7+600+600+600", clock_ms) == FRICTION_USB_SYNTAX);
+    Tick();
+    assert(Snapshot().command_generation == generation);
+    assert(Snapshot().status.enabled_mask == 0U);
+    assert(Snapshot().status.active_fault == FRICTION_FAULT_COMMAND);
+
+    assert(FrictionUsbExecute("off", clock_ms) == FRICTION_USB_QUEUED);
+    Tick();
+    assert(FrictionUsbExecute("pid\t1\t3\t1e-1\t0\t12000 \t", clock_ms) == FRICTION_USB_QUEUED);
+    Tick();
+    assert(applied[0].kp == 3.0f && applied[0].ki == 0.1f);
+    assert(FrictionUsbExecute("ramp\t1e3 \t", clock_ms) == FRICTION_USB_QUEUED);
+    Tick();
+    assert(Snapshot().tuning.ramp_rpm_s == 1000.0f);
+    puts("PASS: malformed USB numbers cannot queue control/tuning or renew a lease; valid numeric syntax retained");
+}
+
 int main(int argc, char **argv)
 {
     bool idle_start = argc == 2 && strcmp(argv[1], "--idle") == 0;
@@ -85,6 +156,12 @@ int main(int argc, char **argv)
     assert(Snapshot().command_source == FRICTION_SOURCE_USB);
     assert(Snapshot().status.enabled_mask == 0U && !enabled[0] && !enabled[1] && !enabled[2]);
     assert(!Snapshot().status.fault && !Snapshot().status.rearm_required);
+    if (argc == 2 && strcmp(argv[1], "--syntax") == 0)
+    {
+        Tick();
+        TestCommandSyntax();
+        return 0;
+    }
     if (idle_start)
     {
         for (unsigned i = 0U; i < 500U; ++i) { Tick(); }

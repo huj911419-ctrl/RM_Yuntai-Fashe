@@ -1,4 +1,4 @@
-# The bench owns this source manifest; no sentry/infantry business is linked.
+# The bench owns this source manifest; no legacy robot business is linked.
 C_DEFS += -DROBOT_FRICTION_BENCH
 C_SOURCES := $(filter-out application/% module/%,$(C_SOURCES))
 C_SOURCES += \

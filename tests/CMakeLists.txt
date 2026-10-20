@@ -110,6 +110,7 @@ target_include_directories(friction_usb_control PRIVATE
 add_test(NAME friction_usb_startup_idle COMMAND friction_usb_control --idle)
 add_test(NAME friction_usb_startup_wrap COMMAND friction_usb_control --wrap)
 add_test(NAME friction_usb_startup_offline COMMAND friction_usb_control --offline)
+add_test(NAME friction_usb_syntax COMMAND friction_usb_control --syntax)
 control_test(friction_remote ${REPO}/tests/friction_remote/test_remote.c)
 control_test(friction_remote_application ${REPO}/tests/friction_remote/test_application.c
     ${REPO}/application/friction_bench/friction.c
@@ -207,6 +208,13 @@ endforeach()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME profile_client COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/parameters/test_profiles.py)
 add_test(NAME architecture_boundaries COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/check_architecture.py)
+if(UNIX)
+    find_program(FIRMWARE_TEST_MAKE NAMES gmake make)
+    if(FIRMWARE_TEST_MAKE)
+        add_test(NAME firmware_incremental_build
+            COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/build_system/test_incremental.py --make ${FIRMWARE_TEST_MAKE})
+    endif()
+endif()
 
 # Build the same fixtures under isolated feature selections. Production control
 # algorithms keep their dependencies; switches belong to application composition.

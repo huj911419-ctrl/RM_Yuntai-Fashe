@@ -15,6 +15,12 @@ static const char *MotorState(DmVelocityState_e state)
     return (unsigned)state < sizeof(names) / sizeof(names[0]) ? names[state] : "UNKNOWN";
 }
 
+static const char *RemoteMode(GimbalRemoteMode_e mode)
+{
+    static const char *const names[] = {"OFF", "HOLD_UNSUPPORTED", "MANUAL"};
+    return (unsigned)mode < sizeof(names) / sizeof(names[0]) ? names[mode] : "UNKNOWN";
+}
+
 static void YawReport(TextConsole_s *console, uint32_t now_ms)
 {
     if (!BENCH_ENABLE_YAW && !BENCH_ENABLE_REMOTE)
@@ -65,6 +71,10 @@ static void YawReport(TextConsole_s *console, uint32_t now_ms)
                          (long)TextConsoleScaled(yaw.remote.input.channel[2], 1000.0),
                          (long)TextConsoleScaled(yaw.remote.input.channel[3], 1000.0),
                          yaw.remote.input.s1, yaw.remote.input.s2, yaw.remote.input.keys, yaw.remote.arm_switch);
+        TextConsolePrint(console, "[RC_request] snapshot=%s mode=%s axes=0x%x yaw_selected=%u centered=%u needs_off=%u mode_supported=%u; S1=left S2=right pitch_supported=0",
+                         fresh && remote_fresh ? "FRESH" : "STALE", RemoteMode(yaw.remote.mode),
+                         yaw.remote.axis_mask, yaw.remote.yaw_selected, yaw.remote.sticks_centered,
+                         yaw.remote.needs_off, yaw.remote.mode_supported);
     }
     else
     {

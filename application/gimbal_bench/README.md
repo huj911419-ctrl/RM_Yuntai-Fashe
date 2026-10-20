@@ -5,6 +5,8 @@
 
 已接入独立 [BMI088 采集、校准与姿态反馈](IMU.md)。用户确认控制板随云台转动，
 安装轴向仍待实物确认。姿态目前供观测和后续角度控制使用，J4310 仍运行手动速度模式。
+遥控映射与回中保护已对照 `zimiao` 的 DT7 云台代码调整；[源码依据和移植边界](../../docs/architecture/zimiao-remote-review.md)
+记录了本次采用的版本。原工程的 GM6020 双轴角度闭环尚未接入本工程。
 
 逐模块验证时只需修改 [`bench_features.h`](../bench_features.h)：遥控、Yaw 电机、IMU 采集、姿态解算及调试功能可分别选择。见 [模块开关与验证顺序](../../docs/architecture/module-switches.md)。
 
@@ -16,7 +18,7 @@
 ## 已实现的控制链
 
 ```text
-UART5 字节中断 → 有界接收队列 → robot_cmd：DBUS 解码、CH0/S1、方向/死区
+UART5 字节中断 → 有界接收队列 → robot_cmd：DBUS 解码、CH0/CH1、S1/S2、回中/方向/死区
                                            ↓
                          GimbalCommand_s：角速度 rad/s、原始时间、停机标记
                                            ↓
@@ -64,23 +66,36 @@ J4310 的 CAN 发送也应由同一个总线所有者调度。当前端口停止
 | MASTER_ID | 开机读寄存器 `0x07`，不凭空填写 | 参考参数查询逻辑 |
 | 速度命令 | `0x200 + ESC_ID`，4 字节小端 float，rad/s | 参考 `User/dm_motor.c` |
 | 接收机 | UART5/PD2，100000 baud，8E1，板上硬件反相 | 参考 `User/dbus.c` 与 main |
-| 遥控映射 | CH0 控制 Yaw，S1 原始值 1 为使能请求 | 参考遥控映射 |
+| 遥控映射 | CH0 右摇杆左右控制 Yaw；CH1 右摇杆前后参与回中检查 | zimiao `dt7_cmd.c` |
+| 模式与选轴 | 左 S1 选轴；右 S2 下档停止、上档手动、中档暂不支持 | zimiao DT7 操作映射 |
 
 沿用本基座 GPIO 对 PC14/PC13/PC15 的供电初始化。UART5 是**遥控接收口**，不是 VOFA 调试口；
 本次没有替用户指定调试串口，也没有改动摩擦轮电机的待配置 ID。
-S2 暂不接任何动作，Pitch 未接入。
+Pitch 未接入；左下档请求双轴时，只输出已接入的 Yaw。拨杆线值为上=1、中=3、下=2。
+
+| 拨杆 | 下档 | 中档 | 上档 |
+| --- | --- | --- | --- |
+| 左 S1 | 双轴请求，当前只运行 Yaw | 仅 Pitch 请求，当前停止 Yaw | 仅 Yaw |
+| 右 S2 | OFF，回中准备重新解锁 | HOLD 未实现，停机并要求重新 OFF | MANUAL，右摇杆左右调 Yaw 转速 |
+
+**右中档不会保持角度；手动档松杆也只减速到零。** 左拨杆切档时需重新经过右下档回中解锁。
 
 ## 操作与状态
 
 1. 上电等待 2 秒，不自动使能。随后发送失能、查询 MASTER_ID、确认电机 OFF、写入速度模式、
    读回模式为 3。写入为运行参数操作，不发保存到 Flash 指令。
-2. 待 RTT 的 `state=5`（READY），遥控在线，先让 S1 离开原始值 1，摇杆回中，再切到原始值 1。
-   上电时 S1 已在使能位不会运行；偏杆使能也不会运行，需回 OFF 后重试。
+2. 待 RTT 的 `state=5`（READY），遥控在线。左拨杆放下档或上档，右拨杆放下档，右摇杆左右/前后都回中；
+   再将右拨杆拨上档。上电时已在手动档不会运行；任一摇杆方向偏离死区时启用也不会运行，需回 OFF 后重试。
 3. CH0 推动生成目标转速；正常变化按斜坡执行。切到 OFF 则立即撤销软件参考并发送失能。
 4. 遥控超过 100 ms 没有有效帧、输入错误、队列丢数据或控制间隔超过 10 ms，撤销使能。
-   遥控恢复且 S1 仍为 ON 不会重新运行，需要 OFF→ON。
+   遥控恢复且 S2 仍为手动档不会重新运行，需要回中 OFF→MANUAL。
 5. 电机报错、过温、运行反馈丢失或发送失败会锁定 `state=8`（FAULT）。修复原因后重启本应用，
    重新完成模式确认和遥控使能；目前没有遥控清故障/自动清电机故障功能。
+
+USB 的 `[RC_request]` 显示 `mode`、选轴 `axes`、`centered`、`needs_off` 和 `mode_supported`。
+`axes=1/2/3` 分别表示 Yaw/Pitch/双轴请求；`needs_off=1` 表示输入侧尚需回中 OFF。
+`mode=HOLD_UNSUPPORTED` 表示右中档目前未支持，`pitch_supported=0` 表示未组合 Pitch。
+这些是只读快照，仍需结合新鲜度、`[yaw_inhibit]` 与电机反馈判断状态；`needs_off=0` 不等于电机获准使能。
 
 正常松杆使用速度斜坡；故障/禁用发送的是电机失能，不承诺机械瞬时停止，也不维持角度。
 总线断开时失能命令可能无法送达，软件超时不能代替电机端通信看门狗。实机需确认电机的
@@ -96,7 +111,9 @@ STARTING=6、RUNNING=7、FAULT=8。使能时先写零速度，再发送使能，
 - `GIMBAL_YAW_DIRECTION`：只能 整数 `+1` 或 `-1`，用于确认实际正方向。
 - `GIMBAL_MAX_RATE_RAD_S`：初始 1 rad/s（约 57.3°/s），同时配置输入映射、Yaw 和 DM 上限。
 - `acceleration_rad_s2`：初始 2 rad/s²，零到最大目标至少约 0.5 秒。
-- `GIMBAL_STICK_DEADBAND`：命令层死区，初始 0.04，剩余行程重新映射到满量程。
+- `GIMBAL_STICK_DEADBAND`：命令层死区 `80/660`（约 0.1212），死区内严格为零，剩余行程重新映射到满量程。
+- `GIMBAL_YAW_CHANNEL` / `GIMBAL_CENTER_CHANNEL`：默认 0/1；后者只检查启用时回中，不生成 Pitch 输出。
+- `GIMBAL_REMOTE_CONFIG`：集中定义 S2 三档含义和 S1 选轴表；原始线值不等于从上到下的顺序编号。
 - 100 ms 遥控/反馈超时、10 ms CAN 命令周期、70°C 温度阈值均是初始台架配置，需结合实测确认。
 
 速度单位是**电机侧 rad/s**；有减速传动时应单独补传动比映射。
@@ -109,19 +126,23 @@ PMAX=12.5 rad、VMAX=30 rad/s、TMAX=10 N·m 沿用参考代码，必须与驱�
 
 ## 构建与验证
 
-```powershell
+```bash
 make -f Makefile.gimbal -j8
 # 等价：make ROBOT=gimbal_bench -j8
-./tests/gimbal/run_tests.ps1 -Compiler 'D:/CLion/CLion 2025.3.2/bin/mingw/bin/gcc.exe'
+cmake -S tests -B build/host-tests
+cmake --build build/host-tests --parallel 8
+ctest --test-dir build/host-tests --output-on-failure
 ```
 
-输出在 `build/gimbal_bench/`。`Makefile.friction` 仍只构建摩擦轮；默认 sentry 入口不变。
-这个镜像不会初始化原哨兵业务、摩擦轮、拨弹机构或旧 INS 任务；使用本应用独立的 IMU 采集/姿态任务。
+输出在 `build/gimbal_bench/`。`Makefile.friction` 和普通 `make` 默认构建摩擦轮；旧哨兵入口已删除。
+这个镜像使用本应用独立的入口、Yaw 控制和 IMU 采集/姿态任务。
 
 统一测试与移植检查见 [tests/README.md](../../tests/README.md)。
 
 主机测试覆盖 DBUS 同步/截断/非法字段、时间回绕、使能边沿与回中、斜坡、遥控恢复不自启、
 任务超时、DM 协议帧与模式读回、发送失败/反馈掉线/报错的故障锁定，以及实际应用组合后的链路。
+遥控回归覆盖左右拨杆映射、HOLD/Pitch-only 拒绝、双通道回中、切轴与同批切回、短包不续期、
+恢复后不得自启；关闭来源仲裁时也执行同一组真实应用链路测试。
 应用链路测试只替换硬件传输，不模拟电机物理特性。编译和这些测试不代表实机联调完成。
 
 ## 后续云台扩展

@@ -13,8 +13,8 @@
 ######################################
 # target
 ######################################
-# Robot variant selection: make ROBOT=sentry | infantry (default: sentry)
-ROBOT ?= sentry
+# Application selection: friction_bench (default), gimbal_bench or infantry.
+ROBOT ?= friction_bench
 TARGET = Meta-Embedded-NG-$(ROBOT)
 
 
@@ -264,19 +264,19 @@ C_INCLUDES =  \
 -Imodule/super_cap
 
 
-# ---- Robot variant selection: make ROBOT=sentry | infantry ----
+# ---- Application selection: make ROBOT=friction_bench | gimbal_bench | infantry ----
 # Define the robot-type macro and append that robot's sources (dir name matches ROBOT).
 # The header path -Iapplication/$(ROBOT) is handled in C_INCLUDES; -Iapplication provides robot_def.h.
-ifeq ($(ROBOT),sentry)
-C_DEFS    += -DROBOT_SENTRY
-else ifeq ($(ROBOT),infantry)
+ifeq ($(ROBOT),infantry)
 C_DEFS    += -DROBOT_INFANTRY
 else ifeq ($(ROBOT),friction_bench)
+# Match the dedicated friction entry by default; isolated builds may override.
+BENCH_DEFINES ?= -DBENCH_ENABLE_VOFA=1 -DBENCH_ENABLE_RTT_COMMAND=0
 include application/friction_bench/build.mk
 else ifeq ($(ROBOT),gimbal_bench)
 include application/gimbal_bench/build.mk
 else
-$(error Unknown ROBOT '$(ROBOT)'. Use ROBOT=sentry, infantry, friction_bench or gimbal_bench)
+$(error Unknown ROBOT '$(ROBOT)'. Use ROBOT=friction_bench, gimbal_bench or infantry)
 endif
 C_SOURCES += application/$(ROBOT)/robot.c application/$(ROBOT)/robot_task.c
 BUILD_MAKEFILES := $(MAKEFILE_LIST)
@@ -322,26 +322,48 @@ OBJECTS += $(addprefix $(BUILD_DIR)/,$(ASM_SOURCES:.s=.o))
 OBJECTS += $(addprefix $(BUILD_DIR)/,$(ASMM_SOURCES:.S=.o))
 OBJECTS += $(addprefix $(BUILD_DIR)/,$(ASMMC_SOURCES:.c=.o))
 
-$(BUILD_DIR)/%.o: %.c $(BUILD_MAKEFILES)
+# Make does not otherwise notice command-line flag or tool changes. Replace
+# each signature only when its contents change so unchanged builds stay idle.
+# Separate stages keep linker-only changes from recompiling every source.
+COMPILE_CONFIG = $(BUILD_DIR)/.compile-config
+LINK_CONFIG = $(BUILD_DIR)/.link-config
+ARTIFACT_CONFIG = $(BUILD_DIR)/.artifact-config
+shell_quote = '$(subst ','"'"',$(1))'
+
+$(COMPILE_CONFIG): FORCE | $(BUILD_DIR)
+	@set -e; printf '%s\n' $(call shell_quote,CC=$(CC)) $(call shell_quote,AS=$(AS)) \
+	    $(call shell_quote,CFLAGS=$(CFLAGS)) > "$@.tmp"; \
+	    if ! cmp -s "$@.tmp" "$@"; then mv "$@.tmp" "$@"; else rm -f "$@.tmp"; fi
+
+$(LINK_CONFIG): FORCE | $(BUILD_DIR)
+	@set -e; printf '%s\n' $(call shell_quote,CC=$(CC)) $(call shell_quote,SZ=$(SZ)) \
+	    $(call shell_quote,LDFLAGS=$(LDFLAGS)) $(call shell_quote,OBJECTS=$(OBJECTS)) > "$@.tmp"; \
+	    if ! cmp -s "$@.tmp" "$@"; then mv "$@.tmp" "$@"; else rm -f "$@.tmp"; fi
+
+$(ARTIFACT_CONFIG): FORCE | $(BUILD_DIR)
+	@set -e; printf '%s\n' $(call shell_quote,HEX=$(HEX)) $(call shell_quote,BIN=$(BIN)) > "$@.tmp"; \
+	    if ! cmp -s "$@.tmp" "$@"; then mv "$@.tmp" "$@"; else rm -f "$@.tmp"; fi
+
+$(BUILD_DIR)/%.o: %.c $(BUILD_MAKEFILES) $(COMPILE_CONFIG)
 	mkdir -p $(dir $@)
 	$(CC) -c $(CFLAGS) -Wa,-a,-ad,-alms=$(@:.o=.lst) $< -o $@
 
-$(BUILD_DIR)/%.o: %.s $(BUILD_MAKEFILES)
+$(BUILD_DIR)/%.o: %.s $(BUILD_MAKEFILES) $(COMPILE_CONFIG)
 	mkdir -p $(dir $@)
 	$(AS) -c $(CFLAGS) $< -o $@
 
-$(BUILD_DIR)/%.o: %.S $(BUILD_MAKEFILES)
+$(BUILD_DIR)/%.o: %.S $(BUILD_MAKEFILES) $(COMPILE_CONFIG)
 	mkdir -p $(dir $@)
 	$(AS) -c $(CFLAGS) $< -o $@
 
-$(BUILD_DIR)/$(TARGET).elf: $(OBJECTS) $(BUILD_MAKEFILES)
+$(BUILD_DIR)/$(TARGET).elf: $(OBJECTS) $(BUILD_MAKEFILES) $(LDSCRIPT) $(LINK_CONFIG)
 	$(CC) $(OBJECTS) $(LDFLAGS) -o $@
 	$(SZ) $@
 
-$(BUILD_DIR)/%.hex: $(BUILD_DIR)/%.elf | $(BUILD_DIR)
+$(BUILD_DIR)/%.hex: $(BUILD_DIR)/%.elf $(ARTIFACT_CONFIG) | $(BUILD_DIR)
 	$(HEX) $< $@
 	
-$(BUILD_DIR)/%.bin: $(BUILD_DIR)/%.elf | $(BUILD_DIR)
+$(BUILD_DIR)/%.bin: $(BUILD_DIR)/%.elf $(ARTIFACT_CONFIG) | $(BUILD_DIR)
 	$(BIN) $< $@	
 	
 $(BUILD_DIR):
@@ -352,6 +374,9 @@ $(BUILD_DIR):
 #######################################
 clean:
 	-rm -fR $(BUILD_DIR)
+
+.PHONY: all clean FORCE
+FORCE:
   
 #######################################
 # dependencies

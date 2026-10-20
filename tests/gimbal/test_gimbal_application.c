@@ -24,6 +24,8 @@ static unsigned rc_index = 18U;
 static unsigned enables;
 static unsigned disables;
 static float last_speed;
+static uint8_t left_switch = 2U; /* Left down requests both axes; only Yaw is composed. */
+static uint16_t vertical_stick = 1024U;
 
 bool GimbalPortInitModules(bool use_can, bool use_remote)
 {
@@ -121,11 +123,11 @@ uint32_t GimbalPortTakeFaults(void)
     return result;
 }
 
-static void QueueRemote(uint8_t s1, uint16_t stick)
+static void QueueRemote(uint8_t s2, uint16_t stick)
 {
-    uint64_t bits = (uint64_t)stick | ((uint64_t)1024U << 11) |
+    uint64_t bits = (uint64_t)stick | ((uint64_t)vertical_stick << 11) |
                     ((uint64_t)1024U << 22) | ((uint64_t)1024U << 33) |
-                    ((uint64_t)1U << 44) | ((uint64_t)s1 << 46);
+                    ((uint64_t)s2 << 44) | ((uint64_t)left_switch << 46);
     for (unsigned i = 0U; i < 18U; ++i)
     {
         rc_bytes[i].byte = i < 6U ? (uint8_t)(bits >> (8U * i)) : 0U;
@@ -134,13 +136,13 @@ static void QueueRemote(uint8_t s1, uint16_t stick)
     rc_index = 0U;
 }
 
-static GimbalStatus_s RunUntil(uint32_t until, bool rc_online, uint8_t s1, uint16_t stick)
+static GimbalStatus_s RunUntil(uint32_t until, bool rc_online, uint8_t s2, uint16_t stick)
 {
     for (; tick <= until; tick += 2U)
     {
         if (rc_online && tick % 10U == 0U)
         {
-            QueueRemote(s1, stick);
+            QueueRemote(s2, stick);
         }
         GimbalTask();
     }
@@ -178,7 +180,7 @@ int main(void)
     GimbalStatus_s status = RunUntil(2300U, true, 1U, 1024U);
     assert(status.remote.online && !status.axis.enabled && enables == 0U);
     assert(status.axis.motor_state == DM_VELOCITY_READY && status.axis.master_id == 0x10U);
-    assert(status.axis.inhibit == YAW_INHIBIT_REARM_REQUIRED);
+    assert(status.remote.needs_off && (status.axis.inhibit & YAW_INHIBIT_COMMAND));
     status = RunUntil(2320U, true, 2U, 1024U);
     assert(!status.axis.enabled);
     status = RunUntil(2380U, true, 1U, 1024U);
@@ -221,14 +223,46 @@ int main(void)
     GimbalGetStatus(&status);
     assert(status.axis.enabled && status.remote.online);
     ++tick; /* Return to even periodic ticks after the simulated IRQ. */
+
+    /* Reference switch semantics through the real task, arbiter and DM driver. */
+    status = RunUntil(tick + 40U, true, 3U, 1024U);
+    assert(status.remote.mode == GIMBAL_REMOTE_HOLD && !status.remote.mode_supported);
+    assert(!status.axis.enabled && !motor_on);
+    previous_enables = enables;
+    status = RunUntil(tick + 40U, true, 1U, 1024U);
+    assert(!status.axis.enabled && enables == previous_enables);
+    (void)RunUntil(tick + 20U, true, 2U, 1024U);
+    status = RunUntil(tick + 60U, true, 1U, 1024U);
+    assert(status.axis.enabled && motor_on);
+    left_switch = 1U; /* BOTH -> YAW while RUN remains selected must disarm. */
+    status = RunUntil(tick + 40U, true, 1U, 1024U);
+    assert(!status.axis.enabled && !motor_on && status.remote.needs_off);
+    (void)RunUntil(tick + 20U, true, 2U, 1024U);
+    vertical_stick = 1684U;
+    status = RunUntil(tick + 40U, true, 1U, 1024U);
+    assert(!status.axis.enabled && status.remote.needs_off);
+    vertical_stick = 1024U;
+    status = RunUntil(tick + 40U, true, 1U, 1024U);
+    assert(!status.axis.enabled); /* Centering while ON is not a new consent. */
+    (void)RunUntil(tick + 20U, true, 2U, 1024U);
+    status = RunUntil(tick + 60U, true, 1U, 1024U);
+    assert(status.axis.enabled && motor_on);
+    left_switch = 3U; /* Pitch-only is unsupported on this single-axis build. */
+    status = RunUntil(tick + 40U, true, 1U, 1684U);
+    assert(!status.remote.yaw_selected && !status.axis.enabled && !motor_on);
+    left_switch = 2U;
+    (void)RunUntil(tick + 20U, true, 2U, 1024U);
+    status = RunUntil(tick + 60U, true, 1U, 1024U);
+    assert(status.axis.enabled && motor_on);
+
     tx_ok = false;
-    status = RunUntil(3100U, true, 1U, 1024U);
+    status = RunUntil(tick + 40U, true, 1U, 1024U);
     assert(!status.axis.enabled && (status.axis.motor_fault & DM_VELOCITY_FAULT_TX));
     assert(status.axis.inhibit & YAW_INHIBIT_ACTUATOR);
     tx_ok = true;
     previous_enables = enables;
-    (void)RunUntil(3130U, true, 2U, 1024U);
-    status = RunUntil(3200U, true, 1U, 1024U);
+    (void)RunUntil(tick + 30U, true, 2U, 1024U);
+    status = RunUntil(tick + 70U, true, 1U, 1024U);
     assert(!status.axis.enabled && enables == previous_enables && !motor_on);
     EventHistorySnapshot_s history;
     RuntimeEventsGet(&history);

@@ -1,7 +1,7 @@
 #ifndef GIMBAL_BENCH_ROBOT_H
 #define GIMBAL_BENCH_ROBOT_H
 
-/** Standalone yaw application. Does not initialize sentry or friction motors. */
+/** Standalone yaw application with its own initialization and task entry. */
 void RobotInit(void);
 
 #endif

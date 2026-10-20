@@ -1,11 +1,17 @@
 #include "../bench_features.h"
 #include "friction_usb_command.h"
 #include "friction.h"
+#include <errno.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
 static uint16_t sequence;
+
+static uint8_t IsTokenEnd(char value)
+{
+    return value == '\0' || value == ' ' || value == '\t';
+}
 
 static const char *ParseFloat(const char *cursor, float *value)
 {
@@ -18,8 +24,14 @@ static const char *ParseFloat(const char *cursor, float *value)
     {
         ++cursor;
     }
-    *value = strtof(cursor, &end);
-    return end != cursor && isfinite(*value) ? end : NULL;
+    errno = 0;
+    float parsed = strtof(cursor, &end);
+    if (end == cursor || errno == ERANGE || !isfinite(parsed) || !IsTokenEnd(*end))
+    {
+        return NULL;
+    }
+    *value = parsed;
+    return end;
 }
 
 static const char *ParseUnsigned(const char *cursor, unsigned *value)
@@ -33,8 +45,15 @@ static const char *ParseUnsigned(const char *cursor, unsigned *value)
     {
         ++cursor;
     }
+    /* strtoul accepts a minus sign and can wrap to a small unsigned value.
+     * Masks and wheel numbers must begin with a decimal digit. */
+    if (*cursor < '0' || *cursor > '9')
+    {
+        return NULL;
+    }
+    errno = 0;
     unsigned long parsed = strtoul(cursor, &end, 10);
-    if (end == cursor || parsed > 65535UL)
+    if (end == cursor || errno == ERANGE || parsed > UINT16_MAX || !IsTokenEnd(*end))
     {
         return NULL;
     }

@@ -20,7 +20,7 @@
 [运行记录与角度控制准备](application/runtime/README.md) ·
 [结构与控制路线](docs/architecture/control-system.md) ·
 [主机测试](tests/README.md) ·
-[逐层验证方案](docs/verification/offline-validation.md)。云台与摩擦轮使用独立入口，均不依赖哨兵业务。
+[逐层验证方案](docs/verification/offline-validation.md)。云台与摩擦轮使用独立入口。旧哨兵应用已移除，默认构建三摩擦轮固件；旧步兵仍可单独选择。
 
 
 ---
@@ -65,7 +65,7 @@
 
 ```
 Meta-Embedded-NG/
-├── application/      # 机器人行为：底盘、云台、发射、指令分发、各机器人（哨兵/步兵）
+├── application/      # 独立摩擦轮、独立云台、诊断，以及旧步兵与其业务模块
 ├── module/           # 可复用算法与设备驱动（电机、IMU、消息中心等）
 ├── bsp/              # 板级支持包，封装 STM32H7 片上外设
 ├── Core/             # CubeMX 生成的外设/FreeRTOS/中断代码（Inc + Src）
@@ -79,7 +79,7 @@ Meta-Embedded-NG/
 
 ### 软件架构
 
-- **application/**：`chassis`（底盘运动学/功率限制）、`gimbal`（云台姿态控制）、`shoot`（摩擦轮 + 拨弹）、`cmd`（指令分发，消费遥控/键鼠输入并发布控制量），以及各机器人目录 `sentry`（哨兵）、`infantry`（步兵），每个机器人目录含统一入口 `robot.c`/`robot_task.c` 与专属参数 `<robot>_def.h`。机器人类型在构建时经 `make ROBOT=<robot>` 选择，通用消息契约与选择器见 `application/robot_def.h`。
+- **application/**：`friction_bench`（独立三摩擦轮）、`gimbal_bench`（独立云台）各自组织入口、任务和配置，复用命令、诊断与运行记录模块。旧 `infantry`（步兵）及其 `chassis`、`gimbal`、`shoot`、`cmd` 业务模块保留，消息契约与参数选择器见 `application/robot_def.h`。应用在构建时经 `make ROBOT=<robot>` 选择。
 - **module/**：电机驱动（`motor/`：DJI、DM、XM、舵机、步进）、`algorithm`（PID、卡尔曼滤波、LQR、EKF 姿态解算、CRC）、`message_center`、`daemon`、`BMI088`、`imu`、`encoder`、`can_comm`（多板 CAN 通信）、`super_cap`（超级电容）、`referee`（裁判系统/UI）、`remote`（DT7 遥控）、`master_machine`、`standard_cmd`、`unicomm`、`alarm`。
 - **bsp/**：`can`、`usart`、`spi`、`iic`、`pwm`、`adc`、`gpio`、`log`、`usb`、`flash`、`dwt`。
 - **FreeRTOS 任务**：INS 姿态解算（约 1 kHz）、电机控制、系统监控、机器人主逻辑等并行运行。
@@ -90,17 +90,15 @@ Meta-Embedded-NG/
 
 依赖 **GNU Arm Embedded 工具链**（`arm-none-eabi-gcc`）。
 
-> ⚠️ **首次构建前请手动创建 `build/` 目录**。Makefile 的 `mkdir` 规则不会自动创建父目录，全新检出的仓库若没有 `build/`，构建会报错 `mkdir: cannot create directory 'build/<robot>'`。
+构建规则会自动创建输出目录。每个应用分别生成 `.elf`、`.hex`、`.bin` 和 `.map`。
 
 ```bash
-# 首次构建前手动创建 build 目录（若已存在可跳过）
-mkdir build
-
-# 按机器人种类构建（ROBOT 默认为 sentry）
+# 按应用构建（ROBOT 默认为 friction_bench）
 # -j 启用并行编译；可用 -j<N> 限制并发数，如 -j8
-make -j ROBOT=sentry      # 生成 build/sentry/Meta-Embedded-NG-sentry.elf / .hex / .bin / .map
-make -j ROBOT=infantry    # 生成 build/infantry/Meta-Embedded-NG-infantry.elf / .hex / .bin / .map
-make -j                   # 等价于 make -j ROBOT=sentry
+make -j                       # 三摩擦轮，输出 build/friction_bench/
+make -f Makefile.friction -j   # 显式选择三摩擦轮，默认配置同上
+make -f Makefile.gimbal -j     # 独立云台，输出 build/gimbal_bench/
+make -j ROBOT=infantry         # 旧步兵，输出 build/infantry/
 
 # 清理当前机器人的 build/<robot>/ 目录
 make clean
@@ -111,13 +109,15 @@ make -j ROBOT=infantry GCC_PATH=/path/to/gcc-arm-none-eabi/bin
 
 > 每种机器人各自编译到独立的 `build/<robot>/` 子目录，切换机器人无需先 `make clean`。
 
+同一目录切换编译宏、优化选项或工具路径时，Make 会自动重建受影响产物；链接脚本变化会触发重新链接。配置不变时保持增量构建。并行构建不同配置应使用不同的 `BUILD_DIR`，详见 [模块开关](docs/architecture/module-switches.md)。
+
 > 仓库未提供烧录目标（flash target）。请使用团队的调试器/烧录器（如 OpenOCD + CMSIS-DAP、Ozone 等）将生成的 `.hex`/`.bin` 烧录到板子。
 
 ### 配置说明
 
-- **机器人类型在构建时选择**：`make ROBOT=sentry|infantry` 会传入 `-DROBOT_SENTRY` / `-DROBOT_INFANTRY`，并编译对应的 `application/<robot>/` 目录。
-- 各模块间通用的消息契约（底盘/云台/发射的枚举与结构体）与机器人选择器统一放在 `application/robot_def.h`；各机器人专属的物理参数（轮距、云台限位、拨盘参数等）放在 `application/<robot>/<robot>_def.h`。
-- 新增一种机器人：把 `application/sentry/` 复制为 `application/<new>/`，在 `robot_def.h` 增加一条 `#elif defined(ROBOT_<NEW>)`，并在 Makefile 的机器人变体块中增加一条 `else ifeq ($(ROBOT),<new>)`。
+- **应用在构建时选择**：支持 `ROBOT=friction_bench|gimbal_bench|infantry`，编译对应的 `application/<robot>/` 入口。
+- 独立应用的模块开关在 `application/bench_features.h`，硬件和控制参数在各自的 `*_config.h`。旧步兵使用 `application/robot_def.h` 的消息契约和 `application/infantry/infantry_def.h` 的物理参数。
+- 新增独立应用：在 `application/<new>/` 编写入口、任务、配置和 `build.mk`，并在根 Makefile 增加选择分支。可参考两个 bench 的组合方式，复用已有子系统接口。
 - BMI088 支持上电在线标定，标定相关参数见 `module/BMI088/bmi088.md`。
 
 ### 代码规范与贡献
@@ -178,7 +178,7 @@ The core three-layer architecture, Message Center design, and coding conventions
 
 ```
 Meta-Embedded-NG/
-├── application/      # Robot behavior: chassis, gimbal, shoot, cmd dispatch, per-robot dirs (sentry/infantry)
+├── application/      # Independent friction/yaw apps, diagnostics, and legacy infantry modules
 ├── module/           # Reusable algorithms & device drivers (motors, IMU, message center...)
 ├── bsp/              # Board support package wrapping STM32H7 on-chip peripherals
 ├── Core/             # CubeMX-generated peripheral/FreeRTOS/interrupt code (Inc + Src)
@@ -192,7 +192,7 @@ Meta-Embedded-NG/
 
 ### Architecture
 
-- **application/**: `chassis` (kinematics / power limiting), `gimbal` (attitude control), `shoot` (friction wheels + loader), `cmd` (command dispatch — consumes remote/keyboard input and publishes control setpoints), plus per-robot dirs `sentry` and `infantry` — each holds a common entry point `robot.c`/`robot_task.c` and its own params header `<robot>_def.h`. The robot type is selected at build time via `make ROBOT=<robot>`; the common message contract and variant selector live in `application/robot_def.h`.
+- **application/**: `friction_bench` and `gimbal_bench` own their entry points, tasks and configuration, sharing command, diagnostic and runtime components. Legacy `infantry` and its `chassis`, `gimbal`, `shoot` and `cmd` modules remain available; their message contracts and parameter selector live in `application/robot_def.h`. Select an application with `make ROBOT=<robot>`. The legacy sentry application has been removed; the default is now the friction bench.
 - **module/**: motor drivers (`motor/`: DJI, DM, XM, servo, stepper), `algorithm` (PID, Kalman filter, LQR, EKF attitude solver, CRC), `message_center`, `daemon`, `BMI088`, `imu`, `encoder`, `can_comm` (multi-board CAN), `super_cap`, `referee` (referee system / UI), `remote` (DT7 receiver), `master_machine`, `standard_cmd`, `unicomm`, `alarm`.
 - **bsp/**: `can`, `usart`, `spi`, `iic`, `pwm`, `adc`, `gpio`, `log`, `usb`, `flash`, `dwt`.
 - **FreeRTOS tasks**: INS attitude estimation (~1 kHz), motor control, system monitoring, and the main robot logic run concurrently.
@@ -203,17 +203,15 @@ Most submodules ship with a companion `*.md` doc (e.g. `module/message_center/me
 
 Requires the **GNU Arm Embedded toolchain** (`arm-none-eabi-gcc`).
 
-> ⚠️ **Create the `build/` directory before your first build.** The Makefile's `mkdir` rule does not create parent directories, so a fresh checkout without `build/` fails with `mkdir: cannot create directory 'build/<robot>'`.
+Build rules create output directories automatically. Each application produces `.elf`, `.hex`, `.bin` and `.map` artifacts.
 
 ```bash
-# One-time: create the build directory before the first build (skip if it exists)
-mkdir build
-
-# Build per robot variant (ROBOT defaults to sentry)
+# Build per application (ROBOT defaults to friction_bench)
 # -j enables parallel compilation; pass -j<N> to cap the job count, e.g. -j8
-make -j ROBOT=sentry      # produces build/sentry/Meta-Embedded-NG-sentry.elf / .hex / .bin / .map
-make -j ROBOT=infantry    # produces build/infantry/Meta-Embedded-NG-infantry.elf / .hex / .bin / .map
-make -j                   # same as make -j ROBOT=sentry
+make -j                       # friction bench, artifacts in build/friction_bench/
+make -f Makefile.friction -j   # explicit friction entry, same default configuration
+make -f Makefile.gimbal -j     # independent yaw, artifacts in build/gimbal_bench/
+make -j ROBOT=infantry         # legacy infantry, artifacts in build/infantry/
 
 # Clean the current variant's build/<robot>/ directory
 make clean
@@ -224,13 +222,15 @@ make -j ROBOT=infantry GCC_PATH=/path/to/gcc-arm-none-eabi/bin
 
 > Each robot compiles into its own `build/<robot>/` subdirectory, so switching robots needs no `make clean`.
 
+Changes to build flags or tool paths automatically rebuild affected outputs; linker-script changes trigger relinking. Unchanged configurations remain incremental. Use separate `BUILD_DIR` values for concurrent builds with different configurations; clean after replacing a toolchain or prebuilt library in place.
+
 > There is no flash target in the Makefile. Use your team's debugger/programmer (e.g. OpenOCD + CMSIS-DAP, Ozone) to flash the generated `.hex`/`.bin` to the board.
 
 ### Configuration
 
-- **Robot type is selected at build time**: `make ROBOT=sentry|infantry` passes `-DROBOT_SENTRY` / `-DROBOT_INFANTRY` and compiles the matching `application/<robot>/` directory.
-- The message contract shared across modules (chassis/gimbal/shoot enums and structs) and the robot selector live in `application/robot_def.h`; each robot's own physical params (wheel geometry, gimbal limits, loader params, etc.) live in `application/<robot>/<robot>_def.h`.
-- Adding a robot: copy `application/sentry/` to `application/<new>/`, add an `#elif defined(ROBOT_<NEW>)` arm in `robot_def.h`, and add an `else ifeq ($(ROBOT),<new>)` arm in the Makefile's robot-variant block.
+- **Select an application at build time** with `ROBOT=friction_bench|gimbal_bench|infantry`; the matching `application/<robot>/` entry is compiled.
+- Bench feature switches live in `application/bench_features.h`, with hardware/control parameters in each application's `*_config.h`. Legacy infantry uses the contracts in `application/robot_def.h` and parameters in `application/infantry/infantry_def.h`.
+- Adding an independent application: create its entry, tasks, configuration and `build.mk` under `application/<new>/`, then add a selection branch to the root Makefile. Use the bench manifests as composition examples and reuse existing subsystem interfaces.
 - BMI088 supports power-on online calibration; see `module/BMI088/bmi088.md` for parameters.
 
 ### Conventions & Contributing

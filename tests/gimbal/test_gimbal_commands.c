@@ -6,15 +6,43 @@
 #include <stdio.h>
 #include <string.h>
 
-static void RemoteFrame(GimbalRemote_s *remote, uint32_t now, uint8_t s1, uint16_t channel)
+enum
 {
-    uint64_t bits = (uint64_t)channel | ((uint64_t)1024U << 11) |
-                    ((uint64_t)1024U << 22) | ((uint64_t)1024U << 33) |
-                    ((uint64_t)1U << 44) | ((uint64_t)s1 << 46);
-    for (unsigned i = 0U; i < DBUS_FRAME_SIZE; ++i)
+    SWITCH_UP = 1U,
+    SWITCH_DOWN = 2U,
+    SWITCH_MIDDLE = 3U,
+    STICK_CENTER = 1024U,
+    STICK_MIN = 364U,
+    STICK_MAX = 1684U,
+    STICK_DEADBAND = 80U
+};
+
+static void RemoteBytes(GimbalRemote_s *remote, uint32_t now, uint8_t s1, uint8_t s2,
+                        uint16_t yaw, uint16_t pitch, unsigned length)
+{
+    uint64_t bits = (uint64_t)yaw | ((uint64_t)pitch << 11) |
+                    ((uint64_t)STICK_CENTER << 22) | ((uint64_t)STICK_CENTER << 33) |
+                    ((uint64_t)s2 << 44) | ((uint64_t)s1 << 46);
+    for (unsigned i = 0U; i < length; ++i)
     {
         GimbalRemoteReceiveByte(remote, i < 6U ? (uint8_t)(bits >> (8U * i)) : 0U, now);
     }
+}
+
+static GimbalCommand_s Frame(GimbalRemote_s *remote, uint32_t now, uint8_t s1, uint8_t s2,
+                            uint16_t yaw, uint16_t pitch)
+{
+    RemoteBytes(remote, now, s1, s2, yaw, pitch, DBUS_FRAME_SIZE);
+    return GimbalRemoteTakeCommand(remote, now);
+}
+
+static void CenteredRearm(GimbalRemote_s *remote, uint32_t now, uint8_t axes)
+{
+    GimbalCommand_s command = Frame(remote, now, axes, SWITCH_DOWN, STICK_CENTER, STICK_CENTER);
+    assert(command.valid && !command.arm && command.stop_requested);
+    command = Frame(remote, now + 10U, axes, SWITCH_UP, STICK_CENTER, STICK_CENTER);
+    assert(command.valid && command.arm && !command.stop_requested);
+    assert(command.rate_rad_s == 0.0f && !remote->status.needs_off);
 }
 
 static void TestRemoteMapping(void)
@@ -28,52 +56,156 @@ static void TestRemoteMapping(void)
     config.yaw_direction = 1;
     assert(GimbalRemoteInit(&other, &config));
     assert(!GimbalRemoteTakeCommand(&remote, 0U).valid);
-    RemoteFrame(&remote, 0U, 2U, 1024U); /* Initial unframed bytes ignored. */
-    RemoteFrame(&remote, 10U, 2U, 1024U);
-    GimbalCommand_s command = GimbalRemoteTakeCommand(&remote, 10U);
-    assert(command.valid && !command.arm && command.stop_requested);
-    assert(command.rate_rad_s == 0.0f && command.received_ms == 10U);
-    RemoteFrame(&remote, 20U, 1U, 1040U); /* Inside the input deadband. */
-    command = GimbalRemoteTakeCommand(&remote, 20U);
-    assert(command.valid && command.arm && !command.stop_requested && command.rate_rad_s == 0.0f);
-    RemoteFrame(&remote, 30U, 1U, 1684U);
-    command = GimbalRemoteTakeCommand(&remote, 30U);
-    assert(command.rate_rad_s == -2.0f && remote.status.stick == 1.0f);
-    assert(remote.config.yaw_direction == -1); /* Copied config, independent instances. */
-    assert(!GimbalRemoteTakeCommand(&other, 30U).valid);
+    (void)Frame(&remote, 0U, SWITCH_DOWN, SWITCH_UP, STICK_CENTER, STICK_CENTER);
+    GimbalCommand_s command = Frame(&remote, 10U, SWITCH_DOWN, SWITCH_UP, STICK_CENTER, STICK_CENTER);
+    assert(remote.status.online && remote.status.needs_off && !command.valid);
+    CenteredRearm(&remote, 20U, SWITCH_DOWN);
+    assert(remote.status.axis_mask == GIMBAL_REMOTE_AXIS_BOTH && remote.status.yaw_selected);
+    const uint16_t inside[] = {STICK_CENTER, STICK_CENTER - STICK_DEADBAND, STICK_CENTER + STICK_DEADBAND};
+    for (unsigned i = 0U; i < sizeof(inside) / sizeof(inside[0]); ++i)
+    {
+        command = Frame(&remote, 40U + i * 10U, SWITCH_DOWN, SWITCH_UP, inside[i], STICK_CENTER);
+        assert(command.valid && command.rate_rad_s == 0.0f && remote.status.sticks_centered);
+    }
+    command = Frame(&remote, 70U, SWITCH_DOWN, SWITCH_UP, STICK_CENTER + STICK_DEADBAND + 1U, STICK_CENTER);
+    assert(fabsf(command.rate_rad_s + 2.0f / 580.0f) < 0.000001f);
+    command = Frame(&remote, 80U, SWITCH_DOWN, SWITCH_UP, STICK_CENTER - STICK_DEADBAND - 1U, STICK_CENTER);
+    assert(fabsf(command.rate_rad_s - 2.0f / 580.0f) < 0.000001f);
+    command = Frame(&remote, 90U, SWITCH_DOWN, SWITCH_UP, STICK_MAX, STICK_MAX);
+    assert(command.valid && command.rate_rad_s == -2.0f && remote.status.stick == 1.0f);
+    assert(!remote.status.sticks_centered); /* Vertical stick is not a Yaw target once armed. */
+    command = Frame(&remote, 100U, SWITCH_DOWN, SWITCH_UP, STICK_MIN, STICK_MIN);
+    assert(command.valid && command.rate_rad_s == 2.0f);
+    assert(remote.config.yaw_direction == -1); /* Copied config and independent instances. */
+    assert(!GimbalRemoteTakeCommand(&other, 100U).valid);
+
     uint32_t sequence = command.sequence;
-    command = GimbalRemoteTakeCommand(&remote, 130U);
-    assert(command.valid && command.received_ms == 30U && command.sequence == sequence);
-    command = GimbalRemoteTakeCommand(&remote, 131U);
-    assert(!command.valid && command.received_ms == 30U);
-    RemoteFrame(&remote, 140U, 2U, 1024U);
-    RemoteFrame(&remote, 150U, 1U, 1024U);
-    command = GimbalRemoteTakeCommand(&remote, 150U);
-    assert(command.arm && command.stop_requested); /* OFF cannot disappear in a batch. */
-    assert(!GimbalRemoteTakeCommand(&remote, 150U).stop_requested);
-    RemoteFrame(&remote, 160U, 0U, 1024U); /* Invalid switch followed by a valid frame. */
-    RemoteFrame(&remote, 170U, 1U, 1024U);
-    command = GimbalRemoteTakeCommand(&remote, 170U);
-    assert(command.valid && command.stop_requested);
+    command = GimbalRemoteTakeCommand(&remote, 200U);
+    assert(command.valid && command.received_ms == 100U && command.sequence == sequence);
+    command = GimbalRemoteTakeCommand(&remote, 201U);
+    assert(!command.valid && command.received_ms == 100U && remote.status.needs_off);
+    command = Frame(&remote, 210U, SWITCH_DOWN, SWITCH_UP, STICK_CENTER, STICK_CENTER);
+    assert(!command.valid && remote.status.online); /* Fresh RUN cannot rearm. */
+    CenteredRearm(&remote, 220U, SWITCH_DOWN);
+    RemoteBytes(&remote, 240U, SWITCH_DOWN, SWITCH_DOWN, STICK_CENTER, STICK_CENTER, DBUS_FRAME_SIZE);
+    RemoteBytes(&remote, 250U, SWITCH_DOWN, SWITCH_UP, STICK_CENTER, STICK_CENTER, DBUS_FRAME_SIZE);
+    command = GimbalRemoteTakeCommand(&remote, 250U);
+    assert(command.valid && command.arm && command.stop_requested); /* OFF survives the batch. */
+    assert(!GimbalRemoteTakeCommand(&remote, 250U).stop_requested);
+    RemoteBytes(&remote, 260U, 0U, SWITCH_UP, STICK_CENTER, STICK_CENTER, DBUS_FRAME_SIZE);
+    command = Frame(&remote, 270U, SWITCH_DOWN, SWITCH_UP, STICK_CENTER, STICK_CENTER);
+    assert(!command.valid && command.stop_requested && remote.status.needs_off);
+    CenteredRearm(&remote, 280U, SWITCH_DOWN);
     GimbalRemoteInvalidate(&remote);
-    command = GimbalRemoteTakeCommand(&remote, 172U);
+    command = GimbalRemoteTakeCommand(&remote, 292U);
     assert(!command.valid && command.stop_requested);
-    RemoteFrame(&remote, 180U, 1U, 364U);
-    assert(GimbalRemoteTakeCommand(&remote, 180U).rate_rad_s == 2.0f);
-    assert(!GimbalRemoteTakeCommand(&remote, 179U).valid); /* Future RX timestamp. */
+    command = Frame(&remote, 300U, SWITCH_DOWN, SWITCH_UP, STICK_CENTER, STICK_CENTER);
+    assert(!command.valid);
+    CenteredRearm(&remote, 310U, SWITCH_DOWN);
+    assert(!GimbalRemoteTakeCommand(&remote, 319U).valid); /* Future RX timestamp. */
 
     assert(GimbalRemoteInit(&remote, &config));
-    RemoteFrame(&remote, UINT32_MAX - 20U, 2U, 1024U);
-    RemoteFrame(&remote, UINT32_MAX - 10U, 1U, 1024U);
+    (void)Frame(&remote, UINT32_MAX - 40U, SWITCH_DOWN, SWITCH_DOWN, STICK_CENTER, STICK_CENTER);
+    CenteredRearm(&remote, UINT32_MAX - 30U, SWITCH_DOWN);
+    command = Frame(&remote, UINT32_MAX - 10U, SWITCH_DOWN, SWITCH_UP, STICK_MAX, STICK_CENTER);
+    assert(command.valid && command.rate_rad_s == 2.0f);
     assert(GimbalRemoteTakeCommand(&remote, 0U).valid);
     assert(!GimbalRemoteTakeCommand(&remote, 100U).valid);
+}
+
+static void TestModeAndAxisChanges(void)
+{
+    GimbalRemoteConfig_s config = GIMBAL_REMOTE_CONFIG;
+    GimbalRemote_s remote;
+    assert(GimbalRemoteInit(&remote, &config));
+    (void)Frame(&remote, 0U, SWITCH_UP, SWITCH_DOWN, STICK_CENTER, STICK_CENTER);
+    CenteredRearm(&remote, 10U, SWITCH_UP);
+    GimbalCommand_s command = Frame(&remote, 30U, SWITCH_UP, SWITCH_MIDDLE, STICK_CENTER, STICK_CENTER);
+    assert(!command.valid && !command.arm && command.stop_requested && command.rate_rad_s == 0.0f);
+    assert(remote.status.mode == GIMBAL_REMOTE_HOLD && !remote.status.mode_supported && remote.status.needs_off);
+    command = Frame(&remote, 40U, SWITCH_UP, SWITCH_UP, STICK_CENTER, STICK_CENTER);
+    assert(!command.valid); /* Unsupported HOLD never substitutes for OFF consent. */
+    CenteredRearm(&remote, 50U, SWITCH_UP);
+    RemoteBytes(&remote, 70U, SWITCH_DOWN, SWITCH_UP, STICK_CENTER, STICK_CENTER, DBUS_FRAME_SIZE);
+    command = Frame(&remote, 80U, SWITCH_UP, SWITCH_UP, STICK_CENTER, STICK_CENTER);
+    assert(!command.valid && command.stop_requested); /* Axis switch and switch-back in one batch. */
+    CenteredRearm(&remote, 90U, SWITCH_DOWN);
+    command = Frame(&remote, 110U, SWITCH_MIDDLE, SWITCH_UP, STICK_MAX, STICK_CENTER);
+    assert(!command.valid && !command.arm && command.rate_rad_s == 0.0f);
+    assert(remote.status.axis_mask == GIMBAL_REMOTE_AXIS_PITCH && !remote.status.yaw_selected);
+    command = Frame(&remote, 120U, SWITCH_MIDDLE, SWITCH_DOWN, STICK_CENTER, STICK_CENTER);
+    assert(!command.valid && remote.status.needs_off); /* Pitch OFF cannot arm the Yaw selection. */
+    command = Frame(&remote, 130U, SWITCH_UP, SWITCH_UP, STICK_CENTER, STICK_CENTER);
+    assert(!command.valid);
+    CenteredRearm(&remote, 140U, SWITCH_UP);
+
+    command = Frame(&remote, 160U, SWITCH_UP, SWITCH_DOWN, STICK_CENTER, STICK_MAX);
+    assert(!command.valid && remote.status.needs_off);
+    command = Frame(&remote, 170U, SWITCH_UP, SWITCH_UP, STICK_CENTER, STICK_CENTER);
+    assert(!command.valid); /* OFF must be observed with both sticks centered. */
+    command = Frame(&remote, 180U, SWITCH_UP, SWITCH_DOWN, STICK_CENTER, STICK_CENTER);
+    assert(command.valid);
+    command = Frame(&remote, 190U, SWITCH_UP, SWITCH_UP, STICK_CENTER, STICK_MAX);
+    assert(!command.valid && remote.status.needs_off); /* Non-Yaw stick also gates initial arming. */
+    command = Frame(&remote, 200U, SWITCH_UP, SWITCH_UP, STICK_CENTER, STICK_CENTER);
+    assert(!command.valid); /* Centering while still ON does not rearm. */
+    CenteredRearm(&remote, 210U, SWITCH_UP);
+    (void)Frame(&remote, 230U, SWITCH_UP, SWITCH_DOWN, STICK_CENTER, STICK_CENTER);
+    command = Frame(&remote, 240U, SWITCH_UP, SWITCH_UP, STICK_MAX, STICK_CENTER);
+    assert(!command.valid && remote.status.needs_off);
+    CenteredRearm(&remote, 250U, SWITCH_UP);
+}
+
+static void TestPartialFramesAndLease(void)
+{
+    GimbalRemoteConfig_s config = GIMBAL_REMOTE_CONFIG;
+    GimbalRemote_s remote;
+    assert(GimbalRemoteInit(&remote, &config));
+    (void)Frame(&remote, 0U, SWITCH_UP, SWITCH_DOWN, STICK_CENTER, STICK_CENTER);
+    CenteredRearm(&remote, 10U, SWITCH_UP);
+    GimbalCommand_s command = Frame(&remote, 30U, SWITCH_UP, SWITCH_UP, STICK_MAX, STICK_CENTER);
+    uint32_t sequence = command.sequence;
+    RemoteBytes(&remote, 40U, SWITCH_UP, SWITCH_UP, STICK_CENTER, STICK_CENTER, 7U);
+    command = GimbalRemoteTakeCommand(&remote, 40U);
+    assert(command.valid && !command.stop_requested && command.rate_rad_s == 1.0f);
+    assert(command.received_ms == 30U && command.sequence == sequence);
+    RemoteBytes(&remote, 130U, SWITCH_UP, SWITCH_UP, STICK_CENTER, STICK_CENTER, 7U);
+    assert(GimbalRemoteTakeCommand(&remote, 130U).valid);
+    assert(!GimbalRemoteTakeCommand(&remote, 131U).valid);
+    command = Frame(&remote, 140U, SWITCH_UP, SWITCH_UP, STICK_CENTER, STICK_CENTER);
+    assert(!command.valid && remote.status.needs_off);
+    CenteredRearm(&remote, 150U, SWITCH_UP);
+    /* No TakeCommand in the gap: the receive path must still revoke old consent. */
+    command = Frame(&remote, 270U, SWITCH_UP, SWITCH_UP, STICK_CENTER, STICK_CENTER);
+    assert(!command.valid && command.stop_requested && remote.status.online);
+    CenteredRearm(&remote, 280U, SWITCH_UP);
+    RemoteBytes(&remote, 300U, SWITCH_UP, 0U, STICK_CENTER, STICK_CENTER, DBUS_FRAME_SIZE);
+    RemoteBytes(&remote, 310U, SWITCH_UP, SWITCH_DOWN, STICK_CENTER, STICK_CENTER, 7U);
+    assert(!GimbalRemoteTakeCommand(&remote, 310U).valid); /* Partial OFF cannot revive invalid input. */
+}
+
+static void TestBadConfiguration(void)
+{
+    GimbalRemoteConfig_s config = GIMBAL_REMOTE_CONFIG;
+    GimbalRemote_s remote;
     config.deadband = 1.0f;
     assert(!GimbalRemoteInit(&remote, &config));
     assert(!GimbalRemoteTakeCommand(&remote, 0U).valid);
-    config.deadband = 0.04f;
+    config.deadband = GIMBAL_STICK_DEADBAND;
     config.yaw_channel = DBUS_CHANNEL_COUNT;
     assert(!GimbalRemoteInit(&remote, &config));
-    config.yaw_channel = 0U;
+    config.yaw_channel = GIMBAL_YAW_CHANNEL;
+    config.center_channel = config.yaw_channel;
+    assert(!GimbalRemoteInit(&remote, &config));
+    config.center_channel = GIMBAL_CENTER_CHANNEL;
+    config.manual_s2_value = config.off_s2_value;
+    assert(!GimbalRemoteInit(&remote, &config));
+    config.manual_s2_value = GIMBAL_REMOTE_MANUAL_S2;
+    config.axis_mask_s1[0] = 0U;
+    assert(!GimbalRemoteInit(&remote, &config));
+    config.axis_mask_s1[0] = config.axis_mask_s1[1];
+    assert(!GimbalRemoteInit(&remote, &config));
+    config.axis_mask_s1[0] = GIMBAL_REMOTE_AXIS_YAW;
     config.yaw_direction = 0;
     assert(!GimbalRemoteInit(&remote, &config));
     assert(!GimbalRemoteInit(&remote, NULL));
@@ -202,6 +334,9 @@ static void TestSourceIndependentControl(uint32_t start)
 int main(void)
 {
     TestRemoteMapping();
+    TestModeAndAxisChanges();
+    TestPartialFramesAndLease();
+    TestBadConfiguration();
     TestSourceIndependentControl(0U);
     TestSourceIndependentControl(UINT32_MAX - 100U);
     puts("gimbal commands: source mapping, retained stops, original lease and protocol-independent control passed");

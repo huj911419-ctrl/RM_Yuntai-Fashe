@@ -246,6 +246,11 @@ int main(void)
     yaw.axis.feedback.received_ms = now_ms;
     yaw.axis.feedback.count = UINT32_MAX;
     yaw.remote.input.sequence = UINT32_MAX;
+    yaw.remote.mode = GIMBAL_REMOTE_HOLD;
+    yaw.remote.axis_mask = GIMBAL_REMOTE_AXIS_BOTH;
+    yaw.remote.yaw_selected = true;
+    yaw.remote.sticks_centered = true;
+    yaw.remote.needs_off = true;
     io.uart_bytes = UINT32_MAX;
     io.can_frames = UINT32_MAX;
     io.can_filtered = UINT32_MAX;
@@ -257,6 +262,9 @@ int main(void)
     io.overflows = UINT32_MAX;
     Send("status\n");
     assert(strstr(output, "[DBUS] ONLINE") != NULL);
+    assert(strstr(output, "[RC_request] snapshot=FRESH mode=HOLD_UNSUPPORTED axes=0x3") != NULL);
+    assert(strstr(output, "centered=1 needs_off=1 mode_supported=0") != NULL);
+    assert(yaw.remote.input.received_ms == now_ms && yaw.remote.needs_off);
     assert(strstr(output, "switch_off=0 rearm=1 start_nonzero=1") != NULL);
     assert(strstr(output, "link=ONLINE") != NULL);
     assert(strstr(output, "dropped_lines=0") != NULL);
@@ -267,6 +275,7 @@ int main(void)
     assert(strstr(output, "[yaw_task] STALE") != NULL);
     assert(strstr(output, "[yaw_inhibit] snapshot=STALE") != NULL);
     assert(strstr(output, "[DBUS] NO_FRESH_VALID_FRAME") != NULL);
+    assert(strstr(output, "[RC_request] snapshot=STALE") != NULL);
     assert(strstr(output, "link=STALE") != NULL);
 
     Send("stream on\n");
