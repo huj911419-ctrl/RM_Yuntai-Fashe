@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "date": "2026-10-21",
+  "status": "uncommissioned",
+  "auto_loaded": false,
+  "hardware_motion_validated": false,
+  "confirmed_by_user": {
+    "board_manufacturer": "DaMiao",
+    "yaw_motor_family": "DM4310",
+    "pitch_motor_family": "DM4310",
+    "board_imu_role": "gimbal_only",
+    "planned_yaw_pitch_bus": "CAN1",
+    "motor_ids_intentionally_unassigned": true,
+    "board_planned_to_rotate_with_gimbal": true
+  },
+  "source_target": {
+    "board": "DM-MC02",
+    "mcu": "STM32H723VGT6",
+    "imu": "BMI088",
+    "imu_bus": "SPI2",
+    "remote_bus": "UART5",
+    "active_firmware_control": "yaw_velocity_mode_3",
+    "active_source_yaw_can": "CAN1",
+    "active_source_yaw_esc_id": 0
+  },
+  "physical_board_revision": null,
+  "imu_installation": {
+    "rigidly_on_pitch_platform": null,
+    "body_axis_mapping": null,
+    "installation_confirmed": false,
+    "reference_session_policy_confirmed": false
+  },
+  "axes": {
+    "yaw": {
+      "model_suffix": null,
+      "firmware": null,
+      "can_bus": null,
+      "esc_id": null,
+      "master_id": null,
+      "confirmed_mode": null,
+      "pmax_rad": null,
+      "vmax_rad_s": null,
+      "tmax_nm": null,
+      "safe_motor_torque_nm": null,
+      "safe_joint_torque_nm": null,
+      "driver_current_limit_a": null,
+      "driver_timeout_ms": null,
+      "motor_rad_per_joint_rad": null,
+      "positive_direction": null,
+      "encoder_zero_rad": null,
+      "unlimited_rotation_confirmed": null
+    },
+    "pitch": {
+      "model_suffix": null,
+      "firmware": null,
+      "can_bus": null,
+      "esc_id": null,
+      "master_id": null,
+      "confirmed_mode": null,
+      "pmax_rad": null,
+      "vmax_rad_s": null,
+      "tmax_nm": null,
+      "safe_motor_torque_nm": null,
+      "safe_joint_torque_nm": null,
+      "driver_current_limit_a": null,
+      "driver_timeout_ms": null,
+      "motor_rad_per_joint_rad": null,
+      "positive_direction": null,
+      "horizontal_encoder_zero_rad": null,
+      "mechanical_min_rad": null,
+      "mechanical_max_rad": null,
+      "soft_margin_rad": null,
+      "gravity_gain_nm": null,
+      "gravity_offset_rad": null,
+      "gravity_limit_nm": null
+    }
+  },
+  "vision": {
+    "existing_wire_format": "vision_protocol_26_34_byte_rx",
+    "physical_port": null,
+    "angle_units": null,
+    "rate_units": null,
+    "relative_inertial_frame_agreed": false,
+    "sequence_session_agreed": false,
+    "yaw_rate_trusted": false,
+    "pitch_rate_in_existing_packet": false,
+    "acceleration_in_existing_packet": false,
+    "sample_timestamp_in_existing_packet": false
+  }
+}

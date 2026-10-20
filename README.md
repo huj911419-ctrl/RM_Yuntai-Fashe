@@ -14,6 +14,7 @@
 
 当前独立控制扩展：
 [云台 Yaw](application/gimbal_bench/README.md) ·
+[双轴 DM4310 开发与验证](docs/gimbal/README.md) ·
 [板载姿态反馈](application/gimbal_bench/IMU.md) ·
 [三摩擦轮](application/friction_bench/README.md) ·
 [USB 硬件诊断](application/diagnostics/README.md) ·

@@ -52,6 +52,9 @@ ctest --test-dir build/host-tests --output-on-failure
 
 | 测试 | 验证内容 |
 | --- | --- |
+| gimbal_servo / dual_gimbal | 双轴候选：轨迹/松杆保持、P/PI、前馈、最终输出抗饱和、坐标、模式、限位、故障锁定；未配置入口拒绝运行 |
+| dual_gimbal_inputs / dm_mit | DBUS 双轴映射；原 34 字节视觉协议兼容、序号/时效/目标丢失保留；MIT 纯力矩位编码、缩放和边界 |
+| dual_gimbal_simulation / gimbal_metrics | 实际 C 核心+MIT 编码+明确的合成模型；SI 日志误差/阶跃指标；[复现与实机限制](../docs/gimbal/validation.md) |
 | vofa | 分包/粘包、非法输入、超时、回执、小端波形编码 |
 | friction_profile | 固定格式、跨语言 CRC、一整条记录逐字节损坏、有限数值与范围 |
 | profile_service | 冻结快照、完整事务、错误 token/CRC、超时/回绕、排队与生效、修订冲突 |
@@ -91,7 +94,8 @@ ctest --test-dir build/host-tests --output-on-failure
 `python tests/build_system/test_incremental.py`；脚本确认 GNU Make 后在临时目录执行并自动清理。
 它验证增量构建决定，不代替上述三种 ARM 固件编译。
 
-测试没有模拟电机物理响应、电气故障、真实 IRQ 延迟、串口 DMA 或 IMU 姿态误差。
+除明确标为合成模型的 `yaw_angle` 和 `dual_gimbal_simulation` 外，协议/应用测试不模拟电机物理响应。
+合成模型未辨识真实电机，也不覆盖电气故障、真实 IRQ 延迟、串口 DMA 或 IMU 姿态误差。
 通过测试不代表已经完成实机控制验收。
 
 ## 删除验证内容
