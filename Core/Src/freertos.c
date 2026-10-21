@@ -25,7 +25,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#if defined(ROBOT_GIMBAL_BENCH) || defined(ROBOT_FRICTION_BENCH)
+#if defined(ROBOT_GIMBAL_BENCH) || defined(ROBOT_FRICTION_BENCH) || defined(ROBOT_GIMBAL_DUAL)
 #include "bench_features.h"
 #endif
 
@@ -141,7 +141,7 @@ void MX_FREERTOS_Init(void) {
 void StartDefaultTask(void const * argument)
 {
   /* init code for USB_DEVICE */
-#if !defined(ROBOT_GIMBAL_BENCH) && !defined(ROBOT_FRICTION_BENCH)
+#if !defined(ROBOT_GIMBAL_BENCH) && !defined(ROBOT_FRICTION_BENCH) && !defined(ROBOT_GIMBAL_DUAL)
   MX_USB_DEVICE_Init();
 #elif BENCH_ENABLE_USB
   MX_USB_DEVICE_Init();

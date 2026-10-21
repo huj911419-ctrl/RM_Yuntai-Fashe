@@ -13,6 +13,7 @@ typedef struct
     Bmi088State_e sensor_state;
     uint32_t sensor_fault;
     uint32_t sample_count;
+    uint32_t reference_id; /* Changes on explicit reinitialization; never inferred from reads. */
     bool port_ready;
     bool mounting_confirmed;
     bool valid_for_control;

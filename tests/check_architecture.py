@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PURE_DIRS = (
     "module/control_authority",
     "module/gimbal_servo", "module/gimbal_trajectory", "module/dm_mit",
+    "module/dm_mit_drive", "module/imu_pipeline",
     "module/parameter_store",
     "module/vofa", "module/speed_ready", "module/dbus_input",
     "module/yaw_rate", "module/dm_velocity", "application/gimbal_control",
@@ -21,6 +22,8 @@ PURE_DIRS = (
     "application/robot_cmd",
 )
 PURE_FILES = (
+    "application/gimbal_dual/dual_runtime.c",
+    "application/gimbal_dual/dual_runtime.h",
     "module/master_machine/vision_protocol_26.c",
     "module/master_machine/vision_protocol_26.h",
     "application/parameters/friction_profile.c",
@@ -33,6 +36,8 @@ PURE_FILES = (
     "application/friction_bench/friction_log_stats.h",
 )
 ADAPTER_FREE_BUSINESS = (
+    "application/gimbal_dual/gimbal.c",
+    "application/gimbal_dual/gimbal_imu.c",
     "application/parameters/friction_profile_service.c",
     "application/parameters/friction_profile_service.h",
     "application/runtime/runtime_events.c",
@@ -92,7 +97,7 @@ def main():
                     "dji_speed_group.h", "runtime_events.h", "friction.h", "friction_control.h",
                 ):
                     errors.append(f"{label}:{line}: actuator/runtime dependency in command producer")
-                if header.startswith("bsp_") or header in ("control_platform.h", "gimbal_port.h", "imu_port.h"):
+                if header.startswith("bsp_") or header in ("control_platform.h", "gimbal_port.h", "dual_gimbal_port.h", "imu_port.h"):
                     errors.append(f"{label}:{line}: platform dependency in portable core")
     if errors:
         print("\n".join(errors), file=sys.stderr)

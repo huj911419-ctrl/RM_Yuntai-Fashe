@@ -55,6 +55,9 @@ target_sources(portable_control PRIVATE
     ${REPO}/module/gimbal_servo/gimbal_servo.c
     ${REPO}/module/gimbal_trajectory/gimbal_trajectory.c
     ${REPO}/module/dm_mit/dm_mit.c
+    ${REPO}/module/dm_mit_drive/dm_mit_drive.c
+    ${REPO}/application/gimbal_dual/dual_runtime.c
+    ${REPO}/module/imu_pipeline/imu_pipeline.c
     ${REPO}/application/gimbal_control/dual_gimbal.c
     ${REPO}/application/robot_cmd/dual_remote.c
     ${REPO}/application/robot_cmd/gimbal_vision.c
@@ -62,7 +65,8 @@ target_sources(portable_control PRIVATE
     ${REPO}/module/referee/crc_ref.c)
 target_include_directories(portable_control PUBLIC
     ${REPO}/module/gimbal_servo ${REPO}/module/gimbal_trajectory
-    ${REPO}/module/dm_mit ${REPO}/module/master_machine ${REPO}/module/referee)
+    ${REPO}/module/dm_mit ${REPO}/module/master_machine ${REPO}/module/referee
+    ${REPO}/module/dm_mit_drive ${REPO}/module/imu_pipeline ${REPO}/application/gimbal_dual)
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(portable_control PRIVATE -Wall -Wextra -Werror -pedantic)
@@ -84,6 +88,28 @@ target_include_directories(dual_gimbal PRIVATE ${REPO}/application/gimbal_bench)
 control_test(dual_gimbal_inputs ${REPO}/tests/gimbal_dual/test_inputs.c)
 control_test(dm_mit ${REPO}/tests/gimbal_dual/test_mit.c)
 control_test(dual_gimbal_simulation ${REPO}/tests/gimbal_dual/test_simulation.c)
+
+add_executable(virtual_gimbal
+    ${REPO}/tests/virtual_gimbal/run_virtual.c
+    ${REPO}/tests/virtual_gimbal/virtual_hardware.c
+    ${REPO}/tests/imu/fake_bmi088.c)
+target_link_libraries(virtual_gimbal PRIVATE portable_control)
+target_include_directories(virtual_gimbal PRIVATE ${REPO}/tests/imu)
+target_compile_options(virtual_gimbal PRIVATE -Wall -Wextra -Werror -pedantic -UNDEBUG)
+add_test(NAME virtual_gimbal_baseline COMMAND virtual_gimbal)
+control_test(dual_runtime_contracts ${REPO}/tests/virtual_gimbal/test_runtime.c
+    ${REPO}/tests/virtual_gimbal/virtual_hardware.c ${REPO}/tests/imu/fake_bmi088.c)
+target_include_directories(dual_runtime_contracts PRIVATE ${REPO}/tests/imu)
+foreach(scenario fixed step ramp reverse manual base saturation)
+    add_test(NAME virtual_${scenario} COMMAND virtual_gimbal --scenario ${scenario})
+endforeach()
+foreach(fault can feedback_yaw feedback_pitch imu imu_stale remote vision task nan limit motor_error hot vision_loss vision_crc reference)
+    add_test(NAME virtual_fault_${fault} COMMAND virtual_gimbal --fault ${fault})
+endforeach()
+foreach(gate observe uncommissioned)
+    add_test(NAME virtual_gate_${gate} COMMAND virtual_gimbal --${gate} 1)
+endforeach()
+
 
 control_test(vofa ${REPO}/tests/vofa/test_vofa.c)
 control_test(control_authority ${REPO}/tests/control_authority/test_control_authority.c)
@@ -279,3 +305,34 @@ feature_test(switch_usb_log_default2 friction_usb_log BENCH_FRICTION_USB_LOG_MOD
 foreach(selection remote-only can-only off)
     add_test(NAME switch_port_${selection} COMMAND gimbal_port ${selection})
 endforeach()
+
+control_test(dual_task_integration ${REPO}/tests/virtual_gimbal/test_task.c
+    ${REPO}/application/gimbal_dual/gimbal.c ${REPO}/tests/virtual_gimbal/virtual_hardware.c
+    ${REPO}/tests/imu/fake_bmi088.c)
+target_include_directories(dual_task_integration PRIVATE ${REPO}/application ${REPO}/application/gimbal_dual
+    ${REPO}/application/gimbal_bench ${REPO}/application/runtime ${REPO}/bsp/control_platform
+    ${REPO}/bsp/dual_gimbal_port ${REPO}/tests/imu)
+control_test(dual_hardware_profile ${REPO}/tests/virtual_gimbal/test_hardware_profile.c
+    ${REPO}/application/gimbal_dual/hardware_config.c)
+target_include_directories(dual_hardware_profile PRIVATE ${REPO}/application ${REPO}/application/gimbal_bench)
+foreach(profile observe controlled)
+    control_test(dual_port_${profile} ${REPO}/tests/virtual_gimbal/test_port.c
+        ${REPO}/bsp/dual_gimbal_port/dual_gimbal_port.c)
+    target_include_directories(dual_port_${profile} PRIVATE ${REPO}/tests/virtual_gimbal/stubs ${REPO}/bsp/dual_gimbal_port)
+    # Deliberately conflicting flag verifies OBSERVE wins even if someone overrides a build flag.
+    target_compile_definitions(dual_port_${profile} PRIVATE GIMBAL_CONTROLLED_BUILD=1)
+    if(profile STREQUAL "observe")
+        target_compile_definitions(dual_port_${profile} PRIVATE ROBOT_GIMBAL_OBSERVE)
+    endif()
+    add_test(NAME dual_port_${profile}_off COMMAND dual_port_${profile} off)
+    add_test(NAME dual_port_${profile}_locked COMMAND dual_port_${profile} locked)
+endforeach()
+add_test(NAME virtual_metrics COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/virtual_gimbal/test_metrics.py)
+add_test(NAME virtual_parameter_sweep COMMAND ${Python3_EXECUTABLE} ${REPO}/tools/gimbal/run_virtual_suite.py
+    --binary $<TARGET_FILE:virtual_gimbal> --output ${CMAKE_BINARY_DIR}/virtual-sweep)
+control_test(dual_imu_application ${REPO}/tests/imu/test_gimbal_imu.c ${REPO}/tests/imu/fake_bmi088.c
+    ${REPO}/application/gimbal_dual/gimbal_imu.c ${REPO}/application/runtime/runtime_events.c)
+target_include_directories(dual_imu_application PRIVATE ${REPO}/application/gimbal_bench ${REPO}/bsp/imu_port
+    ${REPO}/application/runtime ${REPO}/bsp/control_platform)
+feature_test(dual_imu_raw dual_imu_application BENCH_ENABLE_ATTITUDE=0)
+feature_test(dual_imu_off dual_imu_application BENCH_ENABLE_IMU=0)

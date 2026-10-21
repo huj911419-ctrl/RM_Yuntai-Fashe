@@ -17,6 +17,28 @@ static void Stop(DualGimbal_s *g, uint32_t fault)
     }
 }
 
+void DualGimbalInhibit(DualGimbal_s *g, uint32_t fault)
+{
+    if (g != NULL)
+    {
+        Stop(g, fault);
+    }
+}
+
+void DualGimbalAwaitDrives(DualGimbal_s *g, const DualGimbalFeedback_s *f)
+{
+    if (g == NULL || f == NULL)
+    {
+        return;
+    }
+    for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
+    {
+        GimbalTrajectoryCapture(&g->status.reference[i], f->angle_rad[i]);
+        GimbalServoReset(&g->servo[i]);
+        g->status.axis[i] = g->servo[i].output;
+    }
+}
+
 bool DualGimbalInit(DualGimbal_s *g, const DualGimbalConfig_s *c)
 {
     if (g == NULL)
@@ -206,7 +228,9 @@ static bool AxisStep(DualGimbal_s *g, unsigned i, const DualGimbalRequest_s *r,
         .gravity_angle_rad = (float)f->angle_rad[i], .minimum_torque_nm = lower,
         .maximum_torque_nm = upper, .dt_s = dt,
         .velocity_feedforward = g->config.velocity_feedforward,
-        .acceleration_feedforward = g->config.acceleration_feedforward && (!is_auto || acceleration)
+        /* The planner derivative is locally timed and bounded even when the
+         * existing vision packet provides no acceleration field. */
+        .acceleration_feedforward = g->config.acceleration_feedforward
     };
     if (!GimbalServoStep(&g->servo[i], &input))
     {

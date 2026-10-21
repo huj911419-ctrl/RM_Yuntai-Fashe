@@ -1,0 +1,203 @@
+/* Production driver/composition contracts; assumed host fixture only. */
+#include "virtual_hardware.h"
+#include <assert.h>
+#include <math.h>
+#include <string.h>
+
+static DmMitFrame_s Feedback(const DmMitDrive_s *d, unsigned state)
+{
+    DmMitFrame_s f = {.id = d->config.protocol.master_id, .length = 8U,
+        .data = {0, 0x7F, 0xFF, 0x7F, 0xF7, 0xFF, 25, 25}};
+    f.data[0] = (uint8_t)((state << 4) | d->config.protocol.esc_id);
+    return f;
+}
+
+static void Handshake(DmMitDrive_s *d, bool wrong_mode)
+{
+    DmMitFrame_s out;
+    assert(DmMitDriveStep(d, false, 0.0f, 0U, 0U, &out));
+    assert(out.data[7] == 0xFDU);
+    DmMitFrame_s f = Feedback(d, 0U);
+    DmMitDriveReceive(d, &f, 2U, 2U);
+    assert(d->state == DM_MIT_CHECK_MODE);
+    assert(DmMitDriveStep(d, false, 0.0f, 2U, 2U, &out));
+    assert(out.id == 0x7FFU && out.length == 4U && out.data[2] == 0x33U && out.data[3] == 0x0AU);
+    f = (DmMitFrame_s){.id = d->config.protocol.master_id, .length = 8U,
+        .data = {(uint8_t)d->config.protocol.esc_id, 0, 0x33, 0x0A, wrong_mode ? 2 : 1, 0, 0, 0}};
+    DmMitDriveReceive(d, &f, 3U, 3U);
+    assert(d->state == (wrong_mode ? DM_MIT_FAULT : DM_MIT_READY));
+}
+
+static void DriverContracts(void)
+{
+    DualRuntimeConfig_s c = VirtualRuntimeConfig();
+    DmMitDrive_s d;
+    DmMitFrame_s out;
+    assert(DmMitDriveInit(&d, &c.drive[0], 0U));
+    Handshake(&d, false);
+    assert(DmMitDriveStep(&d, true, 0.4f, 4U, 4U, &out));
+    DmMitFrame_s zero;
+    assert(DmMitEncodeTorque(&c.drive[0].protocol, 0.0f, true, 4U, 4U, &zero));
+    assert(d.state == DM_MIT_PRIMED && memcmp(out.data, zero.data, 8U) == 0);
+    assert(DmMitDriveStep(&d, true, 0.4f, 6U, 6U, &out));
+    assert(out.data[7] == 0xFCU && d.state == DM_MIT_STARTING);
+    DmMitFrame_s f = Feedback(&d, 1U);
+    DmMitDriveReceive(&d, &f, 5U, 6U); /* Feedback from before enable cannot acknowledge it. */
+    assert(d.state == DM_MIT_STARTING);
+    DmMitDriveReceive(&d, &f, 8U, 8U);
+    assert(d.state == DM_MIT_RUNNING);
+    assert(DmMitDriveStep(&d, true, 0.2f, 8U, 8U, &out));
+    uint32_t count = d.feedback_count;
+    f = Feedback(&d, 0U);
+    DmMitDriveReceive(&d, &f, 7U, 9U);
+    assert(d.feedback_count == count && d.feedback.on);
+    assert(DmMitDriveStep(&d, true, 0.2f, 0U, 100U, &out));
+    assert(d.state == DM_MIT_FAULT && out.data[7] == 0xFDU);
+    assert(!DmMitDriveRecoverOff(&d, 100U));
+
+    assert(DmMitDriveInit(&d, &c.drive[0], 0U));
+    Handshake(&d, true);
+    assert(d.fault & DM_DRIVE_MODE);
+    f = Feedback(&d, 0U);
+    DmMitDriveReceive(&d, &f, 4U, 4U);
+    assert(!DmMitDriveRecoverOff(&d, 4U));
+
+    assert(DmMitDriveInit(&d, &c.drive[0], 0U));
+    Handshake(&d, false);
+    DmMitDriveFault(&d, DM_DRIVE_TX);
+    assert(DmMitDriveRecoverOff(&d, 4U));
+    assert(d.state == DM_MIT_CHECK_MODE && !d.mode_confirmed);
+    f = Feedback(&d, 0U);
+    f.data[1] = 0xFFU; /* Physically impossible jump in 2 ms. */
+    DmMitDriveReceive(&d, &f, 4U, 4U);
+    assert(d.fault & DM_DRIVE_POSITION);
+    assert(!DmMitDriveRecoverOff(&d, 4U));
+
+    /* A wrapping clock is valid; old delayed frames still cannot renew it. */
+    assert(DmMitDriveInit(&d, &c.drive[0], UINT32_MAX - 4U));
+    assert(DmMitDriveStep(&d, false, 0.0f, UINT32_MAX - 4U, UINT32_MAX - 4U, &out));
+    f = Feedback(&d, 0U);
+    DmMitDriveReceive(&d, &f, UINT32_MAX - 2U, UINT32_MAX - 2U);
+    assert(DmMitDriveStep(&d, false, 0.0f, 0U, 0U, &out));
+    f = (DmMitFrame_s){.id = c.drive[0].protocol.master_id, .length = 8U,
+        .data = {1, 0, 0x33, 0x0A, 1, 0, 0, 0}};
+    DmMitDriveReceive(&d, &f, 1U, 1U);
+    assert(DmMitDriveAvailable(&d, 1U));
+
+    c.drive[0].protocol.protocol_confirmed = false;
+    assert(!DmMitDriveInit(&d, &c.drive[0], 0U));
+    assert(!DmMitDriveStep(&d, true, 0.1f, 2U, 2U, &out));
+    assert(out.length == 0U);
+}
+
+static bool FailSecond(void *context, const DmMitFrame_s f[2], uint8_t mask, bool emergency)
+{
+    unsigned *calls = context;
+    ++*calls;
+    assert(mask == 3U);
+    if (*calls == 1U)
+    {
+        assert(!emergency);
+        return false; /* Includes a partially accepted pair. */
+    }
+    assert(emergency && f[0].data[7] == 0xFDU && f[1].data[7] == 0xFDU);
+    return true;
+}
+
+static void CompositionContracts(void)
+{
+    DualRuntime_s r;
+    DualRuntimeConfig_s c = VirtualRuntimeConfig();
+    unsigned calls = 0U;
+    assert(DualRuntimeInit(&r, &c, FailSecond, &calls, 0U));
+    DualRuntimeStep(&r, 0U);
+    assert(calls == 2U && r.status.tx_failures == 1U);
+    assert(r.status.control.enabled_mask == 0U);
+    assert(r.drive[0].fault == DM_DRIVE_TX && r.drive[1].fault == DM_DRIVE_TX);
+    assert(r.status.control.fault & DUAL_FAULT_TRANSPORT);
+    c.output_enabled = false;
+    calls = 0U;
+    assert(DualRuntimeInit(&r, &c, FailSecond, &calls, 0U));
+    for (uint32_t now = 0; now < 200U; now += 2U)
+    {
+        DualRuntimeStep(&r, now);
+    }
+    assert(calls == 0U && r.status.cycles == 100U);
+    c.drive[1].protocol.esc_id = c.drive[0].protocol.master_id;
+    assert(!DualRuntimeInit(&r, &c, FailSecond, &calls, 0U));
+    assert(!r.status.output_gate);
+    c = VirtualRuntimeConfig();
+    c.control.axis[0].servo.torque_limit_nm = c.drive[0].protocol.joint_torque_limit_nm + 1.0f;
+    assert(!DualRuntimeInit(&r, &c, FailSecond, &calls, 0U));
+}
+
+static void StopAndReference(void)
+{
+    static VirtualHardware_s v;
+    DualRuntimeConfig_s c = VirtualRuntimeConfig();
+    VirtualPlantConfig_s p = VirtualPlantConfig();
+    assert(VirtualInit(&v, &c, &p));
+    for (unsigned n = 0U; n < 3400U; ++n)
+    {
+        if (n % 10U == 0U)
+        {
+            VirtualRemote(&v, n < 3000U ? 2U : 1U, 2U, 0, 0);
+        }
+        VirtualTick(&v);
+        if (v.now_ms % 2U == 0U)
+        {
+            VirtualControl(&v, false);
+        }
+    }
+    assert(v.runtime.status.control.enabled_mask == 3U);
+    VirtualRemote(&v, 2U, 2U, 0, 0);
+    VirtualRemote(&v, 1U, 2U, 0, 0); /* Same batch STOP must survive following RUN. */
+    VirtualTick(&v);
+    VirtualTick(&v);
+    VirtualControl(&v, false);
+    assert(v.runtime.status.control.enabled_mask == 0U);
+    GimbalVisionConfig_s session = c.vision;
+    session.reference_id++;
+    assert(!DualRuntimeVisionSession(&v.runtime, &session, v.now_ms));
+    for (unsigned n = 0U; n < 100U; ++n)
+    {
+        if (n % 10U == 0U)
+        {
+            VirtualRemote(&v, 2U, 2U, 0, 0);
+        }
+        VirtualTick(&v);
+        if (v.now_ms % 2U == 0U)
+        {
+            VirtualControl(&v, false);
+        }
+    }
+    assert(!DualRuntimeVisionSession(&v.runtime, &session, v.now_ms));
+    session.reference_id = v.imu.reference_id;
+    assert(DualRuntimeVisionSession(&v.runtime, &session, v.now_ms));
+
+    for (unsigned axis = 0U; axis < 2U; ++axis)
+    {
+        for (unsigned n = 0U; n < 400U; ++n)
+        {
+            if (n % 10U == 0U)
+            {
+                VirtualRemote(&v, n < 100U ? 2U : 1U, axis == 0U ? 1U : 3U, 0, 0);
+            }
+            VirtualTick(&v);
+            if (v.now_ms % 2U == 0U)
+            {
+                VirtualControl(&v, false);
+            }
+        }
+        assert(v.runtime.status.control.enabled_mask == (1U << axis));
+        assert(v.motor[axis].enabled && !v.motor[1U - axis].enabled);
+    }
+}
+
+int main(void)
+{
+    DriverContracts();
+    CompositionContracts();
+    StopAndReference();
+    return 0;
+}

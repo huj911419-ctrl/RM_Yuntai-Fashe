@@ -13,8 +13,9 @@
 ######################################
 # target
 ######################################
-# Application selection: friction_bench (default), gimbal_bench or infantry.
+# Application selection: friction (default), dual observe/controlled, legacy yaw or infantry.
 ROBOT ?= friction_bench
+ROBOT_APP_DIR = application/$(ROBOT)
 TARGET = Meta-Embedded-NG-$(ROBOT)
 
 
@@ -275,10 +276,18 @@ BENCH_DEFINES ?= -DBENCH_ENABLE_VOFA=1 -DBENCH_ENABLE_RTT_COMMAND=0
 include application/friction_bench/build.mk
 else ifeq ($(ROBOT),gimbal_bench)
 include application/gimbal_bench/build.mk
+else ifeq ($(ROBOT),gimbal_observe)
+ROBOT_APP_DIR = application/gimbal_dual
+C_DEFS += -DGIMBAL_CONTROLLED_BUILD=0 -DROBOT_GIMBAL_OBSERVE
+include application/gimbal_dual/build.mk
+else ifeq ($(ROBOT),gimbal_controlled)
+ROBOT_APP_DIR = application/gimbal_dual
+C_DEFS += -DGIMBAL_CONTROLLED_BUILD=1
+include application/gimbal_dual/build.mk
 else
-$(error Unknown ROBOT '$(ROBOT)'. Use ROBOT=friction_bench, gimbal_bench or infantry)
+$(error Unknown ROBOT '$(ROBOT)'. Use friction_bench, gimbal_observe, gimbal_controlled, gimbal_bench or infantry)
 endif
-C_SOURCES += application/$(ROBOT)/robot.c application/$(ROBOT)/robot_task.c
+C_SOURCES += $(ROBOT_APP_DIR)/robot.c $(ROBOT_APP_DIR)/robot_task.c
 BUILD_MAKEFILES := $(MAKEFILE_LIST)
 .DEFAULT_GOAL := all
 .DELETE_ON_ERROR:

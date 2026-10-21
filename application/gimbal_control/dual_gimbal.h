@@ -59,7 +59,8 @@ enum
     DUAL_FAULT_DATA = 64U,
     DUAL_FAULT_REFERENCE = 128U,
     DUAL_FAULT_VISION = 256U,
-    DUAL_FAULT_TRACKING = 512U
+    DUAL_FAULT_TRACKING = 512U,
+    DUAL_FAULT_TRANSPORT = 1024U
 };
 
 typedef struct
@@ -88,8 +89,8 @@ typedef struct
 } DualGimbal_s;
 
 /** Pure, instance-based single owner. Config copied; no HAL, DBUS or CAN access.
- * Default/zero config fails closed. This is a candidate MIT torque controller,
- * NOT the currently deployed velocity-mode bench. Units are JOINT rad/rad/s/Nm. */
+ * Default/zero config fails closed. Used by the dual runtime; the legacy
+ * velocity bench remains separate. Units are JOINT rad/rad/s/Nm. */
 bool DualGimbalInit(DualGimbal_s *gimbal, const DualGimbalConfig_s *config);
 /** Call once per control cycle. RC authorization is required even in AUTO.
  * Faults latch; fresh healthy centered OFF clears runtime faults, then a new
@@ -103,5 +104,10 @@ bool DualGimbalStep(DualGimbal_s *gimbal, const DualGimbalRequest_s *request,
  * motor data/installation/drive-ready flags. Rejects Euler singularities. */
 bool DualGimbalSetAttitude(DualGimbalFeedback_s *feedback, const AttitudeOutput_s *attitude,
                            uint32_t reference_id, float minimum_cos_pitch);
+/** Owner-only immediate stop; input recovery cannot undo this without centered OFF. */
+void DualGimbalInhibit(DualGimbal_s *gimbal, uint32_t fault);
+/** Owner-only during drive startup: track actual pose with zero PI/trajectory
+ * output while preserving authorization. Does not grant actuator permission. */
+void DualGimbalAwaitDrives(DualGimbal_s *gimbal, const DualGimbalFeedback_s *feedback);
 
 #endif

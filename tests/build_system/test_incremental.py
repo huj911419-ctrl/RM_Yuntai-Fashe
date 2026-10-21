@@ -63,9 +63,10 @@ class IncrementalBuildTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         for name in (
-            "Makefile", "Makefile.friction", "Makefile.gimbal",
+            "Makefile", "Makefile.friction", "Makefile.gimbal", "Makefile.gimbal-legacy", "Makefile.gimbal-control",
             "application/friction_bench/build.mk", "application/gimbal_bench/build.mk",
             "application/diagnostics/build.mk",
+            "application/gimbal_dual/build.mk",
         ):
             destination = self.root / name
             destination.parent.mkdir(parents=True, exist_ok=True)

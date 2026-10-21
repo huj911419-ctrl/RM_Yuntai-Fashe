@@ -11,7 +11,8 @@ static const char *const names[RUNTIME_EVENT_KEY_COUNT] =
     "yaw.port", "rc.online", "yaw.stage", "yaw.fault", "yaw.io_history",
     "yaw.enable", "dm.on", "friction.fault", "friction.enable_mask",
     "friction.online_mask", "friction.phase", "imu.stage", "imu.fault",
-    "attitude.stage", "attitude.fault", "attitude.control_valid", "yaw.inhibit"
+    "attitude.stage", "attitude.fault", "attitude.control_valid", "yaw.inhibit",
+    "dual.config", "dual.fault", "dual.enable", "dual.on", "dual.yaw.stage", "dual.pitch.stage"
 };
 
 void RuntimeEventsInit(void)

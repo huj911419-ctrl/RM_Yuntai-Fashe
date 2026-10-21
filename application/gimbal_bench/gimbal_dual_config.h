@@ -3,11 +3,11 @@
 
 #include "dual_gimbal.h"
 
-/** Candidate dual-axis configuration entry. Intentionally UNCOMMISSIONED:
+/** Production dual-axis configuration entry. Intentionally UNCOMMISSIONED:
  * no guessed gains, mechanical travel, torque budget or motor configuration.
  * Fill axis[Yaw/Pitch] independently from hardware-profile.json and tests;
  * then confirm hardware. Switching this flag alone still fails validation.
- * The current GimbalTask uses gimbal_config.h (Yaw velocity), not this config. */
+ * Used by gimbal_dual/hardware_config.c. Legacy Yaw uses gimbal_config.h. */
 static inline DualGimbalConfig_s GimbalDualUncommissionedConfig(void)
 {
     DualGimbalConfig_s config =

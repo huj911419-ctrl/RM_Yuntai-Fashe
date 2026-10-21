@@ -11,6 +11,7 @@ static ImuSample_s sample;
 static GimbalImuStatus_s published;
 static bool port_ready;
 static LoopStats_s timing;
+static uint32_t reference_id;
 
 static void Publish(void)
 {
@@ -22,6 +23,7 @@ static void Publish(void)
         .sensor_state = sensor.state,
         .sensor_fault = sensor.fault,
         .sample_count = sensor.sample_count,
+        .reference_id = reference_id,
         .port_ready = port_ready,
         .mounting_confirmed = GIMBAL_IMU_MOUNTING_CONFIRMED != 0,
         .valid_for_control = BENCH_ATTITUDE_ACTIVE && port_ready && sensor.state == BMI088_SENSOR_READY &&
@@ -44,6 +46,11 @@ static void Publish(void)
 
 bool GimbalImuInit(uint32_t now_ms)
 {
+    ++reference_id;
+    if (reference_id == 0U)
+    {
+        ++reference_id;
+    }
     memset(&published, 0, sizeof(published));
     if (!BENCH_ENABLE_IMU)
     {
