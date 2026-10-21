@@ -1,3 +1,5 @@
+> 本页是旧单轴速度回退。默认 `Makefile.gimbal` 已切换为[双轴安全观察](../../docs/gimbal/README.md)。
+
 # 独立 Yaw 云台工程
 
 2026-10-20：用户确认实物 **Yaw/Pitch 均为 DM4310，达妙控制板的板载 IMU 专用于云台**。
@@ -132,7 +134,7 @@ PMAX=12.5 rad、VMAX=30 rad/s、TMAX=10 N·m 沿用参考代码，必须与驱�
 ## 构建与验证
 
 ```bash
-make -f Makefile.gimbal -j8
+make -f Makefile.gimbal-legacy -j8
 # 等价：make ROBOT=gimbal_bench -j8
 cmake -S tests -B build/host-tests
 cmake --build build/host-tests --parallel 8

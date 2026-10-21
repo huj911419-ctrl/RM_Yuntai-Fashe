@@ -89,3 +89,11 @@ make -f Makefile.gimbal BUILD_DIR=build/imu-raw "BENCH_DEFINES=-DBENCH_ENABLE_YA
 
 本轮验证入口仍为 [`tests/verify_offline.py`](../../tests/verify_offline.py)，新增模块关闭、单轮注册、固定编号调参、关闭设备无收发、关闭状态显示等组合。
 实际记录见 [本轮验证报告](../../.scratch/module-switches/verification.md)。软件测试/构建不代替接板确认。
+
+## 双轴集成版本（2026-10-21）
+
+`gimbal_observe`/`gimbal_controlled` 共用 `application/gimbal_dual`。新增 `BENCH_ENABLE_PITCH`、`BENCH_ENABLE_VISION`，默认1；不改变旧单轴入口。
+关闭 Yaw/Pitch 任一必要轴、遥控或姿态时，整个双轴控制配置保持禁止输出；没有半配置运行。完整配置中的遥控单轴选择仍有效。
+关闭 IMU 不启动采集任务；关闭 ATTITUDE 保留原始采集；关闭 VISION 不绑定/重装视觉 UART；关闭 USB 不初始化 CDC。
+全关仍保留控制服务和 IWDG。`BENCH_ENABLE_COMMAND_AUTHORITY` 仅属于旧来源仲裁，不绕过双轴内置遥控授权。
+隔离矩阵由 `tools/gimbal/verify_firmware.py` 构建，结果见 `docs/gimbal/offline/firmware.json`。

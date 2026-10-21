@@ -154,3 +154,11 @@ J4310 速度环在驱动器内部。本阶段没有重复套一层 MCU 速度 PI
 
 后续已启动独立、可删除的离线验证，范围、实测发现和分阶段验收见
 [无硬件验证记录](../verification/offline-validation.md)。
+
+## 双轴生产链的当前边界（2026-10-21）
+
+默认云台构建已切换至 `application/gimbal_dual` 的安全观察版本。两种新 ARM 入口通过正式 GimbalTask 调用
+DualRuntimeStep → DualGimbalStep；旧 Yaw 速度应用通过 Makefile.gimbal-legacy 独立保留。
+新版本以 dual_gimbal_port 独占 CAN1/UART5，两个 DM MIT 状态机成对提交；不链接旧 CAN/遥控/INS 硬件拥有者。
+虚拟硬件通过同一 Runtime 的 IO 回调交付报文，BMI088/Attitude 核心共享，新增 task/port 合约测试覆盖 MCU 适配边界。
+三种交付、未标定门槛与真实测试证据见 [双轴开发记录](../gimbal/README.md)。

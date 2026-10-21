@@ -1,155 +1,119 @@
-# 双 DM4310 云台开发记录
+# 双 DM4310 云台：运行集成与离线验证
 
-开发起于 2026-10-20，更新于 2026-10-21。正式开发目录：`fashejigou`，分支 `codex/gimbal-dual-control`。
+更新：2026-10-21。正式目录 `/home/hjj/Development/Embedded/fashejigou`，分支 `codex/gimbal-dual-control`。
 
-已实现双轴候选控制核心、原视觉协议适配、MIT 力矩编解码和离线验证。**当前固件任务仍运行原来的 Yaw 速度链**；
-没有烧录、访问电机或完成实机通信/运动/视觉验收。新核心参与 ARM 编译检查，未引用的函数可被链接器裁剪。
-这次交付是后续联调的代码基线，尚不能称为已达到比赛性能的双轴固件。
+本轮已完成不依赖实物的双轴运行集成、虚拟硬件、自动回归及控制性能分析。
+**用户目前没有云台和两台电机；本轮没有烧录、连接调试器或向真实电机发送指令。**
+软件/离线/ARM 验证结果见 [验证记录](validation.md)，实际曲线指标见 [性能报告](offline/performance.md)。
+实机通信、标定、运动性能和比赛操作手感仍未验证。
 
-## 事实、待核对项与设计条件
+## 三种交付与单轴回退
 
-| 类别 | 结论 | 依据/限制 |
-| --- | --- | --- |
-| 用户确认 | Yaw、Pitch 都是 DM4310；达妙控制板；板载 IMU 专用于云台 | 尚未提供电机后缀、固件、Pitch 接线/ID |
-| 用户计划（10-21） | 两轴都挂 CAN1，具体 ID 留空；板卡随云台转动 | 未确认实际接线及是否随 Pitch 俯仰，保留未标定状态 |
-| 源码确认 | CubeMX 目标 STM32H723VGT6，工程面向 DM-MC02；FreeRTOS | 实物板卡具体版本仍应核对 |
-| 当前输出 | CAN1、ESC_ID=0、模式 3，UART5 DBUS；电机侧 rad/s | 来自现有单轴配置，不能直接推广到两台电机 |
-| 当前 IMU | SPI2 BMI088，独立采集/静止校准/相对姿态，安装确认默认关闭 | 不是绝对无漂移航向；是否随 Pitch 俯仰尚未知 |
-| 新核心条件 | IMU 刚性安装在 Pitch 平台、轴向已映射；关节角和空间角分别提供 | 若板卡只随 Yaw 转动，需要补充姿态融合方案后才可绑定 |
-| 实物待确认 | 两轴 CAN、ESC_ID/MASTER_ID、固件/MIT 模式、PMAX/VMAX/TMAX、方向/传动、零位、Pitch 上下限、安全力矩及驱动器超时 | 集中记录在 [hardware-profile.json](hardware-profile.json)，未知值为 null |
+| 版本 | 构建 | 产物/用途 |
+|---|---|---|
+| 纯软件仿真 | `cmake -S tests -B build/host-tests` 后构建 `virtual_gimbal` | Linux 可执行程序 `build/host-tests/virtual_gimbal`；无串口/网络/调试器访问 |
+| STM32 安全观察（云台默认） | `make -f Makefile.gimbal -j8` | `build/gimbal_observe/Meta-Embedded-NG-gimbal_observe.{elf,hex,bin}`；双轴任务运行，CAN 发送编译禁止 |
+| STM32 待标定控制 | `make -f Makefile.gimbal-control -j8` | `build/gimbal_controlled/Meta-Embedded-NG-gimbal_controlled.{elf,hex,bin}`；同一任务，硬件参数未配置、输出许可 false |
+| 旧单轴回退 | `make -f Makefile.gimbal-legacy -j8` | `build/gimbal_bench/Meta-Embedded-NG-gimbal_bench.{elf,hex,bin}`；原 CAN1/ID0/模式3速度控制 |
 
-现有 `gimbal_config.h` 的范围为 12.5 rad / 30 rad/s / 10 N·m；
-旧 `module/motor/DMmotor/dmmotor.h` 为 12.5 / 45 / 18。这个差异说明代码常量不能代替电机参数回读。
-TMAX 是协议缩放，不是允许长期施加的转矩。
+旧单轴回退保留原有硬件控制能力，**不属于本轮默认禁止输出的两个新镜像**；这里只构建，不执行烧录。
+根 `make` 仍默认摩擦轮应用。ARM GCC 不在 PATH 时通过 `GCC_PATH=/path/to/bin` 指定。
 
-## 源码审计与选型
+## 真实任务调用链
 
-目录保持 `bsp/` 硬件传输、`module/` 通用核心、`application/` 业务编排。
-查看了构建清单、Cube 配置、独立 bench/输入/执行/诊断/IMU 链，以及旧 DM、DJI、云台、INS 和视觉路径；
-没有把旧步兵应用的 GM6020/XiaoMi 配置当成本次双 DM4310 配置。
-
-| 路径 | 审计结果与处理 |
-| --- | --- |
-| `application/gimbal_bench`、`gimbal_control`、`robot_cmd/gimbal_remote` | 已有单任务、原时间戳、故障和回中解锁契约，保留；2 ms 调用、10 ms 速度报文 |
-| `module/yaw_rate`、`dm_velocity` | 电机内部速度闭环，松杆减速不等于保持角度；保留基准，不叠加第二个速度环 |
-| `module/yaw_angle` | 已有连续角度→速度 PI，未接硬件；新方案外环为 P，轨迹另管斜坡，因此未把两个外环串接 |
-| `module/motor/DMmotor` | 旧初始化含使能/置零/延时等硬件副作用；不导入独立双轴路径 |
-| `application/gimbal/2yaw_gimbal.c` | 旧步兵用的 GM6020/XiaoMi 与本次硬件不同；未改写 |
-| `gimbal_imu`、`bmi088_sensor`、`attitude` | 保留单一 SPI2 所有者、校准/安装/过期语义；增加纯数据转换接口 |
-| `module/master_machine` | 有 34 字节视觉接收协议；旧硬件接收/离线逻辑不适合作为新链路的授权条件；复用协议，加独立时效/序号/失效适配 |
-| `bsp/gimbal_port`、USB CDC | 当前分别独占 CAN1/UART5 和诊断 CDC；双电机共享发送/取消策略及视觉物理口仍须单独适配 |
-
-采用角度 P + 角速度 PI 基准，先验证单位、目标管理和输出约束，再按实测决定增益/滤波/前馈。
-没有用未知惯量启用 LQR/ESO。四个指定开源工程的源码范围、提交号和取舍见 [开源对照](open-source-review.md)。
-
-## 控制数据流
-
-现有固件链：
-
-```text
-UART5 → gimbal_remote → gimbal_arbiter → GimbalControlStep
-      → YawRateStep → DmVelocityStep → CAN1 模式 3
-SPI2 → gimbal_imu → 姿态快照 → 诊断（不参与当前电机输出）
+```mermaid
+flowchart TD
+    IRQ[UART5 / 视觉 UART / CAN1 IRQ 时间戳队列] --> TASK[FreeRTOS ControlTask 每 2 ms 调用 GimbalTask]
+    SPI[SPI2 BMI088 唯一 IMU 任务] --> PIPE[Bmi088Sensor → ImuPipeline → Attitude 快照]
+    PIPE --> TASK
+    TASK --> RUN[DualRuntimeStep]
+    RUN --> RC[dual_remote: DBUS / 拨杆 / 死区 / 曲线]
+    RUN --> VIS[gimbal_vision: CRC / 序号 / 单位 / 目标租约]
+    RC --> CORE[DualGimbalStep: 模式 / 参考编号 / 安全授权]
+    VIS --> CORE
+    CORE --> TRAJ[每轴轨迹: 角度 / 速度 / 加减速]
+    TRAJ --> SERVO[角度 P → 角速度 PI + 速度/加速度前馈 + Pitch 重力补偿]
+    SERVO --> DRIVE[DmMitDrive: 模式回读 / 零力矩预置 / 使能握手 / 健康状态]
+    DRIVE --> CODEC[MIT 编码: Kp=Kd=0 / 方向传动 / 力矩限幅]
+    CODEC --> PORT[DualPortSendBatch: 双轴同一 CAN1 所有者]
+    PORT --> GATE[观察版编译禁止 + 未标定配置禁止 + 运行授权门槛]
 ```
 
-新增候选链（已在主机组合测试，待绑定硬件）：
+新固件不是仅编译候选核心。ARM 反汇编检查实际存在
+`ControlTask → GimbalTask → DualRuntimeStep → DualGimbalStep`；没有链接旧 `YawRateStep/DmVelocityStep`。
+主机 `dual_task_integration` 也直接运行**正式 GimbalTask 源文件**，从报文输入驱动两台模型电机并验证反馈。
 
-```text
-DBUS → dual_remote ────────┐
-原视觉协议 → gimbal_vision ├→ DualGimbalStep：授权/模式/租约/参考编号/故障
-IMU 姿态 + 原时间戳 ──────┤           ↓ 每轴独立
-电机健康 + 标定关节角 ────┘   gimbal_trajectory：角度、速度、加速度
-                                  ↓
-                        角度 P → 目标角速度限幅
-                                  ↓
-                        测量速率滤波 → 速度 PI
-                                  ↓
-                 + 重力补偿 + 可选惯量前馈 → 最终限幅/抗饱和
-                                  ↓ 关节 N·m
-                     dm_mit：方向/外部传动/双重力矩限幅
-                                  ↓ Kp=Kd=0
-            [待接：唯一总线所有者、模式确认、使能/失能、发送调度]
-```
+`application/gimbal_control` 只处理协议无关数据。`application/robot_cmd` 管遥控/视觉输入。
+`module` 管纯算法/协议/驱动状态机。`application/gimbal_dual` 组合任务，`bsp/dual_gimbal_port` 独占 CAN1/UART5。
+虚拟硬件只替换硬件接口；没有另写 PID、模式管理、遥控解析或姿态算法。
 
-`DualGimbalStep` 不解析 DBUS/CAN/视觉字节。请求、反馈和输出都由调用者持有，不分配堆内存。
-通信中断只入队；未来在唯一控制任务中依次处理有界输入、读取一致快照、计算、提交输出，再发布诊断副本。
-输出的 `enabled_mask` 是软件授权；电机就绪由独立驱动状态机确认，不能互相替代。
+## 硬件输出如何默认禁止
 
-## 已实现的模块与参数
+1. `hardware_config.c` 的 `output_enabled`、安装/协议/编码器/控制确认均默认 false；两轴 ID 为无效哨兵 `UINT16_MAX`。
+2. PMAX/VMAX/TMAX、传动、方向、零位、限位、力矩预算、控制增益未填写；缺任何必需值都不能构成有效配置。
+3. 安全观察版 `DualPortSendBatch` 的发送实现被预处理器排除；即使冲突地定义控制版宏，观察版标识仍优先禁止发送。
+4. 无输出许可时 CAN1 使用 bus monitoring。编译默认双轴版本不会自动改变电机模式、清错、置零或保存 Flash。
+5. 控制版未来完成标定后，还需初始停用、MIT 模式回读、新鲜反馈、IMU 校准/安装确认及回中 OFF，才能通过新一次活动选择使能。
 
-| 文件 | 职责/重要参数 |
-| --- | --- |
-| `application/gimbal_control/dual_gimbal_types.h` | 协议无关双轴请求和视觉目标；角度连续 rad、速率 rad/s、原始 ms、参考编号、有效期 |
-| `application/robot_cmd/dual_remote.[ch]` | 可配置通道/正反向、死区与线性/三次混合曲线；同批停止/切轴和失联保留 |
-| `module/gimbal_trajectory/*` | 独立最大速度、加速度、减速度；反向先制动；手动跟踪窗口限制目标积累，松杆静止后保持已有目标 |
-| `module/gimbal_servo/*` | 角度 P（1/s），速度 P（N·m·s/rad）和 I（N·m/rad），积分/总力矩限幅；反馈低通 Hz，0 为旁路 |
-| `application/gimbal_control/dual_gimbal.[ch]` | 模式/时效/故障、双轴独立参数、机械限位、安装和坐标条件；同一循环任一轴失败则撤销两轴 |
-| `application/robot_cmd/gimbal_vision.[ch]` | 复用现有报文；显式单位转换/连续 Yaw/序号/坐标约定/失效锁存 |
-| `module/dm_mit/*` | 无 IO 的 8 字节 MIT 编解码；方向、外部传动比、电机侧与关节侧力矩上限；不发送模式切换、置零、清错或 Flash 指令 |
-| `application/gimbal_bench/gimbal_dual_config.h` | 尚未标定的集中配置入口；硬件确认 false、各轴增益/力矩/限位零值，初始化必然拒绝 |
-| `tests/gimbal_dual/*`、`tools/gimbal/*` | 故障/协议/控制测试，合成模型 A/B 与 SI CSV 分析；夹具参数仅用于仿真 |
+安全观察支持读取原始报文、IMU 和诊断；未配置电机缩放时不会把 CAN 字节冒充有效工程量。
+观察版不能发模式查询/失能帧，也不承担让外部已运行电机停机的职责。
 
-每轴独立配置增益、积分限幅、速率/加减速度、滤波、机械边界、软边界、温度/反馈速率/跟踪误差阈值。
-全局配置遥控/IMU/电机/视觉时效和控制间隔上限。配置由初始化复制，不能从中断/串口直接修改运行实例。
-新参数暂未加入在线事务或 Flash；`hardware-profile.json` 是人工确认记录，不会自动装载。
-适配时必须使控制器总力矩上限不高于关节上限和电机力矩上限乘外部传动比，否则下游限幅会破坏当前抗饱和假设。
+## 遥控与视觉
 
-重力项为 `clamp(Kg*sin(theta+offset), ±gravity_limit)`，Kg 有正负号、单位 N·m，可单独开关。
-角度必须对应实际重力方向，不能把未经标定的相对编码器角直接当空间倾角。补偿与 `J*alpha` 在最终限幅前相加，
-PI 条件积分依据包含前馈的最终允许输出判断；失能/故障清除积分和补偿输出。
-该模型仅适用于确认过的两轴几何及工作姿态；大 Roll、强耦合或基座倾斜需要进一步建模。
+DT7 暂沿用 UART5 DBUS；生产配置通道映射集中在 `hardware_config.c`，方向仍须实物核对。
 
-速度前馈将轨迹速率加到角度 P 输出，再进入速度限幅和 PI；关闭时只用角度误差。
-AUTO 的视觉速度仅在字段被明确标记可靠时用于轨迹生成。惯量前馈还要求 `inertia_enabled`、已辨识 J 和可靠加速度；
-当前线协议没有加速度，因此不会凭空生成视觉加速度前馈。
-PI 没有 D，反馈滤波默认旁路；后续用实测带宽/相位代价选择截止频率。
+| 操作 | 双轴运行行为 |
+|---|---|
+| S1 上/中/下 | Yaw / Pitch / 双轴选择；改变轴选择后需回中 OFF |
+| S2 上/中/下 | MANUAL / AUTO / OFF |
+| 手动摇杆 | 死区后线性/三次混合曲线 → 关节 rad/s → 轨迹限速/加减速 |
+| 松杆 | 轨迹制动后固定角度参考，由角度环保持；与旧速度模式不同 |
+| 手动/自瞄切换 | 需要回中，捕获当前空间角、清积分与轨迹速度；入口周期撤销旧力矩 |
+| 故障恢复 | 数据恢复不能自动使能；先消除原因、回中 OFF，再主动选择活动档 |
 
-## 遥控、视觉与恢复规则
+视觉使用现有 34 字节协议，经真实 CRC/解析/序号/目标管理进入双轴运行链。
+含 Yaw/Pitch、Yaw speed、目标状态和序号；**没有 Pitch 速度、加速度、曝光时间戳或参考编号**。
+只有显式可信的 Yaw speed 用于视觉速度前馈。加速度前馈可使用本地受限轨迹导数，不能称为相机加速度测量。
+IMU 参考变化后禁止给旧视觉目标自动换编号；`DualRuntimeVisionSession` 只允许在新鲜回中 OFF 下显式重建会话。
 
-| 输入 | 新候选核心 | 当前运行的单轴固件 |
-| --- | --- | --- |
-| 左 S1 上/中/下 | Yaw/Pitch/双轴 | Yaw/Pitch 请求停用 Yaw/只运行已接入 Yaw |
-| 右 S2 上/中/下 | MANUAL/AUTO/OFF | MANUAL/未支持 HOLD，停机/OFF |
-| 松杆 | 轨迹制动后保持角度目标 | 速度斜坡到零 |
+物理视觉 UART 保持未绑定：未来在 `GimbalInit` 前调用 `DualPortBindVisionUart` 绑定已初始化的 UART，
+并确认单位/坐标/序号会话。不能使用 UART5 或诊断 USB CDC。该绑定路径已通过假 HAL 测试，实际引脚、波特率待用户硬件确认。
 
-上电必须先收到健康、双通道回中的 OFF，再切到回中的活动档。切轴要求重新 OFF。
-MANUAL/AUTO 切换需回中，先捕获当前姿态、清积分和轨迹速度，入口周期零输出，然后受轨迹约束进入目标。
-这会撤销旧控制量，不能宣称重力负载下绝对无冲击。AUTO 始终需要新鲜遥控授权；不支持无人值守自动使能。
-目标丢失/超时、参考编号变化、反馈/控制周期异常等均锁存，恢复数据不会自动启动。
-运行错误只能在原因消失且回中 OFF 后准备重新使能；配置错误需重新初始化，底层电机错误不能由该接口自动清除。
+## IMU、限位与前馈
 
-视觉保持 `vision_protocol_26` 的 34 字节格式、CRC、字段位置和旧解包 API；只增加可选序号返回。
-实际协议含 Yaw、Pitch、Yaw speed、目标状态及 8 位序号，**没有 Pitch 速度、加速度、相机采样时间或参考编号**。
-新适配默认要求人工确认单位/相对惯性坐标/`if_get=1`/序号递增，未确认不能初始化。
-Yaw 可按当前连续姿态就近展开，不能表达跨越多个整圈的任意目标。
-序号按模 256 前进 1～127 接受；重复/乱序不续期。CRC/数值失败、目标丢失或接收租约空档锁存失效，
-后续同批有效目标不能覆盖停机。停用时显式重建接收会话，不能每次查询重置。
-IMU 重校准必须换参考编号并在停用状态重新与视觉约定参考；不能给旧视觉数据直接换一个新编号。
-本地接收时间仅能约束收到后的年龄，不能证明曝光/处理/传输延迟；没有做未经测量的延迟预测。
+SPI2 的唯一 IMU 任务运行 `Bmi088SensorStep → AttitudeUpdate`，校准、六轴融合、相对连续偏航和故障语义保持独立。
+姿态安装确认默认 false。当前双轴几何要求板卡刚性随 Pitch 平台俯仰并完成机体系映射；“随云台转”尚不足以确认这一点。
+六轴姿态不提供无漂移绝对航向。重初始化产生新的参考编号，旧目标失效。
 
-## 保护能力与尚未接入的环节
+控制使用空间角/欧拉角速度；Pitch 机械限位使用标定后的编码器关节角，两者不混用。
+编码器采用已确认的包络周期展开；超过反馈窗口、发生不可能跳变后锁定位置参考，需停用并重新确认参考，不能盲目拼多圈。
 
-主机测试验证了远端/IMU/电机过期、NaN/Inf、温度/速率、控制间隔、跨圈参考、模式/选轴、同批失效、
-硬边界/软边界、输出限幅和故障恢复逻辑。Pitch 必须配置机械上下限；软边界仅允许向内恢复力矩，
-硬边界触发停用。它无法抵消未知机构的制动距离或断电坠落，因此不构成实物防撞保证。
+每轴角度 P + 速度 PI，可配置速度前馈、速率滤波、积分限幅、最终转矩限幅和惯量前馈 `J*alpha`。
+Pitch 重力项为 `clamp(Kg*sin(theta+offset), ±limit)`；总输出限制后进行条件积分，包含前馈导致的饱和。
+未辨识的 J/Kg 不写进硬件配置。大 Roll、强三维耦合和特殊机构需要真实几何/负载证据。
 
-MIT 编码要求 Kp=Kd=0、外部闭环授权及新鲜输出。零位置/速度字段有量化偏差但阻抗增益为零；
-转矩也存在不可避免的半 LSB 零偏，零力矩不等于失能。报文解码成功不等于电机健康。
-电机端电流/功率/热保护、通信超时、实际输出模式以及停机帧交付尚需真实驱动适配与确认。
+## 故障与观测
 
-以下工作仍未完成，不能通过打开某个宏代替：
+任一轴的传感器/驱动/数值/机械越界故障撤销双轴授权；接收时戳不因查询或消费而续期。
+停用/故障清空 PI、轨迹和补偿输出。控制任务错过周期不追赶重放旧命令。
+CAN 成对提交前仅检查一次队列；第二轴不能取消第一轴的报文。部分提交失败尝试成对停用，后续有界重试。
+CAN1 是该应用两轴专用；不能将此实现当作任意多设备共享总线调度器。
+发送成功只是 HAL 接受，无法保证已送达电机；总线断开/任务停顿期间仍依赖真实驱动看门狗及硬件保护。
 
-1. 核对硬件表、两轴参数和安装；实现标定编码器关节角、多圈/断线重建及 IMU 参考会话。
-2. 由唯一 CAN 所有者管理两台电机，补齐 MIT 模式读回、禁用/启用握手、运行健康、失败停机和按设备取消待发。
-3. 选定视觉 UART/其他物理口；不抢占 UART5 DBUS 或现有诊断 CDC。
-4. 将双轴核心接入任务、只读诊断/事件快照及参数事务，测量 MCU 执行耗时/抖动。
-5. 按 [验证方案](validation.md) 完成硬件通信、低力矩运动、视觉跟踪、负载和温升验收，再进行系统辨识和性能优化。
+只读 USB `status`/`events` 提供配置门槛、软件授权、反馈 ON、驱动阶段、故障、时间和模块 DISABLED 状态。
+`enabled_mask` 与 `motor_on_mask` 分开。查询不会启用电机、清故障、更新租约或改变参数。
+日志/参数只在 RAM；没有新增掉电保存或从串口直接写运行实例。
 
-## 构建、测试和回退
+## 交付索引
 
-命令、实际结果、A/B 数据及实机顺序集中在 [validation.md](validation.md)。
-本轮修改清单以 `git diff 4e96330..HEAD --stat` 和本页模块表为准。
-旧修改已保存为 `4e96330 chore: preserve current bench baseline before dual-axis development`；
-本轮代码与测试为 `24e56ae feat: add guarded dual-axis torque control and offline validation`，本说明与结果随后单独提交。
-提交记录可用 `git log --oneline 4e96330..HEAD` 查询。没有推送、重写远程历史或提交无关的 `pelican_bike.html`。
-需要回看基准时比较该提交；不要在有未保存工作时执行破坏性重置。
+- [完整测试、构建与证据](validation.md)
+- [117 工况性能报告](offline/performance.md) / [全部定量数据](offline/performance.json)
+- [虚拟硬件模型、假设参数与复现](../../tests/virtual_gimbal/README.md)
+- [未来实机标定和验收清单](commissioning.md) / [未确认参数记录](hardware-profile.json)
+- [运行应用接口与所有权](../../application/gimbal_dual/README.md)
+- [此前仅核心阶段的记录](pre-integration-validation.md) / [开源取舍](open-source-review.md)
+
+原 Git 提交保留。本轮在同一开发分支追加提交，不推送、不改写历史；无关的 `pelican_bike.html` 不纳入本轮。
+
+转矩/积分饱和是明确受约束的运行状态，并非每次限幅都失能；输出和积分始终有界，超出配置跟踪误差/速率等保护门槛才撤权。
+虚拟卡住后释放测试同时记录饱和比例与积分峰值，避免用“没有 fault 位”冒充未发生饱和。

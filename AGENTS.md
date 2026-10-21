@@ -24,6 +24,16 @@
 - 公共接口说明单位、有效范围、调用上下文、数据所有权和失败行为；配置集中管理。实时控制、命令接收和波形发送通过明确的邮箱/快照接口交接，避免通信侧直接改写控制器运行状态或阻塞控制任务。
 - 修改现有模块时一并检查相关代码的组织与格式；重构限定在相关职责范围，保留既有应用行为并做相应验证。调试成功、编译通过和实际云台/发射性能验证须明确区分。
 
+## 双轴运行集成与无硬件阶段（2026-10-21 用户调整）
+
+- 用户目前没有云台及两台 DM4310。本阶段禁止烧录/真实运行指令；不得将仿真参数填写进生产配置。
+- 云台默认 `Makefile.gimbal` → `gimbal_observe`；`Makefile.gimbal-control` → 未标定的 `gimbal_controlled`；旧单轴由 `Makefile.gimbal-legacy` / `ROBOT=gimbal_bench` 保留。两个新版本都默认禁止硬件输出，观察版额外编译排除 CAN TX。
+- `application/gimbal_dual/GimbalTask` 实际运行 `DualRuntimeStep`、`DualGimbalStep`；`dual_gimbal_port` 是新版本 CAN1/UART5 唯一所有者，不能与旧 `gimbal_port` 同时链接。原文关于旧单轴所有权/速度语义仍只适用于回退版本。
+- `module/imu_pipeline` 复用 BMI088/Attitude，供新 IMU 任务和虚拟寄存器硬件共用；旧 IMU 任务不在新镜像中运行。
+- 视觉 UART 未绑定、硬件 ID/参数/安装未确认是明确的标定依赖，不能自动猜值。双轴核心及 MIT 状态机已接任务，不再称为仅参与编译的候选核心。
+- `tests/virtual_gimbal` 是仅主机的假设动力学/延迟模型；不得进入 ARM manifest。源算法、协议和运行层都使用生产代码；观察版、候选控制版、旧回退需分别验证。
+- 运行 `ctest`、`tools/gimbal/run_virtual_suite.py`，ARM 校验使用 `tools/gimbal/verify_firmware.py`。新报告见 `docs/gimbal/validation.md`，硬件待办见 `commissioning.md`；保留“软件/离线/编译完成”和“硬件/比赛未验证”的区分。
+
 ## Project Structure & Module Organization
 
 This is STM32H723 embedded RoboMaster controller firmware built from a CubeMX-style layout. `Core/Inc` and `Core/Src` hold generated startup, peripheral, FreeRTOS, and interrupt code. Keep board support code in `bsp/<peripheral>/`, high-level robot behavior in `application/<feature>/`, and reusable device/control logic in `module/<domain>/`. Vendor code lives under `Drivers/`, `Middlewares/`, and `USB_DEVICE/`; avoid editing it unless regenerating or patching upstream code deliberately. Project metadata and linker configuration are in `Meta-Embedded-NG.ioc` and `STM32H723XG_FLASH.ld`. Module notes are usually stored beside code as `*.md`.
@@ -32,9 +42,9 @@ This is STM32H723 embedded RoboMaster controller firmware built from a CubeMX-st
 
 Build rules create their output directories with `mkdir -p`. Object, dependency and listing paths preserve source subdirectories to avoid basename collisions. Independent bench manifests live in `application/<bench>/build.mk`.
 
-The firmware is built per application via the `ROBOT` variable (default `friction_bench`). Supported values are `friction_bench`, `gimbal_bench`, and `infantry`:
+The firmware is built per application via the `ROBOT` variable (default `friction_bench`). Supported values are `friction_bench`, `gimbal_observe`, `gimbal_controlled`, `gimbal_bench`, and `infantry`:
 
-- `make -f Makefile.friction -j` / `make -f Makefile.gimbal -j` / `make -j ROBOT=infantry`: builds `build/<robot>/Meta-Embedded-NG-<robot>.elf`, `.hex`, `.bin`, and the map file with `arm-none-eabi-gcc`. The `-j` flag enables parallel compilation (pass `-j<N>` to cap the job count, e.g. `-j8`). Each application compiles into its own `build/<robot>/` subdirectory, so switching applications needs no `make clean`.
+- `make -f Makefile.friction -j` / `make -f Makefile.gimbal -j` (observe) / `make -f Makefile.gimbal-control -j` (uncommissioned) / `make -f Makefile.gimbal-legacy -j` (legacy) / `make -j ROBOT=infantry`: builds `build/<robot>/Meta-Embedded-NG-<robot>.elf`, `.hex`, `.bin`, and the map file with `arm-none-eabi-gcc`. The `-j` flag enables parallel compilation (pass `-j<N>` to cap the job count, e.g. `-j8`). Each application compiles into its own `build/<robot>/` subdirectory, so switching applications needs no `make clean`.
 - `make -j`: selects `friction_bench`, with the same default VOFA/RTT command switches as `Makefile.friction`. Explicit `BENCH_DEFINES` overrides remain available through the root Makefile for isolated builds.
 - `make clean`: removes the current variant's `build/<robot>/` directory (run per `ROBOT`).
 - `make -j GCC_PATH=/path/to/gcc-arm-none-eabi/bin`: builds with a specific GNU Arm toolchain without changing `PATH`.

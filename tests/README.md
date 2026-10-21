@@ -52,7 +52,11 @@ ctest --test-dir build/host-tests --output-on-failure
 
 | 测试 | 验证内容 |
 | --- | --- |
-| gimbal_servo / dual_gimbal | 双轴候选：轨迹/松杆保持、P/PI、前馈、最终输出抗饱和、坐标、模式、限位、故障锁定；未配置入口拒绝运行 |
+| virtual_parameter_sweep / virtual_metrics | 117个完整链路工况、确定性重放、前馈/负载/遥控曲线对比及指标语义；[报告](../docs/gimbal/offline/performance.md) |
+| dual_runtime_contracts / dual_task_integration | 实际双轴驱动握手、正式 GimbalTask、同批停用、发送故障与参考会话 |
+| dual_port_observe / dual_port_controlled / dual_hardware_profile | 真 BSP + 假HAL，观察编译禁止、成对发送、RX溢出、未标定零发送 |
+| dual_imu_application / dual_imu_raw / dual_imu_off | 新 IMU 任务适配与共享传感器/姿态核心、原始/关闭隔离 |
+| gimbal_servo / dual_gimbal | 双轴核心：轨迹/松杆保持、P/PI、前馈、最终输出抗饱和、坐标、模式、限位、故障锁定；未配置入口拒绝运行 |
 | dual_gimbal_inputs / dm_mit | DBUS 双轴映射；原 34 字节视觉协议兼容、序号/时效/目标丢失保留；MIT 纯力矩位编码、缩放和边界 |
 | dual_gimbal_simulation / gimbal_metrics | 实际 C 核心+MIT 编码+明确的合成模型；SI 日志误差/阶跃指标；[复现与实机限制](../docs/gimbal/validation.md) |
 | vofa | 分包/粘包、非法输入、超时、回执、小端波形编码 |

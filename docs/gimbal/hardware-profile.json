@@ -19,9 +19,8 @@
     "imu": "BMI088",
     "imu_bus": "SPI2",
     "remote_bus": "UART5",
-    "active_firmware_control": "yaw_velocity_mode_3",
-    "active_source_yaw_can": "CAN1",
-    "active_source_yaw_esc_id": 0
+    "active_firmware_control": "dual_runtime_safe_observe",
+    "legacy_fallback": "gimbal_bench: CAN1 / ESC_ID=0 / velocity mode 3"
   },
   "physical_board_revision": null,
   "imu_installation": {
@@ -48,7 +47,22 @@
       "motor_rad_per_joint_rad": null,
       "positive_direction": null,
       "encoder_zero_rad": null,
-      "unlimited_rotation_confirmed": null
+      "unlimited_rotation_confirmed": null,
+      "encoder_wrap_rad": null,
+      "joint_inertia_kg_m2": null,
+      "damping_nm_s_per_rad": null,
+      "coulomb_friction_nm": null,
+      "angle_kp_s": null,
+      "rate_kp_nm_s": null,
+      "rate_ki_nm": null,
+      "integral_limit_nm": null,
+      "feedback_cutoff_hz": null,
+      "maximum_rate_rad_s": null,
+      "acceleration_rad_s2": null,
+      "deceleration_rad_s2": null,
+      "maximum_temperature_c": null,
+      "maximum_tracking_error_rad": null,
+      "maximum_measured_rate_rad_s": null
     },
     "pitch": {
       "model_suffix": null,
@@ -72,7 +86,22 @@
       "soft_margin_rad": null,
       "gravity_gain_nm": null,
       "gravity_offset_rad": null,
-      "gravity_limit_nm": null
+      "gravity_limit_nm": null,
+      "encoder_wrap_rad": null,
+      "joint_inertia_kg_m2": null,
+      "damping_nm_s_per_rad": null,
+      "coulomb_friction_nm": null,
+      "angle_kp_s": null,
+      "rate_kp_nm_s": null,
+      "rate_ki_nm": null,
+      "integral_limit_nm": null,
+      "feedback_cutoff_hz": null,
+      "maximum_rate_rad_s": null,
+      "acceleration_rad_s2": null,
+      "deceleration_rad_s2": null,
+      "maximum_temperature_c": null,
+      "maximum_tracking_error_rad": null,
+      "maximum_measured_rate_rad_s": null
     }
   },
   "vision": {
@@ -85,6 +114,10 @@
     "yaw_rate_trusted": false,
     "pitch_rate_in_existing_packet": false,
     "acceleration_in_existing_packet": false,
-    "sample_timestamp_in_existing_packet": false
-  }
+    "sample_timestamp_in_existing_packet": false,
+    "baud_rate": null,
+    "pin_binding": null
+  },
+  "hardware_available": false,
+  "physical_output_enabled": false
 }

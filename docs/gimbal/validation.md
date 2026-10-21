@@ -1,124 +1,80 @@
-# 双轴验证与实机联调准备
+# 本轮软件集成验收记录
 
-记录更新：2026-10-21。所有本轮执行均在 Linux 主机进行，没有打开硬件串口、连接 ST-Link、烧录或发送电机运动指令。
+日期：2026-10-21。实现提交：`a47f81b`（本轮代码和自动化入口）。用户无实物；未烧录、未连接ST-Link、未发送真实电机指令。
+此前“候选核心未接任务”的报告已归档为 [pre-integration-validation.md](pre-integration-validation.md)，不能与本轮运行集成混淆。
 
-## 已执行结果
+## 可重复执行的入口
 
-| 层次 | 修改前 | 本轮结果 | 能证明什么 |
-| --- | --- | --- | --- |
-| 主机 CTest | 68/68 通过 | 74/74 通过 | 原有回归和新增控制/协议/故障/指标计算行为 |
-| 云台 ARM 编译 | 通过 | 通过 | H723 编译/链接；新核心参与编译，当前任务仍是 Yaw 速度模式 |
-| 摩擦轮/旧步兵 ARM 编译 | 本轮前未重新测 | 均通过 | 共享视觉/CRC 接口调整未破坏构建 |
-| 隔离配置 ARM 编译 | — | remote-only、yaw-only、all-off、authority-off 均通过 | 构建资源隔离；运行隔离另由现有替身测试覆盖 |
-| 合成模型 | — | 同一 C 核心四组 A/B 均完成 | 规定模型/输入下数值及保护约束；不代表实机性能 |
-| 实物 CAN/DBUS/IMU 通信 | 无本轮记录 | 未执行 | 无实物通信结论 |
-| 实物双轴运动/限位/温升 | 无本轮记录 | 未执行 | 无实机控制性能结论 |
-| 真实视觉跟踪 | 无本轮记录 | 未执行 | 无端到端延迟/命中或比赛性能结论 |
-
-构建工具为 GNU Tools for STM32 14.3.1，本机目录如下。主机测试用 `/usr/bin/gcc`，不是交叉编译器。
+从工程根目录执行，所有命令只在本地构建/仿真，不使用烧录工具：
 
 ```bash
 cmake -S tests -B build/host-tests
-cmake --build build/host-tests --parallel 8
-ctest --test-dir build/host-tests --output-on-failure
-
-export GIMBAL_ARM_BIN=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin
-make -f Makefile.gimbal -j6 GCC_PATH="$GIMBAL_ARM_BIN"
-make -f Makefile.friction -j6 GCC_PATH="$GIMBAL_ARM_BIN"
-make ROBOT=infantry -j6 GCC_PATH="$GIMBAL_ARM_BIN"
+cmake --build build/host-tests -j8
+ctest --test-dir build/host-tests --output-on-failure -j8
+python3 tools/gimbal/run_virtual_suite.py --binary build/host-tests/virtual_gimbal \
+  --output build/virtual-gimbal-evidence --publish docs/gimbal/offline
+python3 tools/gimbal/verify_firmware.py \
+  --gcc-path /home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin \
+  --publish docs/gimbal/offline
 ```
 
-各镜像位于 `build/gimbal_bench/`、`build/friction_bench/`、`build/infantry/`，文件名为
-`Meta-Embedded-NG-<robot>.elf/.hex/.bin`。工程没有 flash target。
-已找到本机 `~/.local/share/stm32cube/bundles/programmer/2.23.0/bin/STM32_Programmer_CLI` 文件；
-未调用它连接硬件。此前约定的 ST-Link/SWD/CubeProgrammer 工作流保留，本轮不执行烧录。
+其他机器把 `--gcc-path` 改成当地工具链，或 ARM GCC 已在 PATH 时省略。主机 CMake 使用本机 GCC，不使用 ARM GCC。
+完整构建/源码摘要、日志和产物尺寸由 [offline/firmware.json](offline/firmware.json) 和 [offline/performance.json](offline/performance.json) 记录。
+`--publish` 只更新文档报告；普通 CTest 不覆盖受版本控制的文档。
 
-隔离编译复现（每个配置使用单独目录）：
+## 实际执行结果
+
+- 全部 **113/113 CTest** 通过，含既有摩擦轮/参数/协议/架构/增量构建/压力测试。
+- 完整虚拟硬件扫描 **117/117 工况** 通过运行/保护断言及模型回归阈值；包含于 `virtual_parameter_sweep` CTest，也独立生成交付报告。
+- **24/24** 新运行层/任务/BSP/故障用例在 AddressSanitizer + UndefinedBehaviorSanitizer 下通过。
+- **10/10 ARM 构建**通过：安全观察、待标定控制、旧单轴、摩擦轮、步兵，以及全关、仅遥控、原始IMU、无视觉、关闭Pitch隔离组合。
+- ELF/反汇编校验正式任务调用新双轴核心；新镜像不含旧 YawRate/DmVelocity 或虚拟硬件实现。观察镜像没有链接 HAL CAN发送函数；全关没有链接USB初始化/IMU任务。
+- 受影响的新双轴代码编译无警告；旧摩擦轮和步兵保留既有 unused 函数/变量警告，不将旧应用称为零警告。
+
+结果文件 [offline/verification.json](offline/verification.json) 记录最后执行汇总；原始 CTest/JUnit/ARM日志保留于 `build/`，按命令可重建。
+
+消毒器复现：
 
 ```bash
-make -f Makefile.gimbal -j6 GCC_PATH="$GIMBAL_ARM_BIN" BUILD_DIR=build/dual-check-remote-only \
-  'BENCH_DEFINES=-DBENCH_ENABLE_YAW=0 -DBENCH_ENABLE_IMU=0 -DBENCH_ENABLE_ATTITUDE=0'
-make -f Makefile.gimbal -j6 GCC_PATH="$GIMBAL_ARM_BIN" BUILD_DIR=build/dual-check-yaw-only \
-  'BENCH_DEFINES=-DBENCH_ENABLE_REMOTE=0 -DBENCH_ENABLE_IMU=0 -DBENCH_ENABLE_ATTITUDE=0'
-make -f Makefile.gimbal -j6 GCC_PATH="$GIMBAL_ARM_BIN" BUILD_DIR=build/dual-check-all-off \
-  'BENCH_DEFINES=-DBENCH_ENABLE_USB=0 -DBENCH_ENABLE_BOARD_DIAGNOSTICS=0 -DBENCH_ENABLE_RTT_LOG=0 -DBENCH_ENABLE_EVENT_HISTORY=0 -DBENCH_ENABLE_REMOTE=0 -DBENCH_ENABLE_YAW=0 -DBENCH_ENABLE_IMU=0 -DBENCH_ENABLE_ATTITUDE=0 -DBENCH_ENABLE_COMMAND_AUTHORITY=0'
-make -f Makefile.gimbal -j6 GCC_PATH="$GIMBAL_ARM_BIN" BUILD_DIR=build/dual-check-authority-off \
-  'BENCH_DEFINES=-DBENCH_ENABLE_COMMAND_AUTHORITY=0'
+cmake -S tests -B build/host-sanitized -DCMAKE_BUILD_TYPE=Debug \
+  '-DCMAKE_C_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer' \
+  '-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined'
+cmake --build build/host-sanitized -j8 --target virtual_gimbal dual_runtime_contracts \
+  dual_task_integration dual_port_observe dual_port_controlled
+ctest --test-dir build/host-sanitized \
+  -R '^(virtual_gimbal_baseline|virtual_fault_|dual_runtime_contracts|dual_task_integration|dual_port_)' \
+  --output-on-failure
 ```
 
-本次执行日志在 `/tmp/fashejigou-baseline-*.log`、`/tmp/fashejigou-dual-*.log`；临时目录可能被系统清理。
-主机明细另在 `build/host-tests/Testing/Temporary/LastTest.log`，可按以上命令重建。
+## 实际定量结果（仅假设模型）
 
-## 新增覆盖与保护检查
+完整表格含峰值、积分/转矩饱和、时序异常、故障响应、阶跃、遥控曲线和参数负载扫描，见 [性能报告](offline/performance.md)。
 
-| 测试 | 主要断言 |
-| --- | --- |
-| `gimbal_servo` | P/PI、最终限幅条件积分、重力/惯量、滤波、非法数值/溢出；摇杆曲线、加减速/反向、静止目标不随扰动漂移 |
-| `dual_gimbal` | 上电禁止运行、回中 OFF 后启用、模式捕获、切轴/同批停止；遥控/IMU/电机过期、温度/速率、限位、NaN、参考编号、跟踪误差和时间异常；恢复数据不自启 |
-| `dual_gimbal_inputs` | 真实 DBUS 位字段；原视觉报文兼容、CRC、分包、重复/乱序/回绕、丢失锁存、超时后新帧不掩盖失效、IMU 换参考拒绝 |
-| `dm_mit` | Kp/Kd 精确零、固定已知位编码、方向/传动/力矩边界、401 个正负请求采样、反馈缩放/状态/ID、过期/未来时间和非法配置拒绝 |
-| `dual_gimbal_simulation` | DBUS→双轴控制→实际 MIT 编码→量化解码→合成两轴模型；视觉由合成 DTO 提供，线协议另测 |
-| `gimbal_metrics` | 已知日志的 RMSE/超调/响应/稳定时间；缺少测量字段时返回 null，拒绝 NaN/未标明数据类别 |
-| 既有 `architecture_boundaries` | 新核心不依赖 HAL/RTOS；命令源不依赖控制器或电机内部实现 |
+| 指标 | 基线 | 离线候选 |
+|---|---:|---:|
+| 0.5 Hz正弦 Yaw RMSE | 0.032029 rad | 0.018536 rad |
+| 0.5 Hz正弦 Pitch RMSE | 0.023824 rad | 0.016331 rad |
+| Yaw 0.3 rad阶跃超调 | 0.118432 rad | 0.018840 rad |
+| Yaw 阶跃稳定（±0.01 rad） | 1.552 s | 0.582 s |
+| Yaw 松杆停止（指定脚本） | 1.2 s观察窗未满足 | 0.472 s |
+| Yaw 松杆后保持 RMSE | 0.027376 rad | 0.001703 rad |
 
-未将机械制动距离、真实电机热模型、实际电流上限、固件通信看门狗、SPI/CAN 最坏延迟伪装为已测项目。
-上述软件保护必须与实物驱动保护配合；Pitch 失能后不会提供重力支撑。
+候选只通过实验参数启用，未填入正式硬件配置。117工况包括不理想结果：高频目标、120 ms视觉延迟、纯三次曲线微调过弱等均保留。
+当前基线轨迹限制对1 Hz以上目标已明显跟不上；未宣称本模型参数满足实际比赛需求。
 
-## 可复现的 A/B 仿真
+15类故障每类在反馈恢复后逐周期检查325次，均未自动重新使能。应用撤权与模型电机OFF分开计时：
+CAN发送故障2 ms撤权，但电机模型按假设看门狗82 ms后OFF；控制任务停顿时应用602 ms后检测，模型82 ms后OFF。
+实际硬件的看门狗、急停、发送完成和IWDG复位尚未验证，不能把这些模型时间当真实安全保证。
 
-```bash
-python3 tools/gimbal/run_simulation.py
-python3 tools/gimbal/analyze.py build/gimbal-evidence/gravity_0_velocity_1.csv \
-  --kind simulation --phase auto --output build/gimbal-evidence/metrics.json
-```
+## 完成状态
 
-四组使用相同 10 秒输入、2 ms 固定步长、100 Hz 合成视觉目标、手动正反向/松杆、AUTO 正弦跟踪和 Yaw 基座扰动。
-假定惯量 0.02 kg·m²、阻尼 0.05 N·m·s/rad、Pitch 重力负载 `0.05*cos(theta)` N·m；有 MIT 量化，
-没有经过辨识的电机、电流环、噪声、时延或温升模型。温度恒定 25°C、固定间隔和连续序号均为输入条件，不是测量结果。
-仿真前馈速度来自理想目标导数，不代表实际视觉已经可靠提供两轴速度。
+| 项目 | 状态 |
+|---|---|
+| 软件开发：双轴运行/输入/模式/轨迹/P-PI/前馈/MIT/反馈/故障/诊断 | 完成当前明确的软件范围，真实任务已接入 |
+| 离线测试 | 通过上述可重复测试；假设模型限制已记录 |
+| STM32编译 | 上述10种组合通过，ELF/HEX/BIN已生成 |
+| 硬件验证 | 等待实物；ID/缩放/方向/限位/IMU安装/视觉口仍未确认 |
+| 实际比赛性能 | 未验证，需真实控制带宽、负载/温升/冲击和驾驶员评价 |
 
-下表统计 AUTO 区间，包含切换瞬态；误差单位为 rad，积分为 N·m。原始 CSV 和完整 JSON 在 `build/gimbal-evidence/`，
-保存的结果摘要见 [simulation-results.json](simulation-results.json)。
-
-| 重力补偿 | 速度前馈 | Yaw 目标 RMSE | Pitch 目标 RMSE | Pitch 积分 RMS | Yaw 速度误差 RMS | Pitch 速度误差 RMS |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| 关 | 关 | 0.069660 | 0.020175 | 0.053517 | 0.185436 | 0.046137 |
-| 关 | 开 | 0.040548 | 0.004701 | 0.053205 | 0.259325 | 0.051665 |
-| 开 | 关 | 0.069660 | 0.020967 | 0.010297 | 0.185436 | 0.041902 |
-| 开 | 开 | 0.040548 | 0.005186 | 0.010626 | 0.259325 | 0.063410 |
-
-四组 AUTO 饱和比例及故障次数均为 0。速度误差是内部速度环目标减测量，单位 rad/s，不能与角度误差互换。
-这组模型下速度前馈降低角度误差，但部分速度环误差上升；重力补偿减少积分负担，却没有降低角度 RMSE。
-因此没有把补偿默认启用，也没有据此宣称参数已优化。需更广的轨迹、工作角度及实机测试。
-
-## 日志契约与验收指标
-
-CSV 必需列见 `tools/gimbal/analyze.py:REQUIRED`。每轴时间必须严格递增，角度为同一连续参考下的 rad，
-区分原目标 `target_rad`、轨迹参考 `reference_rad` 和测量 `measured_rad`；速率 rad/s、力矩 N·m、温度 °C。
-`target_rate_rad_s` 记录内部速度环设定值。必须同时记录代码版本、参数版本、物理安装、模式、负载、供电与试验编号。
-
-分析工具输出两种角度 RMSE、峰值、速度误差、饱和比例、力矩峰值、温度峰值、故障事件数。
-可选 `integral_nm/gravity_nm` 支持补偿对照；`control_interval_ms` 必须来自 MCU 实测，日志采样间隔不能代替任务抖动。
-`feedback_sequence` 是同一会话的 uint32 接收序号，结果 `feedback_sequence_gaps` 仅表示日志中未观察到的序号，
-下采样也可能造成缺口，不能直接称为 CAN 线路丢帧。真实丢帧还需驱动 RX/溢出计数或可核对的发送序号。
-缺字段就返回 null，不填 0 冒充已经测量。
-
-对一段单独阶跃记录可加 `--step <发生时刻s> <初始角rad> <目标角rad> --tolerance <允许误差rad>`。
-响应延迟定义为首次达到阶跃幅值 10% 的时间；稳定时间要求之后直到记录结束都在误差带内，报告观察截止时间。
-它不是曝光到执行的端到端延迟，后者需要同步采样时钟和链路测量。暂未提供频响/相位自动辨识。
-`--kind hardware` 仅是操作者对数据来源的声明，工具不会认证接线或试验真实性。
-
-## 实机顺序（尚未执行）
-
-1. 机械支撑 Pitch、准备独立停机手段；记录两台电机铭牌、固件与驱动器通信超时行为。双轴计划 CAN1，ID 留空待人工分配并检查全总线冲突。
-2. 停用下核对电源、终端电阻、两电机参数读回、反馈轴定义与单位。禁止将当前单轴驱动原样复制两份抢占 CAN 回调。
-3. 确认板卡是否随 Pitch 转动、IMU 轴向/正方向和校准；若只有 Yaw 随动，先设计并验证 Pitch 姿态来源，不能打开安装确认跳过。
-4. 手动转动断电机构，记录编码器零位、外部传动比、方向、Pitch 硬边界与保留制动空间；建立连续 Yaw 与参考会话。
-5. 完成唯一 CAN 所有者的 MIT 模式读回和使能/失能流程，验证上电、断线、错误帧、超时、驱动器故障均不会自动恢复。确认旧速度模式已停用。
-6. 使用已确认的低输出限制，分别验证正负微小指令的反馈方向；再调速率环 P、I，观察振荡/噪声/饱和。方向不符立即撤销。
-7. 接角度 P 与轨迹，测微调、大转向、急反向、松杆保持及不同负载；记录停止误差和重复性，随后核实基座扰动下的空间姿态响应。
-8. 在多组 Pitch 角度辨识平衡力矩与零位，保持相同 PID/轨迹做重力开/关试验；比较偏差、积分、上抬/下压、超调与温升。
-9. 在停用状态确认视觉单位、坐标、序号与会话；先角度跟踪，再对可靠速度做前馈 A/B；目标丢失/重现、模式切换、视觉重启都必须重新授权。
-10. 固定参数版本/负载/温度/限幅/输入轨迹，重复阶跃、斜坡、多个频率正弦、反向与掉线试验，记录误差、超调、稳定时间、时延、抖动、温度和反馈计数；验收阈值应在试验前确定。数据支持后才辨识 J/B/摩擦、评估惯量前馈或 LQR/ESO。
-
-烧录、真实运动与高输出调试仍需在硬件条件明确后单独安排；本记录没有把这些步骤标成已完成。
+未来硬件步骤和未确认参数集中在 [commissioning.md](commissioning.md) 与 [hardware-profile.json](hardware-profile.json)。
+没有把模拟通过替代实机验收，也没有通过开启宏绕过硬件确认。

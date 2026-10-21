@@ -98,7 +98,9 @@ Meta-Embedded-NG/
 # -j 启用并行编译；可用 -j<N> 限制并发数，如 -j8
 make -j                       # 三摩擦轮，输出 build/friction_bench/
 make -f Makefile.friction -j   # 显式选择三摩擦轮，默认配置同上
-make -f Makefile.gimbal -j     # 独立云台，输出 build/gimbal_bench/
+make -f Makefile.gimbal -j     # 双轴安全观察，输出 build/gimbal_observe/
+make -f Makefile.gimbal-control -j # 双轴待标定控制，默认禁止输出
+make -f Makefile.gimbal-legacy -j  # 旧单轴速度回退，输出 build/gimbal_bench/
 make -j ROBOT=infantry         # 旧步兵，输出 build/infantry/
 
 # 清理当前机器人的 build/<robot>/ 目录
@@ -116,7 +118,7 @@ make -j ROBOT=infantry GCC_PATH=/path/to/gcc-arm-none-eabi/bin
 
 ### 配置说明
 
-- **应用在构建时选择**：支持 `ROBOT=friction_bench|gimbal_bench|infantry`，编译对应的 `application/<robot>/` 入口。
+- **应用在构建时选择**：支持 `ROBOT=friction_bench|gimbal_observe|gimbal_controlled|gimbal_bench|infantry`，编译对应入口；两个双轴版本共用 `application/gimbal_dual/`。
 - 独立应用的模块开关在 `application/bench_features.h`，硬件和控制参数在各自的 `*_config.h`。旧步兵使用 `application/robot_def.h` 的消息契约和 `application/infantry/infantry_def.h` 的物理参数。
 - 新增独立应用：在 `application/<new>/` 编写入口、任务、配置和 `build.mk`，并在根 Makefile 增加选择分支。可参考两个 bench 的组合方式，复用已有子系统接口。
 - BMI088 支持上电在线标定，标定相关参数见 `module/BMI088/bmi088.md`。
@@ -211,7 +213,9 @@ Build rules create output directories automatically. Each application produces `
 # -j enables parallel compilation; pass -j<N> to cap the job count, e.g. -j8
 make -j                       # friction bench, artifacts in build/friction_bench/
 make -f Makefile.friction -j   # explicit friction entry, same default configuration
-make -f Makefile.gimbal -j     # independent yaw, artifacts in build/gimbal_bench/
+make -f Makefile.gimbal -j     # dual-axis safe observation, build/gimbal_observe/
+make -f Makefile.gimbal-control -j # uncommissioned dual control; output disabled
+make -f Makefile.gimbal-legacy -j  # legacy yaw velocity fallback
 make -j ROBOT=infantry         # legacy infantry, artifacts in build/infantry/
 
 # Clean the current variant's build/<robot>/ directory
@@ -229,7 +233,7 @@ Changes to build flags or tool paths automatically rebuild affected outputs; lin
 
 ### Configuration
 
-- **Select an application at build time** with `ROBOT=friction_bench|gimbal_bench|infantry`; the matching `application/<robot>/` entry is compiled.
+- **Select an application at build time** with `ROBOT=friction_bench|gimbal_observe|gimbal_controlled|gimbal_bench|infantry`; the two dual-axis profiles share `application/gimbal_dual/`, while other entries live in `application/<robot>/`.
 - Bench feature switches live in `application/bench_features.h`, with hardware/control parameters in each application's `*_config.h`. Legacy infantry uses the contracts in `application/robot_def.h` and parameters in `application/infantry/infantry_def.h`.
 - Adding an independent application: create its entry, tasks, configuration and `build.mk` under `application/<new>/`, then add a selection branch to the root Makefile. Use the bench manifests as composition examples and reuse existing subsystem interfaces.
 - BMI088 supports power-on online calibration; see `module/BMI088/bmi088.md` for parameters.

@@ -1,0 +1,48 @@
+{
+  "date": "2026-10-21",
+  "branch": "codex/gimbal-dual-control",
+  "host_compiler": "cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+  "host_tests": {
+    "cases": 113,
+    "failures": [],
+    "junit_path": "build/host-tests/results.xml",
+    "sha256": "b12568b8c1d4c49a4b37736c1f380d209071507d20fcda653394083a3bf35bfc"
+  },
+  "sanitized_tests": {
+    "cases": 24,
+    "failures": [],
+    "junit_path": "build/host-sanitized/results.xml",
+    "sha256": "5b270c1668a21a078d3317f0822d0f144cbc602265a8f36346e7c879117a7167"
+  },
+  "virtual_cases": 117,
+  "repeat_exact": true,
+  "arm_configurations": [
+    "gimbal_observe",
+    "gimbal_controlled",
+    "gimbal_bench",
+    "friction_bench",
+    "infantry",
+    "observe_all_off",
+    "observe_remote_only",
+    "observe_raw_imu",
+    "observe_vision_off",
+    "controlled_pitch_off"
+  ],
+  "state": {
+    "software_integration": "complete",
+    "offline_verification": "passed",
+    "stm32_compilation": "passed",
+    "hardware_validation": "awaiting_hardware",
+    "competition_performance": "not_validated"
+  },
+  "physical_output_default": false,
+  "flashed": false,
+  "real_motor_commands_sent": false,
+  "assumed_model_parameters_only_in_host_fixtures": true,
+  "reports_sha256": {
+    "performance.json": "b59b22fbeaa64bd32e4ce10f9641d33f21595b269305bc6261b22ed3a4102df2",
+    "performance.md": "35075cc26fb3337c71315f8071f77896d58648eb819ff49a4bc2115ce1edbb5d",
+    "firmware.json": "7bb5e56edfea83eac0d034525d1f8ce2ddd022e411974bfba824649c3e37ad14"
+  },
+  "implementation_commit": "a47f81bcfcad8ce938cf11853a571ea39382a2ab"
+}
