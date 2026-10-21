@@ -2,7 +2,8 @@
 
 Install optional PC dependency: python -m pip install pyserial
 List ports: python tools/usb_console.py --list
-Connect: python tools/usb_console.py --port COM7 --log logs/board.txt
+Connect: python tools/usb_console.py --profile gimbal --port COM7 --log logs/gimbal/board.txt
+Validated snapshot capture: python tools/usb_capture.py --profile gimbal --port COM7
 No flashing, motor commands, automatic port selection or parameter writes.
 """
 
@@ -18,14 +19,16 @@ import threading
 import time
 
 
-def allowed_command(line: str) -> bool:
-    if line in {"help", "status", "events", "ping", "version", "stream on", "stream off"}:
+def allowed_command(line: str, profile: str = "auto") -> bool:
+    if line in {"help", "status", "status raw", "events", "ping", "version", "stream on", "stream off"}:
         return True
-    if line in {"log 1", "log 2"}:
-        return True
+    if line in {"check", "rc", "imu", "can", "motors", "vision", "faults", "timing"}:
+        return profile in {"auto", "gimbal"}
+    if line in {"status detail", "log 1", "log 2"}:
+        return profile in {"auto", "friction"}
     log_period = re.fullmatch(r"log period ([0-9]{2,4})", line)
     if log_period is not None:
-        return 20 <= int(log_period[1]) <= 1000
+        return profile in {"auto", "friction"} and 20 <= int(log_period[1]) <= 1000
     match = re.fullmatch(r"period ([0-9]{3,5})", line)
     return match is not None and 200 <= int(match[1]) <= 10000
 
@@ -45,6 +48,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--list", action="store_true", help="list serial ports, then exit")
     parser.add_argument("--port", help="explicit device, e.g. COM7 or /dev/ttyACM0")
+    parser.add_argument("--profile", choices=("auto", "gimbal", "friction"), default="auto", help="filter read-only application commands")
     parser.add_argument("--log", type=Path, help="append timestamped text to this UTF-8 file")
     args = parser.parse_args()
     if not args.list and not args.port:
@@ -78,7 +82,12 @@ def main() -> int:
             args.log.parent.mkdir(parents=True, exist_ok=True)
             log = args.log.open("a", encoding="utf-8")
         threading.Thread(target=input_worker, args=(commands,), daemon=True).start()
-        emit("[PC] queries: help/status/events/ping/version/stream on/stream off/period 200..10000/log 1/log 2/log period 20..1000; exit quits locally")
+        emit("[PC] queries: help/status/status raw/events/ping/version/stream on/stream off/period 200..10000; exit quits locally")
+        emit(f"[PC] command filter={args.profile}; check firmware identity with version")
+        if args.profile in {"auto", "gimbal"}:
+            emit("[PC] gimbal queries: check/rc/imu/can/motors/vision/faults/timing")
+        if args.profile in {"auto", "friction"}:
+            emit("[PC] friction queries: status detail/log 1/log 2/log period 20..1000")
         retry_at = 0.0
         while True:
             # Handle local exit even while disconnected. Never replay commands on reconnect.
@@ -89,7 +98,7 @@ def main() -> int:
             if command == "exit":
                 break
             if command:
-                if not allowed_command(command):
+                if not allowed_command(command, args.profile):
                     emit("[PC] rejected: unknown read-only command")
                 elif device is None:
                     emit("[PC] disconnected: command discarded")
@@ -113,8 +122,10 @@ def main() -> int:
                     device = serial.Serial(args.port, baudrate=115200, timeout=0.02, write_timeout=0.1)
                     partial.clear()
                     emit(f"[PC] opened {args.port}; waiting for board status (USB CDC, not UART baud timing)")
-                    # Terminate any interrupted input from a previous terminal session.
-                    device.write(b"\n")
+                    # Invalidate, rather than execute, a previous terminal's
+                    # unfinished command. TextConsole discards until newline.
+                    if device.write(b"\x18\n") != 2:
+                        raise serial.SerialTimeoutException("partial synchronization write")
                 except (serial.SerialException, OSError) as error:
                     if device is not None:
                         device.close()

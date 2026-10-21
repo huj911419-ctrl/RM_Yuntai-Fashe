@@ -24,13 +24,21 @@ typedef struct
 } DualRuntimeConfig_s;
 typedef struct
 {
+    DualRuntimeConfig_s configuration; /* Read-only effective config for diagnosis, never an input mailbox. */
     DualGimbalStatus_s control;
     DualGimbalRequest_s remote;
+    DbusInput_s dbus;
     GimbalVisionTarget_s vision;
     DmMitDriveState_e drive_state[2];
     uint32_t drive_fault[2];
     DmMitFeedback_s motor[2];
     float mechanical_rad[2];
+    uint32_t feedback_count[2];
+    bool motor_configured[2];
+    bool motor_seen[2];
+    bool mode_confirmed[2];
+    bool vision_configured;
+    bool vision_loss_latched;
     AttitudeOutput_s attitude;
     uint32_t attitude_reference_id;
     bool attitude_valid_for_control;

@@ -1,15 +1,16 @@
 # USB 硬件诊断
 
-面向独立 `gimbal_bench` 和 `friction_bench` 固件，共用诊断框架，各自报告自己的设备。
-默认每 1000 ms 输出一份详细报告。诊断查询不使能电机、不刷新控制命令租约、不修改 PID、不自动清除故障。
+面向独立 `gimbal_observe` / `gimbal_controlled` 云台固件和 `friction_bench` 摩擦轮固件，共用诊断框架，各自报告自己的设备。云台和摩擦轮先分别调试、分别留日志，最后再联合。
+云台默认每 1000 ms 输出简短状态，摩擦轮保留自己的报告和日志模式。诊断查询不使能电机、不刷新控制命令租约、不修改 PID、不自动清除故障。
 摩擦轮固件另有 USB `off/set/pid/ramp` 控制命令，原有语法保持；云台固件不注册这些命令。
-新增 [摩擦轮 USB 日志](../friction_bench/USB_LOG.md)：`log 1` 输出故障原因，`log 2` 输出可复制给 AI 的运行数据和每秒摘要；UART VOFA 保持原样。
+云台分项命令和 Linux 一键采集见 [云台 USB 排障手册](../../docs/gimbal/usb-troubleshooting.md)。
+[摩擦轮 USB 日志](../friction_bench/USB_LOG.md)：`log 1` 输出故障原因，`log 2` 输出可复制给 AI 的运行数据和每秒摘要；UART VOFA 保持原样。
 
 模块选择见 [`bench_features.h`](../bench_features.h) 和 [逐项验证说明](../../docs/architecture/module-switches.md)。USB、板级诊断和事件记录可分别关闭；状态报告中的 `DISABLED` 表示本次构建主动关闭，不是设备离线。USB=0 时不枚举 CDC，也没有 USB 报告。
 
 ## 连接电脑
 
-1. 编译、烧录实际要用的独立固件：`make -f Makefile.gimbal` 或 `make -f Makefile.friction`。它们仍是两套独立固件，不会同时驱动两套机构。
+1. 当前阶段只编译：云台观察 `make -f Makefile.gimbal`、待标定控制 `make -f Makefile.gimbal-control`、摩擦轮 `make -f Makefile.friction`。以下连接步骤供未来有硬件并装载对应固件后使用，本轮不烧录。
 2. 用支持数据传输的 USB 线连接 DM-MC02 板卡原生 USB 与电脑。无需选择调试 UART。
 3. 在设备管理器找到新增的 COM 口，使用任意文本串口终端打开，选择 115200、8N1、UTF-8，发送结尾加换行。固件默认持续报告；没有开机横幅也可发 `version` 或 `status`。
 4. 先发 `ping`，收到 `[pong]` 说明电脑发送、板端解析和回复这条链路工作。再看 `status` 里的各设备反馈。
@@ -28,11 +29,12 @@ USB 供电不能证明外部电机已有 24 V。电源行显示的是 GPIO 输�
 ```powershell
 python -m pip install pyserial
 python tools/usb_console.py --list
-python tools/usb_console.py --port COM7 --log logs/board.txt
+python tools/usb_console.py --profile gimbal --port COM7 --log logs/gimbal/board.txt
 ```
 
 把 COM7 换成实际端口。在脚本窗口输入下表命令，`exit` 或 Ctrl+C 退出。脚本显示接收时间并追加保存 UTF-8 文本，断开后每秒重连同一端口。
 如果 Windows 重分配了 COM 号，重新 `--list` 再启动；脚本不擅自挑选别的串口，不重放断线期间输入的命令。
+`--profile gimbal/friction` 过滤交互工具的应用命令；不自动识别板端固件。需要核对身份并保存完整报告时使用 `tools/usb_capture.py --profile gimbal --port COM7`，它先检查 `version`，类型不符就终止。采集目录按应用分开。
 日志中的电脑时间是接收时间，固件 `uptime_ms` 是板端开机毫秒；两者都不是每个传感器的同步采样时间。
 
 ## 命令
@@ -41,9 +43,10 @@ python tools/usb_console.py --port COM7 --log logs/board.txt
 | --- | --- |
 | `help` / `version` | 固件应用名、构建时间、协议版本、单位、命令表 |
 | `ping` | 回复板端开机时间，检查往返通信 |
-| `status` | 查询报告；摩擦轮用简短中文，云台沿用原格式；前一份未发完时回复 BUSY，请稍后重试 |
+| `status` | 查询应用简报；云台列出配置、输出门槛、两轴/遥控/IMU/视觉新鲜度；前一份未发完时回复 BUSY，请稍后重试 |
 | `status detail` | 仅摩擦轮：手动查询详细中文状态及参数 |
-| `status raw` | 查询原始完整字段；云台与 `status` 相同 |
+| `status raw` | 查询板级、USB、CAN 原始字段及应用摘要；云台详情使用下述分项命令 |
+| `check / rc / imu / can / motors / vision / faults / timing` | 仅云台：阻止原因、遥控、姿态、CAN、双轴、视觉、故障、时序，只读 |
 | `events` | 查询 RAM 最近 32 条状态首次观测/变化；记录满后覆盖最旧条目，复位丢失历史 |
 | `stream on` / `stream off` | 开启/关闭周期报告，仍可手动查询 |
 | `period 5000` | 状态报告周期改为5秒，允许200～10000 ms；摩擦轮默认5000 ms，云台默认1000 ms |
@@ -65,15 +68,15 @@ CR、LF、CRLF 均可结束命令。最长 79 个可打印 ASCII 字符；非法
 | `usb` | 枚举状态、DTR/RTS、会话、RX 字节/丢弃、TX 入队/完成、忙和错误计数 |
 | `CAN1/2/3` | 外设是否启动、标称位速率、HAL 错误、Bus-off、TEC/REC、LEC、TX 空位/挂起 |
 | `DBUS` | UART5 原始字节、有效帧计数、最近帧年龄、通道、开关和键值 |
-| `DM-J4310` | 握手阶段、配置 ESC_ID、发现的 MASTER_ID、有效反馈计数、反馈年龄和驱动故障 |
-| `yaw` | 控制任务快照新鲜度、应用使能/电机实际 ON、目标/斜坡参考/实测速率、转矩、温度 |
-| `yaw_inhibit` | 最近一次控制决定没有允许运行的具体原因，各字段可组合；快照标记 STALE 时不能当作当前结论 |
+| `motor YAW/PITCH` | 各轴握手阶段、已配置 ESC_ID/MASTER_ID、有效反馈计数、年龄、故障、目标/转矩/积分/限位；未配置时不解释原始帧 |
+| `dual / authority / health` | 控制任务新鲜度、配置和输出门槛、上次软件授权、反馈 ON、各输入状态；STALE 时不能当作当前运行证明 |
+| `can_rx` | 被动缓存最多 8 种标准 DLC8 CAN ID 的最新原始帧；不推断电机身份、不写入 ID |
 | `BMI088` | SPI 初始化状态、寄存器配置/检查阶段、采样计数、年龄、温度、三轴加速度/角速度 |
-| `attitude` | 静止校准进度、姿态/航向有效性、安装轴确认、四元数、RPY、连续相对 Yaw、陀螺零偏 |
+| `attitude / angles` | 静止校准进度、姿态/航向有效性、安装轴确认、RPY、连续相对 Yaw和参考编号 |
 | `F1/F2/F3` | 配置 CAN/ID/方向、反馈在线/过期、RPM、原始电流、温度、PID 分项/参数/输出 |
 | `readiness` | 转速达标阶段、逐轮达标掩码；不代表允许供弹，也不能使用过期快照 |
 | `console` | 周期、跳过报告、丢弃整行、拒绝输入、排队字节；结尾 `complete=1` 表示本次报告成功入队 |
-| `yaw_timing` / `imu_timing` / `friction_timing` | 调用次数、最近/最大调用间隔、超期/同毫秒次数；不是执行耗时或 CPU 占用率 |
+| `dual_timing` / `imu_timing` / `friction_timing` | 调用次数、最近/最大调用间隔、超期/同毫秒次数；不是执行耗时或 CPU 占用率 |
 
 事件字段与周期统计的详细含义见 [运行记录说明](../runtime/README.md)。事件只记录到状态变化，不代表每个硬件异常都能被保存；同一故障持续存在不会重复刷满记录。
 
@@ -92,44 +95,30 @@ CR、LF、CRLF 均可结束命令。最长 79 个可打印 ASCII 字符；非法
 读取 CAN PSR/ECR 会按芯片规则清除 LEC/CEL 的历史状态，其他底层代码也可能读取，所以 LEC=7 不代表历史上从无错误。
 当前位速率按该板未启用额外 CAN 时钟校准分频的配置计算，移植时应核对实际时钟链。
 
-## 云台为什么没有运行
+## 双轴云台为什么没有运行
 
-`status` 的 `[yaw_inhibit]` 同时输出 `mask` 和展开后的 0/1 字段。下表数值为十进制位值，输出的 mask 为十六进制。
-例如 `mask=0x6 command=1 actuator=1` 表示该轮命令不合格且执行器未就绪，不需要靠猜测 PID 找原因。
-
-| 位值 / 字段 | 这一轮的含义 | 如何继续定位 |
-| --- | --- | --- |
-| 1 / `config` | 控制配置不合法 | 核对配置范围、单位及初始化结果 |
-| 2 / `command` | 命令缺失、无效、过期或时间戳不合格 | 看 DBUS 有效帧、命令年龄与输入状态 |
-| 4 / `actuator` | 端口、握手、反馈或驱动状态不允许运行 | 看 CAN、DM 阶段及 fault；已锁定故障按原恢复流程处理 |
-| 8 / `timing` | 同毫秒重复调用或调用间隔超过配置上限 | 看 `yaw_timing`；当前上限 10 ms |
-| 16 / `rate` | 请求不是有限数或超出允许 rad/s 范围 | 检查命令来源、单位和配置，不是实测速率超限标志 |
-| 32 / `switch_off` | 条件合格后执行了关闭分支 | 正常关闭原因；原始开关值另看 DBUS |
-| 64 / `rearm` | 需要重新完成有效的 OFF→ON | 原问题消除后，回零并重新切换开关；一直保持 ON 不会自动恢复 |
-| 128 / `start_nonzero` | ON 上升沿请求速度不为零 | 摇杆回零后重新 OFF→ON；只回零不会补办这次解锁 |
-
-`mask=0` 只说明应用授权，不证明电机实际 ON；后者看 `yaw` 的电机状态与新鲜反馈。
-此行是状态快照，`snapshot=STALE` 时数值只供回溯。各位描述实际执行的判断分支，并不同时列举所有原始输入状态。
-原因消失后，保持 ON 可能显示 `rearm`；USB `events` 的 `yaw.inhibit` 能帮助查之前的短暂原因。
-历史只有最近 32 条变化，不保证保留每一次异常。
+先执行 `check`。默认 `UNCOMMISSIONED`、`OUTPUT_BUILD`（观察版）、`OUTPUT_PERMISSION`、`IMU_MOUNT` 是预期的未标定门槛，不能靠调整 PID 或发 USB 命令解除。
+`faults` 展开控制故障位，`motors` 区分未配置、没有数据、过期和驱动阶段；`events` 留下最近 32 条状态变化。
+原因为零不等于电机已 ON，旧 ON 位也不证明当前在线。原因消失后仍需明确回中 OFF，再选择活动档，数据恢复不会自动使能。
+完整命令、字段单位、实际排查顺序和采集方式见 [云台 USB 排障手册](../../docs/gimbal/usb-troubleshooting.md)。
 
 ## 故障定位顺序
 
-1. **没有 COM 口**：确认烧录的是新 bench 固件、USB 数据线、板卡接口、电脑设备管理器、程序是否走到 `MX_USB_DEVICE_Init`。不应先改 PID。
+1. **没有 COM 口**：确认板上固件包含 USB 功能、USB 数据线、板卡接口、电脑设备管理器、程序是否走到 `MX_USB_DEVICE_Init`。不应先改 PID。
 2. **有 COM 但无报告**：确认端口无其他程序占用；发换行，再发 `version` / `stream on` / `ping`。查看是否刷错固件或早期任务创建失败。
 3. **CAN 报错/电机无反馈**：核对独立电机电源、共地、CAN-H/L、终端电阻、位速率、ID；CAN 初始化成功不等于接线成功。
 4. **DBUS 无有效帧**：原始字节为 0 时先查接收机电源、配对、PD2；有字节时再查 DBUS、100k/8E1、反相，不把 SBUS 当 DBUS。
 5. **BMI088 报错**：看 SPI、芯片 ID、配置读回、数据更新、范围、设备状态分别是哪一位；不要带故障强行使用旧角度。
-6. **IMU 一直 CALIBRATING**：电机保持关闭、板子静止；晃动会重置校准窗口。随云台安装已确认，但轴向未确认，所以默认 `for_control=0`。
+6. **IMU 一直 CALIBRATING**：电机保持关闭、板子静止；晃动会重置校准窗口。“随云台转”尚未确认是否随 Pitch 俯仰以及轴向，所以默认 `control=0`。
 7. **运行一段时间后任务/反馈 STALE**：检查任务间隔、命令租约、IO 历史错误和队列溢出，再考虑控制参数。
 
 姿态仍是六轴相对航向，会漂移；连续 Yaw 跨过欧拉奇异区后不能再作为可靠连续角。
-目前云台仍为手动速度控制，没有因为增加日志而加入角度保持或自动稳定。
+当前双轴运行链含轨迹规划、角度/角速度环、重力补偿和视觉适配；输出默认禁止，具体状态见独立云台报告。
 
 ## 分层和移植
 
 ```text
-应用快照 ──> gimbal_diagnostics / friction_diagnostics
+应用快照 ──> dual_diagnostics / friction_diagnostics
                   │
             diagnostics（查询、报告周期、应用命令钩子）
                   │

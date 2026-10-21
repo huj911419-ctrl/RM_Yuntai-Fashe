@@ -12,6 +12,7 @@ static uint32_t mask, tick = 123U, free_level = 3U, bus_off;
 static unsigned sends, aborts, fail_send, rx_count, init_calls, uart_calls;
 static uint8_t *rc_byte, *vis_byte;
 static bool abort_failure;
+static uint32_t rx_id = 17U;
 uint32_t __get_PRIMASK(void)
 {
     return mask;
@@ -94,7 +95,7 @@ HAL_StatusTypeDef HAL_FDCAN_GetRxMessage(FDCAN_HandleTypeDef *h, uint32_t fifo, 
 {
     assert(h == &hfdcan1 && fifo == FDCAN_RX_FIFO0 && rx_count > 0U);
     --rx_count;
-    *f = (FDCAN_RxHeaderTypeDef){.Identifier = 17U, .DataLength = FDCAN_DLC_BYTES_8};
+    *f = (FDCAN_RxHeaderTypeDef){.Identifier = rx_id, .DataLength = FDCAN_DLC_BYTES_8};
     memset(data, 0, 8U);
     return HAL_OK;
 }
@@ -193,5 +194,24 @@ int main(int argc, char **argv)
     assert(!DualPortPopCan(&rx));
     HAL_UART_ErrorCallback(&visual);
     assert(DualPortTakeFaults() == DUAL_PORT_VISION && mask == 0U);
+    unsigned tx_before = sends;
+    for (unsigned i = 0U; i < 10U; ++i)
+    {
+        rx_id = 0x200U + i;
+        rx_count = 1U;
+        ++tick;
+        HAL_FDCAN_RxFifo0Callback(&hfdcan1, FDCAN_IT_RX_FIFO0_NEW_MESSAGE);
+    }
+    DualPortGetStats(&stats);
+    assert(stats.monitor_replaced == 3U && stats.fault_history != 0U);
+    unsigned found = 0U;
+    for (unsigned i = 0U; i < DUAL_PORT_MONITOR_IDS; ++i)
+    {
+        found += stats.monitor[i].seen;
+        assert(stats.monitor[i].latest.received_ms <= tick);
+    }
+    assert(found == DUAL_PORT_MONITOR_IDS && sends == tx_before);
+    assert(DualPortPopCan(&rx)); /* Inspection never consumes the control queue. */
+    assert(DualPortTakeFaults() == 0U);
     return 0;
 }

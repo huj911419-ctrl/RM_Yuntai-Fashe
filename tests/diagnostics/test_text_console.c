@@ -157,6 +157,12 @@ int main(void)
     assert(commands == 7U && strcmp(last_command, "new") == 0);
     assert(strstr(output, "old output") == NULL);
 
+    /* PC tools must discard a previous terminal's unfinished command even if
+     * the USB session did not change; a bare newline would execute it. */
+    Feed("set 7 100 100 100", 2034U);
+    Feed("\030\nping\n", 2035U);
+    assert(commands == 8U && strcmp(last_command, "ping") == 0);
+
     output_count = 0U;
     for (unsigned i = 0U; i < 1200U; ++i)
     {

@@ -1,0 +1,300 @@
+{
+  "date": "2026-10-22",
+  "scope": "separate gimbal USB diagnosis; friction behavior retained",
+  "serial_device_opened": false,
+  "flash_executed": false,
+  "hardware_validated": false,
+  "competition_performance_validated": false,
+  "host": {
+    "tests": 94,
+    "failed": 0,
+    "errors": 0,
+    "sha256": "33900d010d7f2a18e2a08d6ce09d0e939055d50b29816f719dd174005c991f6c",
+    "xml": "build/host-tests/usb-results.xml"
+  },
+  "sanitizers": {
+    "tests": 7,
+    "failed": 0,
+    "errors": 0,
+    "sha256": "30661702eb1d45c651757c882e996c4d37783de5d76727230313cfd662af61c1",
+    "xml": "build/host-sanitized/usb-sanitized-results.xml",
+    "flags": "-fsanitize=address,undefined -fno-omit-frame-pointer"
+  },
+  "capture_python_unittests": 7,
+  "simulation_regression": {
+    "cases": 117,
+    "repeat_exact": true,
+    "model_regression_bounds_passed": true,
+    "baseline": "docs/gimbal/offline/performance.json",
+    "changed_metrics_summary_or_csv": [],
+    "seed": 20261021,
+    "binary_sha256": "0baee2d7edf8d44b13d7ed4c8dd13eca4a3ad0332cb1e66401175d13f2b608b4"
+  },
+  "firmware": {
+    "hardware_validated": false,
+    "flash_executed": false,
+    "compiler": "arm-none-eabi-gcc (GNU Tools for STM32 14.3.rel1.20251027-0700) 14.3.1 20250623",
+    "builds": {
+      "gimbal_observe": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/gimbal_observe",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8"
+        ],
+        "text": 114132,
+        "data": 352,
+        "bss": 58808,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/gimbal_observe/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1339732,
+            "sha256": "1e45e1964a767c81a414854b01195df3405f4a431206c23e40fcfa963fcc3fca"
+          },
+          "build/gimbal_observe/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 322090,
+            "sha256": "750fe05983d703775bf622feeae5beca790ac357f2446efa50a5f857f0c5134d"
+          },
+          "build/gimbal_observe/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 114488,
+            "sha256": "e8f667a8ff7080678e5488126b6d1251ac5ae6e33a35830c3769996426a22155"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "gimbal_controlled": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_controlled",
+          "BUILD_DIR=build/gimbal_controlled",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8"
+        ],
+        "text": 114700,
+        "data": 352,
+        "bss": 58808,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/gimbal_controlled/Meta-Embedded-NG-gimbal_controlled.elf": {
+            "bytes": 1345872,
+            "sha256": "4008132f8c95ade8fd1956ba3de86b9f5d6da93a01297418cc345e8c2a18955c"
+          },
+          "build/gimbal_controlled/Meta-Embedded-NG-gimbal_controlled.hex": {
+            "bytes": 323694,
+            "sha256": "f8fbb9e19472fee670ce8c69e0ba060443379b0b4a1a2a9392c2e265b7fba633"
+          },
+          "build/gimbal_controlled/Meta-Embedded-NG-gimbal_controlled.bin": {
+            "bytes": 115056,
+            "sha256": "6a7f3c940c6a2517a911ccfce9469cade922bd765d3c167adaa60c0475227805"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "friction_bench": {
+        "command": [
+          "make",
+          "ROBOT=friction_bench",
+          "BUILD_DIR=build/friction_bench",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8"
+        ],
+        "text": 133668,
+        "data": 1512,
+        "bss": 52032,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/friction_bench/Meta-Embedded-NG-friction_bench.elf": {
+            "bytes": 1433220,
+            "sha256": "e9dbf0509ab6b6e487245e49a7247c899999f9376a60c6f2f6c0ccf288b661e1"
+          },
+          "build/friction_bench/Meta-Embedded-NG-friction_bench.hex": {
+            "bytes": 380334,
+            "sha256": "200ae6376052f677001e08ae584ee23c3893db9e00a9306c2cbf6b3e2654f4e4"
+          },
+          "build/friction_bench/Meta-Embedded-NG-friction_bench.bin": {
+            "bytes": 135184,
+            "sha256": "9d90aef3920303727b82a2d98d4a78d8efdf4811b280a4fc10ba2c5ddc0dad1e"
+          }
+        },
+        "call_chain_checked": false
+      },
+      "observe_all_off": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/isolated/observe_all_off",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_YAW=0 -DBENCH_ENABLE_PITCH=0 -DBENCH_ENABLE_REMOTE=0 -DBENCH_ENABLE_VISION=0 -DBENCH_ENABLE_IMU=0 -DBENCH_ENABLE_USB=0"
+        ],
+        "text": 79308,
+        "data": 100,
+        "bss": 40384,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/observe_all_off/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1152312,
+            "sha256": "684c59df7fa0898b33065ac3c307cad8eaa811500830c57b25b5f0446cdcc938"
+          },
+          "build/isolated/observe_all_off/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 223455,
+            "sha256": "74adfeed43433debcb4c80e1ba42c65ca994789d419bdc1625b11e9704d351fc"
+          },
+          "build/isolated/observe_all_off/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 79412,
+            "sha256": "6506bc1261d1f2b1a4dc3f1aacda8eeb54ffbd2ce3dd8f2fa82deb47cbad038b"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "observe_remote_only": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/isolated/observe_remote_only",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_YAW=0 -DBENCH_ENABLE_PITCH=0 -DBENCH_ENABLE_IMU=0 -DBENCH_ENABLE_VISION=0"
+        ],
+        "text": 103780,
+        "data": 352,
+        "bss": 58424,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/observe_remote_only/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1285340,
+            "sha256": "bf1935703950a66cb3409f6bf60c159e25a91d01203886799e58d1e48560073b"
+          },
+          "build/isolated/observe_remote_only/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 292975,
+            "sha256": "cd5ad06350b178290856779435043124b09b9a70b50f69dae8a89e47041e3ef7"
+          },
+          "build/isolated/observe_remote_only/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 104136,
+            "sha256": "869305ae2ad9e2bf45b738567aedce0a841788f4154de6bb18092ad7dd0806c8"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "observe_raw_imu": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/isolated/observe_raw_imu",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_ATTITUDE=0"
+        ],
+        "text": 114164,
+        "data": 352,
+        "bss": 58808,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/observe_raw_imu/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1339744,
+            "sha256": "cf53a08d6d7c6ebfe5a346a89c3a71142efa62a48d2ba829b505d2b2e2cc73f3"
+          },
+          "build/isolated/observe_raw_imu/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 322180,
+            "sha256": "8e8500190070e549c9922375fee0849a10e7fe91fe833afec7f5383a45b3919a"
+          },
+          "build/isolated/observe_raw_imu/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 114520,
+            "sha256": "66d57914346f15a2a84890996864b8b808ac383a0732735f56c20493142a4200"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "observe_vision_off": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/isolated/observe_vision_off",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_VISION=0"
+        ],
+        "text": 114052,
+        "data": 352,
+        "bss": 58808,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/observe_vision_off/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1339432,
+            "sha256": "e5a43d5af7aa56777ad783f9e43c0dadf36ef2a0b2b60395db34ef597f572e09"
+          },
+          "build/isolated/observe_vision_off/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 321865,
+            "sha256": "0b61613fe35aa9b7e9645cfd8b13fbf5a3a0f867bbe6ecf3c06decf2c111507f"
+          },
+          "build/isolated/observe_vision_off/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 114408,
+            "sha256": "43c38f169edc9dcdbc99c336305f6875bf1c6a58ccc66dd5b0fa1117f28044ac"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "controlled_pitch_off": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_controlled",
+          "BUILD_DIR=build/isolated/controlled_pitch_off",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_PITCH=0"
+        ],
+        "text": 114732,
+        "data": 352,
+        "bss": 58808,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/controlled_pitch_off/Meta-Embedded-NG-gimbal_controlled.elf": {
+            "bytes": 1345936,
+            "sha256": "48256eedfdc0e07dbc012059bd90b46f8c67a15d4dfa5fe877c1a55837e4b350"
+          },
+          "build/isolated/controlled_pitch_off/Meta-Embedded-NG-gimbal_controlled.hex": {
+            "bytes": 323771,
+            "sha256": "ca2b1fb6f64549110caf42d6f03db795bd056fa265370258c95c38e7b1a2671a"
+          },
+          "build/isolated/controlled_pitch_off/Meta-Embedded-NG-gimbal_controlled.bin": {
+            "bytes": 115088,
+            "sha256": "fc6158558697e1b8bd7218e5bbc6cdae395bcbfb0327103a9099a1975a15f6cb"
+          }
+        },
+        "call_chain_checked": true
+      }
+    }
+  },
+  "source_sha256": {
+    "application/diagnostics/diagnostics.c": "c13dcdf76f9387be1dfe1f0bce9322bbd0c0381ba5791a23e717c2befbbb3f4b",
+    "application/gimbal_dual/dual_diagnostics.c": "5521bcc6cc3a1783b1b1acd65489c3f0dfa8f957cffbda77fffcd5912d54f95d",
+    "application/gimbal_dual/dual_diagnostics.h": "e985c27e3940ef20712973aa0c87abd496ef671fb61edab8204206e9ff1ee84e",
+    "application/gimbal_dual/dual_runtime.c": "359ef3635dcc0aadae6556417e034f09efd08d9045404d0b7bbb2862f4523f6a",
+    "application/gimbal_dual/dual_runtime.h": "f02f87e849d529eb2b45995cb18ee0f85db860639e87f20a468583c70fdfb6ab",
+    "application/gimbal_dual/gimbal.c": "4ff57bd3842448451693987a0b8c2ffa388695eae2f6f70c0dcf5ea468378949",
+    "application/gimbal_dual/robot.c": "0553633eca06065c1c092751b709ae8a65cc6ff6d67ae7b8bf8071270b37f9f5",
+    "bsp/dual_gimbal_port/dual_gimbal_port.c": "dc398fbbfa8e052944d3579f7d6075bde2972ad0bb8bd14dfc4a14b2de8f42ac",
+    "bsp/dual_gimbal_port/dual_gimbal_port.h": "955d5e037cf198a90a216719c21125ccfb12b7cd6bdcd2ed3fa013ae1fc94272",
+    "tools/usb_capture.py": "0aea352b0656bbf362023b143fb4bf9ad0e446e594980ad8446e24c5649f768e",
+    "tools/usb_console.py": "892b1182aee9373bf5dfce38e57ddb24ba16b43b79f7e6f852e090c68f0db63f",
+    "tests/CMakeLists.txt": "f77b2e67234db1c4ffdd78dd2335641ab6b6f51447b3dfa0d4402e05231eafa2",
+    "tests/diagnostics/test_dual_diagnostics.c": "e1c6ca22f2c94463a0a3a32dffd3d3216c41432f06567800ea9ed18744e912b2",
+    "tests/diagnostics/test_usb_capture.py": "ec2c5fa53b10b6fac8ad7580696998a9d2a8c0087c34444f0afdb672b727cf66",
+    "tests/virtual_gimbal/test_port.c": "b89f35f505fddf6b203e86650725da3cb643407dd113e9092ae325ed2e060bff",
+    "tests/virtual_gimbal/test_runtime.c": "ec68087decd2e4c99a29b0f107902e5387c301401443a9e9549b8435bc19a248",
+    "tests/virtual_gimbal/test_task.c": "26ec8aeaa24d3b17f034dccccacf5f79dc6d13fdb04ae1d985a38d688c147e29",
+    "tests/diagnostics/test_text_console.c": "31c362ca2d2129f8c463ba776c5fc9216527484b3cf287fbfc6aa6cf287de722"
+  },
+  "execution_dates": [
+    "2026-10-21",
+    "2026-10-22"
+  ],
+  "input_sync_followup": {
+    "tests": 2,
+    "failed": 0,
+    "errors": 0,
+    "sha256": "b95e70068c24b8693c23d258631fb5e48591dde3c2b4ace66babe55088219394",
+    "xml": "build/host-tests/usb-sync-results.xml"
+  }
+}

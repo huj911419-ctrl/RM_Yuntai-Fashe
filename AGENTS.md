@@ -10,6 +10,7 @@
 - `application/gimbal_dual/GimbalTask` 组织 `DualRuntimeStep → DualGimbalStep`；`module/gimbal_servo` 计算角度 P/速度 PI、运动前馈及 Pitch 重力补偿；`module/dm_mit` / `module/dm_mit_drive` 实现电机协议和安全状态机。`bsp/dual_gimbal_port` 独占该应用的 CAN1/UART5 及待绑定视觉 UART。
 - BMI088 使用 SPI2 的独立 IMU 任务和 `module/imu_pipeline`；六轴 IMU 的 Yaw 会漂移，不能当绝对航向。实际 Pitch 姿态来源取决于传感器安装，必须验证。
 - 三摩擦轮由 `application/friction_bench` 独立组织三个 DJI 电机速度 PI、遥控、参数与诊断；不能把速度就绪等同发射许可。
+- 云台和摩擦轮先独立开发、编译、调试和记录 USB 日志，最后再联合；用户未明确启动联合阶段前，不合并运行入口、控制命令或总线所有权。原生 USB CDC 用于分项排障和留证，云台查询不能使能、清故障、标定或绕过输出门槛。
 - `application/` 负责业务/任务；`module/` 负责算法/协议；`bsp/` 负责硬件适配；`Core/`、`Drivers/`、`Middlewares/` 是 STM32 基础环境。算法和协议核心不得依赖 HAL 或具体 UART/CAN 实例。
 - 控制循环由单一任务拥有；IRQ 只收集有时间戳的输入；状态只读快照。命令超时、限位、热故障、传输错误等必须失能并要求明确重新授权。
 - 调参参数和模型需要记录单位、量纲、限幅、参考坐标和实际测量依据。测试、仿真、ARM 编译、实机跟踪是不同完成层级；不得混淆。

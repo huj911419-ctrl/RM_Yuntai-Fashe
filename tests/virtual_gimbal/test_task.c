@@ -133,6 +133,10 @@ int main(void)
     assert(VirtualInit(&v, &c, &p));
     v.receive = Receive;
     assert(GimbalInit(0U));
+    DualRuntimeStatus_s status;
+    GimbalGetStatus(&status);
+    assert(status.cycles == 0U && status.configuration_valid);
+    assert(status.configuration.drive[0].protocol.esc_id == c.drive[0].protocol.esc_id);
     for (unsigned n = 0U; n < 5000U; ++n)
     {
         if (n % 10U == 0U)
@@ -146,10 +150,12 @@ int main(void)
             GimbalTask();
         }
     }
-    DualRuntimeStatus_s status;
     GimbalGetStatus(&status);
     assert(status.cycles == 2500U && status.control.enabled_mask == 3U);
     assert(status.motor_on_mask == 3U && status.vision_updates > 100U);
+    assert(status.dbus.valid && status.dbus.sequence > 100U);
+    assert(status.vision_configured && !status.vision_loss_latched);
+    assert(status.feedback_count[0] > 100U && status.feedback_count[1] > 100U);
     assert(v.motor[0].angle > 0.15 && v.motor[1].angle > 0.05 && v.torque_frames > 1000U);
     assert(event_count == 2500U * 6U);
     faults = DUAL_PORT_OVERFLOW;

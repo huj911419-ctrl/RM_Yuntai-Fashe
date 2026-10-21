@@ -22,7 +22,7 @@ void RobotInit(void)
     (void)GimbalImuInit(HAL_GetTick());
     if (BENCH_ENABLE_USB)
     {
-        (void)DiagnosticsInit("dual-gimbal", DualDiagnosticsReport);
+        (void)DualDiagnosticsInit();
     }
     RobotOSTaskInit();
 }

@@ -33,6 +33,7 @@ static void Fault(uint32_t value)
     uint32_t lock = __get_PRIMASK();
     __disable_irq();
     faults |= value;
+    stats.fault_history |= value;
     if (value & DUAL_PORT_OVERFLOW)
     {
         ++stats.overflow;
@@ -181,6 +182,35 @@ bool DualPortSendBatch(void *context, const DmMitFrame_s frames[2], uint8_t mask
 #endif
 }
 
+static void Monitor(const FDCAN_RxHeaderTypeDef *header, const uint8_t data[8], uint32_t stamp)
+{
+    unsigned slot = DUAL_PORT_MONITOR_IDS;
+    for (unsigned i = 0U; i < DUAL_PORT_MONITOR_IDS; ++i)
+    {
+        if (stats.monitor[i].seen && stats.monitor[i].latest.frame.id == header->Identifier)
+        {
+            slot = i;
+            break;
+        }
+        if (!stats.monitor[i].seen && slot == DUAL_PORT_MONITOR_IDS)
+        {
+            slot = i;
+        }
+    }
+    if (slot == DUAL_PORT_MONITOR_IDS)
+    {
+        slot = stats.monitor_replaced++ % DUAL_PORT_MONITOR_IDS;
+        stats.monitor[slot] = (DualPortMonitor_s){0};
+    }
+    DualPortMonitor_s *entry = &stats.monitor[slot];
+    entry->seen = true;
+    ++entry->frames;
+    entry->latest.received_ms = stamp;
+    entry->latest.frame.id = (uint16_t)header->Identifier;
+    entry->latest.frame.length = 8U;
+    memcpy(entry->latest.frame.data, data, 8U);
+}
+
 void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *handle, uint32_t events)
 {
     if (!can_enabled || handle != &hfdcan1)
@@ -205,6 +235,8 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *handle, uint32_t events)
         {
             continue;
         }
+        uint32_t stamp = HAL_GetTick();
+        Monitor(&h, data, stamp);
         unsigned next = (can_head + 1U) % CAN_CAPACITY;
         if (next == can_tail)
         {
@@ -212,7 +244,7 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *handle, uint32_t events)
             continue;
         }
         DualPortCan_s *slot = &can_queue[can_head];
-        slot->received_ms = HAL_GetTick();
+        slot->received_ms = stamp;
         slot->frame.id = (uint16_t)h.Identifier;
         slot->frame.length = 8U;
         memcpy(slot->frame.data, data, 8U);

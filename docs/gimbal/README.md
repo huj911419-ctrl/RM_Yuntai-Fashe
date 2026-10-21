@@ -104,6 +104,7 @@ CAN1 是该应用两轴专用；不能将此实现当作任意多设备共享总
 
 ## 交付索引
 
+- [USB 分项排障与独立采集](usb-troubleshooting.md) / [本轮验证记录](usb-validation.md)
 - [完整测试、构建与证据](validation.md)
 - [117 工况性能报告](offline/performance.md) / [全部定量数据](offline/performance.json)
 - [虚拟硬件模型、假设参数与复现](../../tests/virtual_gimbal/README.md)

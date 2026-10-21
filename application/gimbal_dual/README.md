@@ -9,7 +9,7 @@
 | `gimbal.c` | `GimbalTask` 有界排空 CAN64、DBUS128、视觉128，读取一致 IMU 快照，步进运行层并发布快照 |
 | `dual_runtime.c` | 单任务拥有输入解析器、两个驱动和双轴核心；原时间戳、成对发送、故障锁存、OFF 恢复策略 |
 | `gimbal_imu.c` | 唯一 SPI2 拥有者，复用纯 `imu_pipeline`；安装确认及新参考编号；短锁只复制快照 |
-| `dual_diagnostics.c` | 只读快照；整数毫单位诊断，非有限值安全转换，不能反向写入控制 |
+| `dual_diagnostics.c` | `check/rc/imu/can/motors/vision/faults/timing` 只读分项查询；整数毫单位，非有限值安全转换 |
 | `bsp/dual_gimbal_port` | CAN1 和 UART5 IRQ 只做有界队列；视觉 UART 需在初始化前显式绑定；观察编译门槛 |
 
 `DualRuntime_s` 的所有 Receive/Step/Session 调用必须属于同一控制任务；中断不能直接调用。
@@ -25,3 +25,5 @@ IRQ 与任务用同一 modulo-2^32 毫秒时钟；队列溢出清弃该批输入
 
 `BENCH_ENABLE_YAW/PITCH/REMOTE/VISION/IMU/ATTITUDE/USB` 控制组合资源；全关仍启动控制服务喂 IWDG。
 `BENCH_ENABLE_COMMAND_AUTHORITY` 属于旧 Yaw 来源仲裁，不能关闭新双轴的必要遥控授权保护。
+
+USB 使用独立 `gimbal_observe` / `gimbal_controlled` 身份，日志标记 `GIMBAL_ONLY`；与摩擦轮分别调试、分别留证，最后再联合。详见 [排障手册](../../docs/gimbal/usb-troubleshooting.md)。CAN IRQ 额外保存最多 8 个不同 ID 的原始帧，诊断只复制缓存，不消耗控制队列、不清控制故障、不发探测帧。

@@ -33,6 +33,7 @@ bool DualRuntimeInit(DualRuntime_s *r, const DualRuntimeConfig_s *c,
         return false;
     }
     r->config = *c;
+    r->status.configuration = *c;
     r->send = send;
     r->context = context;
     bool valid = DualGimbalInit(&r->control, &c->control);
@@ -41,6 +42,7 @@ bool DualRuntimeInit(DualRuntime_s *r, const DualRuntimeConfig_s *c,
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
         valid = DmMitDriveInit(&r->drive[i], &c->drive[i], now) && valid;
+        r->status.motor_configured[i] = r->drive[i].configured;
         double actuator_limit = fmin(c->drive[i].protocol.joint_torque_limit_nm,
             (double)c->drive[i].protocol.motor_torque_limit_nm * c->drive[i].protocol.motor_rad_per_joint_rad);
         valid = valid && c->control.axis[i].servo.torque_limit_nm <= actuator_limit &&
@@ -119,6 +121,7 @@ bool DualRuntimeVisionSession(DualRuntime_s *r, const GimbalVisionConfig_s *c, u
         return false;
     }
     r->config.vision = *c;
+    r->status.configuration.vision = *c;
     return true;
 }
 
@@ -248,11 +251,17 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
     Submit(r, frames, mask, emergency);
     r->transport_stop_pending = false;
     r->status.control = r->control.status;
+    r->status.dbus = r->remote.decoder.input;
+    r->status.vision_configured = r->vision.configured;
+    r->status.vision_loss_latched = r->vision.loss_latched;
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
         r->status.drive_state[i] = r->drive[i].state;
         r->status.drive_fault[i] = r->drive[i].fault;
         r->status.motor[i] = r->drive[i].feedback;
         r->status.mechanical_rad[i] = r->drive[i].mechanical_rad;
+        r->status.feedback_count[i] = r->drive[i].feedback_count;
+        r->status.motor_seen[i] = r->drive[i].have_feedback;
+        r->status.mode_confirmed[i] = r->drive[i].mode_confirmed;
     }
 }

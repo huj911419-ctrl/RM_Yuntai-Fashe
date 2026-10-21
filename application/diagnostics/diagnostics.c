@@ -77,7 +77,7 @@ static void BoardReport(void)
     TextConsolePrint(&console, "[peripheral] UART5_state=0x%lx error=0x%lx SPI2_state=%lu error=0x%lx; HAL ready is not device online",
                      (unsigned long)board.uart5_state, (unsigned long)board.uart5_error,
                      (unsigned long)board.spi2_state, (unsigned long)board.spi2_error);
-    TextConsolePrint(&console, "[unmonitored] voltage ADC, RS485, LCD, flash, camera, referee, vision, feeder, pitch motor");
+    TextConsolePrint(&console, "[unmonitored] voltage ADC, RS485, LCD, flash; application device health: see profile report");
 }
 
 static void Report(uint32_t now_ms, bool raw)

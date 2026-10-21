@@ -110,6 +110,9 @@ static void CompositionContracts(void)
     DualRuntimeConfig_s c = VirtualRuntimeConfig();
     unsigned calls = 0U;
     assert(DualRuntimeInit(&r, &c, FailSecond, &calls, 0U));
+    assert(r.status.configuration.output_enabled == c.output_enabled);
+    assert(r.status.configuration.drive[1].protocol.master_id == c.drive[1].protocol.master_id);
+    assert(r.status.motor_configured[0] && r.status.motor_configured[1]);
     DualRuntimeStep(&r, 0U);
     assert(calls == 2U && r.status.tx_failures == 1U);
     assert(r.status.control.enabled_mask == 0U);
@@ -150,6 +153,13 @@ static void StopAndReference(void)
         }
     }
     assert(v.runtime.status.control.enabled_mask == 3U);
+    assert(v.runtime.status.dbus.valid && v.runtime.status.dbus.sequence != 0U);
+    assert(v.runtime.status.dbus.received_ms == v.runtime.status.remote.received_ms);
+    for (unsigned axis = 0U; axis < 2U; ++axis)
+    {
+        assert(v.runtime.status.motor_seen[axis] && v.runtime.status.mode_confirmed[axis]);
+        assert(v.runtime.status.feedback_count[axis] == v.runtime.drive[axis].feedback_count);
+    }
     VirtualRemote(&v, 2U, 2U, 0, 0);
     VirtualRemote(&v, 1U, 2U, 0, 0); /* Same batch STOP must survive following RUN. */
     VirtualTick(&v);
@@ -174,6 +184,7 @@ static void StopAndReference(void)
     assert(!DualRuntimeVisionSession(&v.runtime, &session, v.now_ms));
     session.reference_id = v.imu.reference_id;
     assert(DualRuntimeVisionSession(&v.runtime, &session, v.now_ms));
+    assert(v.runtime.status.configuration.vision.reference_id == session.reference_id);
 
     for (unsigned axis = 0U; axis < 2U; ++axis)
     {

@@ -24,6 +24,8 @@ build/
 
 # Python cache
 __pycache__/
+.venv-usb/
+logs/
 
 # OS junk
 Thumbs.db

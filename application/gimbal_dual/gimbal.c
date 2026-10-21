@@ -19,6 +19,8 @@ bool GimbalInit(uint32_t now)
     {
         DualRuntimeTransportFault(&runtime, DUAL_PORT_CAN);
     }
+    runtime.status.control = runtime.control.status;
+    published = runtime.status; /* Before scheduler/USB startup; no control sample claimed. */
     /* A valid observation application can run while deliberately uncommissioned. */
     return port;
 }

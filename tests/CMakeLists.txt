@@ -288,3 +288,16 @@ target_include_directories(dual_imu_application PRIVATE ${REPO}/application/gimb
     ${REPO}/application/runtime ${REPO}/bsp/control_platform)
 feature_test(dual_imu_raw dual_imu_application BENCH_ENABLE_ATTITUDE=0)
 feature_test(dual_imu_off dual_imu_application BENCH_ENABLE_IMU=0)
+
+control_test(dual_usb_diagnostics ${REPO}/tests/diagnostics/test_dual_diagnostics.c
+    ${REPO}/application/gimbal_dual/dual_diagnostics.c ${REPO}/application/gimbal_dual/hardware_config.c
+    ${REPO}/application/diagnostics/diagnostics.c ${REPO}/application/runtime/runtime_events.c)
+target_include_directories(dual_usb_diagnostics PRIVATE ${REPO}/application ${REPO}/application/gimbal_dual
+    ${REPO}/application/diagnostics ${REPO}/application/runtime ${REPO}/bsp/dual_gimbal_port
+    ${REPO}/bsp/control_platform ${REPO}/bsp/board_status ${REPO}/bsp/usb_console_port)
+target_compile_definitions(dual_usb_diagnostics PRIVATE ROBOT_GIMBAL_OBSERVE)
+feature_test(dual_usb_disabled_modules dual_usb_diagnostics ROBOT_GIMBAL_OBSERVE
+    BENCH_ENABLE_YAW=0 BENCH_ENABLE_PITCH=0 BENCH_ENABLE_REMOTE=0 BENCH_ENABLE_VISION=0
+    BENCH_ENABLE_IMU=0 BENCH_ENABLE_BOARD_DIAGNOSTICS=0)
+feature_test(dual_usb_off dual_usb_diagnostics ROBOT_GIMBAL_OBSERVE BENCH_ENABLE_USB=0)
+add_test(NAME usb_capture COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/diagnostics/test_usb_capture.py)
