@@ -63,8 +63,8 @@ class IncrementalBuildTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         for name in (
-            "Makefile", "Makefile.friction", "Makefile.gimbal", "Makefile.gimbal-legacy", "Makefile.gimbal-control",
-            "application/friction_bench/build.mk", "application/gimbal_bench/build.mk",
+            "Makefile", "Makefile.friction", "Makefile.gimbal", "Makefile.gimbal-control",
+            "application/friction_bench/build.mk",
             "application/diagnostics/build.mk",
             "application/gimbal_dual/build.mk",
         ):
@@ -153,7 +153,7 @@ class IncrementalBuildTests(unittest.TestCase):
         self.assert_stages(self.build(), compile=3, link=1, copy=2, size=1)
         self.assert_stages(self.build(makefile="Makefile.friction"))
         self.assert_stages(self.build(makefile="Makefile.gimbal"), compile=3, link=1, copy=2, size=1)
-        self.settings["ROBOT"] = "infantry"
+        self.settings["ROBOT"] = "gimbal_controlled"
         self.assert_stages(self.build(), compile=3, link=1, copy=2, size=1)
         self.assert_stages(self.build())
         del self.settings["ROBOT"]

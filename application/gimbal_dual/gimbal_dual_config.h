@@ -7,7 +7,7 @@
  * no guessed gains, mechanical travel, torque budget or motor configuration.
  * Fill axis[Yaw/Pitch] independently from hardware-profile.json and tests;
  * then confirm hardware. Switching this flag alone still fails validation.
- * Used by gimbal_dual/hardware_config.c. Legacy Yaw uses gimbal_config.h. */
+ * Used by the dual-axis production hardware profile. */
 static inline DualGimbalConfig_s GimbalDualUncommissionedConfig(void)
 {
     DualGimbalConfig_s config =

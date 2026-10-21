@@ -1,3 +1,0 @@
-# Explicit rollback: original single-axis velocity controller (hardware-capable).
-override ROBOT := gimbal_bench
-include Makefile

@@ -13,7 +13,7 @@
 ######################################
 # target
 ######################################
-# Application selection: friction (default), dual observe/controlled, legacy yaw or infantry.
+# Application selection: friction bench (default), dual observe/controlled.
 ROBOT ?= friction_bench
 ROBOT_APP_DIR = application/$(ROBOT)
 TARGET = Meta-Embedded-NG-$(ROBOT)
@@ -102,12 +102,6 @@ Middlewares/ST/STM32_USB_Device_Library/Core/Src/usbd_ioreq.c \
 Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Src/usbd_cdc.c \
 Core/Src/sysmem.c \
 Core/Src/syscalls.c \
-application/chassis/agv_chassis.c \
-application/cmd/auto_cmd.c \
-application/cmd/dt7_cmd.c \
-application/cmd/vtm_cmd.c \
-application/gimbal/2yaw_gimbal.c \
-application/shoot/auto_ammo_booster.c \
 bsp/bsp_tools.c \
 bsp/can/bsp_can.c \
 bsp/dwt/bsp_dwt.c \
@@ -126,7 +120,6 @@ module/algorithm/user_lib.c \
 module/BMI088/bmi088.c \
 module/daemon/daemon.c \
 module/imu/ins_task.c \
-module/master_machine/vision_26.c \
 module/master_machine/vision_protocol_26.c \
 module/message_center/message_center.c \
 module/motor/DJImotor/dji_motor.c \
@@ -235,11 +228,7 @@ C_INCLUDES =  \
 -IDrivers/CMSIS/Device/ST/STM32H7xx/Include \
 -IDrivers/CMSIS/Include \
 -Iapplication \
--Iapplication/chassis \
--Iapplication/cmd \
--Iapplication/gimbal \
 -Iapplication/$(ROBOT) \
--Iapplication/shoot \
 -Ibsp \
 -Ibsp/can \
 -Ibsp/dwt \
@@ -265,17 +254,13 @@ C_INCLUDES =  \
 -Imodule/super_cap
 
 
-# ---- Application selection: make ROBOT=friction_bench | gimbal_bench | infantry ----
+# ---- Active applications: friction_bench, gimbal_observe, gimbal_controlled ----
 # Define the robot-type macro and append that robot's sources (dir name matches ROBOT).
-# The header path -Iapplication/$(ROBOT) is handled in C_INCLUDES; -Iapplication provides robot_def.h.
-ifeq ($(ROBOT),infantry)
-C_DEFS    += -DROBOT_INFANTRY
-else ifeq ($(ROBOT),friction_bench)
+# The selected application supplies its own robot entry and task initialization.
+ifeq ($(ROBOT),friction_bench)
 # Match the dedicated friction entry by default; isolated builds may override.
 BENCH_DEFINES ?= -DBENCH_ENABLE_VOFA=1 -DBENCH_ENABLE_RTT_COMMAND=0
 include application/friction_bench/build.mk
-else ifeq ($(ROBOT),gimbal_bench)
-include application/gimbal_bench/build.mk
 else ifeq ($(ROBOT),gimbal_observe)
 ROBOT_APP_DIR = application/gimbal_dual
 C_DEFS += -DGIMBAL_CONTROLLED_BUILD=0 -DROBOT_GIMBAL_OBSERVE
@@ -285,7 +270,7 @@ ROBOT_APP_DIR = application/gimbal_dual
 C_DEFS += -DGIMBAL_CONTROLLED_BUILD=1
 include application/gimbal_dual/build.mk
 else
-$(error Unknown ROBOT '$(ROBOT)'. Use friction_bench, gimbal_observe, gimbal_controlled, gimbal_bench or infantry)
+$(error Unknown ROBOT '$(ROBOT)'. Use friction_bench, gimbal_observe or gimbal_controlled)
 endif
 C_SOURCES += $(ROBOT_APP_DIR)/robot.c $(ROBOT_APP_DIR)/robot_task.c
 BUILD_MAKEFILES := $(MAKEFILE_LIST)

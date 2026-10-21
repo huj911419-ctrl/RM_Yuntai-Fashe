@@ -2,11 +2,7 @@
 #include "diagnostics.h"
 #include "board_status.h"
 #include "usb_console_port.h"
-#include "gimbal_diagnostics.h"
 #include "friction_diagnostics.h"
-#include "gimbal.h"
-#include "gimbal_imu.h"
-#include "gimbal_port.h"
 #include "friction.h"
 #include "control_platform.h"
 #include "runtime_events.h"
@@ -21,10 +17,6 @@ static size_t input_size;
 static uint32_t session = 1U;
 static uint32_t now_ms = 5000U;
 static bool busy;
-static bool gimbal_profile;
-static GimbalStatus_s yaw;
-static GimbalImuStatus_s imu;
-static GimbalPortStats_s io;
 static bool locked;
 
 uint32_t ControlPlatformEnter(void)
@@ -43,21 +35,6 @@ void ControlPlatformExit(uint32_t previous)
 uint32_t ControlPlatformNowMs(void)
 {
     return now_ms;
-}
-
-void GimbalGetStatus(GimbalStatus_s *status)
-{
-    *status = yaw;
-}
-
-void GimbalImuGetStatus(GimbalImuStatus_s *status)
-{
-    *status = imu;
-}
-
-void GimbalPortGetStats(GimbalPortStats_s *stats)
-{
-    *stats = io;
 }
 
 void FrictionGetTelemetry(Friction_Telemetry_s *telemetry)
@@ -128,16 +105,10 @@ TextConsolePort_s UsbConsolePortInit(void)
     return (TextConsolePort_s){.session = Session, .read = Read, .write = Write};
 }
 
+
 static void Profile(TextConsole_s *console, uint32_t stamp)
 {
-    if (gimbal_profile)
-    {
-        GimbalDiagnosticsReport(console, stamp);
-    }
-    else
-    {
-        FrictionDiagnosticsReport(console, stamp);
-    }
+    FrictionDiagnosticsReport(console, stamp);
 }
 
 static void Drain(void)
@@ -179,12 +150,6 @@ int main(void)
     Send("status\n");
     assert(strstr(output, "[friction] DISABLED") != NULL);
     assert(strstr(output, "[board_diagnostics] DISABLED") != NULL);
-    gimbal_profile = true;
-    Send("status\n");
-    assert(strstr(output, "[DBUS] DISABLED") != NULL);
-    assert(strstr(output, "[DM-J4310] DISABLED") != NULL);
-    assert(strstr(output, "[BMI088] DISABLED") != NULL);
-    assert(strstr(output, "NO_FEEDBACK") == NULL && strstr(output, "STALE") == NULL);
     Send("events\n");
     assert(strstr(output, "[events] DISABLED") != NULL);
     puts("PASS: disabled modules are explicit, do not read board hardware or record history");
@@ -224,59 +189,6 @@ int main(void)
     assert(strstr(output, "unknown command") != NULL);
     Send("status\n");
     assert(strstr(output, "complete=1") != NULL);
-
-    gimbal_profile = true;
-    yaw.axis.sample_ms = now_ms;
-    yaw.axis.motor_state = DM_VELOCITY_DISCOVER;
-    yaw.axis.inhibit = YAW_INHIBIT_COMMAND | YAW_INHIBIT_ACTUATOR;
-    imu.sensor_state = BMI088_SENSOR_PROBE;
-    imu.attitude.state = ATTITUDE_CALIBRATING;
-    Send("status\n");
-    assert(strstr(output, "[DBUS] NO_BYTES") != NULL);
-    assert(strstr(output, "link=NO_FEEDBACK stage=DISCOVER") != NULL);
-    assert(strstr(output, "[BMI088] STARTING") != NULL);
-    assert(strstr(output, "for_control=0 mount_confirmed=0") != NULL);
-    assert(strstr(output, "[yaw_inhibit] snapshot=FRESH mask=0x6 config=0 command=1 actuator=1") != NULL);
-    assert(strstr(output, "complete=1") != NULL);
-
-    yaw.remote.input.valid = true;
-    yaw.axis.inhibit = YAW_INHIBIT_REARM_REQUIRED | YAW_INHIBIT_START_NOT_ZERO;
-    yaw.remote.input.received_ms = now_ms;
-    yaw.axis.feedback.valid = true;
-    yaw.axis.feedback.received_ms = now_ms;
-    yaw.axis.feedback.count = UINT32_MAX;
-    yaw.remote.input.sequence = UINT32_MAX;
-    yaw.remote.mode = GIMBAL_REMOTE_HOLD;
-    yaw.remote.axis_mask = GIMBAL_REMOTE_AXIS_BOTH;
-    yaw.remote.yaw_selected = true;
-    yaw.remote.sticks_centered = true;
-    yaw.remote.needs_off = true;
-    io.uart_bytes = UINT32_MAX;
-    io.can_frames = UINT32_MAX;
-    io.can_filtered = UINT32_MAX;
-    io.tx_accepted = UINT32_MAX;
-    io.tx_rejected = UINT32_MAX;
-    io.tx_aborted = UINT32_MAX;
-    io.uart_errors = UINT32_MAX;
-    io.can_errors = UINT32_MAX;
-    io.overflows = UINT32_MAX;
-    Send("status\n");
-    assert(strstr(output, "[DBUS] ONLINE") != NULL);
-    assert(strstr(output, "[RC_request] snapshot=FRESH mode=HOLD_UNSUPPORTED axes=0x3") != NULL);
-    assert(strstr(output, "centered=1 needs_off=1 mode_supported=0") != NULL);
-    assert(yaw.remote.input.received_ms == now_ms && yaw.remote.needs_off);
-    assert(strstr(output, "switch_off=0 rearm=1 start_nonzero=1") != NULL);
-    assert(strstr(output, "link=ONLINE") != NULL);
-    assert(strstr(output, "dropped_lines=0") != NULL);
-    assert(strstr(output, "complete=1") != NULL);
-    assert(used < 6500U);
-    now_ms += 101U;
-    Send("status\n");
-    assert(strstr(output, "[yaw_task] STALE") != NULL);
-    assert(strstr(output, "[yaw_inhibit] snapshot=STALE") != NULL);
-    assert(strstr(output, "[DBUS] NO_FRESH_VALID_FRAME") != NULL);
-    assert(strstr(output, "[RC_request] snapshot=STALE") != NULL);
-    assert(strstr(output, "link=STALE") != NULL);
 
     Send("stream on\n");
     busy = true;

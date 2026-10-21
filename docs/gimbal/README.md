@@ -7,16 +7,14 @@
 软件/离线/ARM 验证结果见 [验证记录](validation.md)，实际曲线指标见 [性能报告](offline/performance.md)。
 实机通信、标定、运动性能和比赛操作手感仍未验证。
 
-## 三种交付与单轴回退
+## 三种交付方式
 
 | 版本 | 构建 | 产物/用途 |
 |---|---|---|
 | 纯软件仿真 | `cmake -S tests -B build/host-tests` 后构建 `virtual_gimbal` | Linux 可执行程序 `build/host-tests/virtual_gimbal`；无串口/网络/调试器访问 |
 | STM32 安全观察（云台默认） | `make -f Makefile.gimbal -j8` | `build/gimbal_observe/Meta-Embedded-NG-gimbal_observe.{elf,hex,bin}`；双轴任务运行，CAN 发送编译禁止 |
 | STM32 待标定控制 | `make -f Makefile.gimbal-control -j8` | `build/gimbal_controlled/Meta-Embedded-NG-gimbal_controlled.{elf,hex,bin}`；同一任务，硬件参数未配置、输出许可 false |
-| 旧单轴回退 | `make -f Makefile.gimbal-legacy -j8` | `build/gimbal_bench/Meta-Embedded-NG-gimbal_bench.{elf,hex,bin}`；原 CAN1/ID0/模式3速度控制 |
 
-旧单轴回退保留原有硬件控制能力，**不属于本轮默认禁止输出的两个新镜像**；这里只构建，不执行烧录。
 根 `make` 仍默认摩擦轮应用。ARM GCC 不在 PATH 时通过 `GCC_PATH=/path/to/bin` 指定。
 
 ## 真实任务调用链
@@ -40,7 +38,7 @@ flowchart TD
 ```
 
 新固件不是仅编译候选核心。ARM 反汇编检查实际存在
-`ControlTask → GimbalTask → DualRuntimeStep → DualGimbalStep`；没有链接旧 `YawRateStep/DmVelocityStep`。
+`ControlTask → GimbalTask → DualRuntimeStep → DualGimbalStep`；没有链接不相关的单轴速度控制器。
 主机 `dual_task_integration` 也直接运行**正式 GimbalTask 源文件**，从报文输入驱动两台模型电机并验证反馈。
 
 `application/gimbal_control` 只处理协议无关数据。`application/robot_cmd` 管遥控/视觉输入。
@@ -111,7 +109,7 @@ CAN1 是该应用两轴专用；不能将此实现当作任意多设备共享总
 - [虚拟硬件模型、假设参数与复现](../../tests/virtual_gimbal/README.md)
 - [未来实机标定和验收清单](commissioning.md) / [未确认参数记录](hardware-profile.json)
 - [运行应用接口与所有权](../../application/gimbal_dual/README.md)
-- [此前仅核心阶段的记录](pre-integration-validation.md) / [开源取舍](open-source-review.md)
+- [开源控制方案取舍](open-source-review.md)
 
 原 Git 提交保留。本轮在同一开发分支追加提交，不推送、不改写历史；无关的 `pelican_bike.html` 不纳入本轮。
 

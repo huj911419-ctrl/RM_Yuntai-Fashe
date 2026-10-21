@@ -1,6 +1,6 @@
 # Meta-Embedded-NG
 
-**第一次看代码：[整个工程怎样组织、怎样运行](从这里开始.md)。从目录分工、构建选择、启动流程和 FreeRTOS 任务开始。**
+**第一次看代码：[整个工程怎样组织、怎样运行](从这里开始.md)。从双轴云台、摩擦轮、编译选择和 FreeRTOS 任务开始。**
 
 > 面向达妙 **DM-MC02（STM32H723VGT6）** 控制板的 RoboMaster 机器人电控固件。
 > RoboMaster robot control firmware for the DaMiao **DM-MC02 (STM32H723VGT6)** board.
@@ -13,15 +13,15 @@
 **[简体中文](#简体中文) | [English](#english)**
 
 当前独立控制扩展：
-[云台 Yaw](application/gimbal_bench/README.md) ·
+[双轴云台](docs/gimbal/README.md) ·
 [双轴 DM4310 开发与验证](docs/gimbal/README.md) ·
-[板载姿态反馈](application/gimbal_bench/IMU.md) ·
+[板载姿态反馈](application/gimbal_dual/gimbal_imu.h) ·
 [三摩擦轮](application/friction_bench/README.md) ·
 [USB 硬件诊断](application/diagnostics/README.md) ·
 [运行记录与角度控制准备](application/runtime/README.md) ·
 [结构与控制路线](docs/architecture/control-system.md) ·
 [主机测试](tests/README.md) ·
-[逐层验证方案](docs/verification/offline-validation.md)。云台与摩擦轮使用独立入口。旧哨兵应用已移除，默认构建三摩擦轮固件；旧步兵仍可单独选择。
+[软件验证记录](docs/gimbal/validation.md)。云台与摩擦轮使用独立入口，默认构建三摩擦轮固件。
 
 
 ---
@@ -66,7 +66,7 @@
 
 ```
 Meta-Embedded-NG/
-├── application/      # 独立摩擦轮、独立云台、诊断，以及旧步兵与其业务模块
+├── application/      # 双轴云台、三摩擦轮、诊断、参数与控制逻辑
 ├── module/           # 可复用算法与设备驱动（电机、IMU、消息中心等）
 ├── bsp/              # 板级支持包，封装 STM32H7 片上外设
 ├── Core/             # CubeMX 生成的外设/FreeRTOS/中断代码（Inc + Src）
@@ -80,7 +80,7 @@ Meta-Embedded-NG/
 
 ### 软件架构
 
-- **application/**：`friction_bench`（独立三摩擦轮）、`gimbal_bench`（独立云台）各自组织入口、任务和配置，复用命令、诊断与运行记录模块。旧 `infantry`（步兵）及其 `chassis`、`gimbal`、`shoot`、`cmd` 业务模块保留，消息契约与参数选择器见 `application/robot_def.h`。应用在构建时经 `make ROBOT=<robot>` 选择。
+- **application/**：当前保留双轴云台 `gimbal_dual`、摩擦轮 `friction_bench`、通用命令/控制/诊断和参数管理；编译时只选择一套应用。
 - **module/**：电机驱动（`motor/`：DJI、DM、XM、舵机、步进）、`algorithm`（PID、卡尔曼滤波、LQR、EKF 姿态解算、CRC）、`message_center`、`daemon`、`BMI088`、`imu`、`encoder`、`can_comm`（多板 CAN 通信）、`super_cap`（超级电容）、`referee`（裁判系统/UI）、`remote`（DT7 遥控）、`master_machine`、`standard_cmd`、`unicomm`、`alarm`。
 - **bsp/**：`can`、`usart`、`spi`、`iic`、`pwm`、`adc`、`gpio`、`log`、`usb`、`flash`、`dwt`。
 - **FreeRTOS 任务**：INS 姿态解算（约 1 kHz）、电机控制、系统监控、机器人主逻辑等并行运行。
@@ -100,14 +100,11 @@ make -j                       # 三摩擦轮，输出 build/friction_bench/
 make -f Makefile.friction -j   # 显式选择三摩擦轮，默认配置同上
 make -f Makefile.gimbal -j     # 双轴安全观察，输出 build/gimbal_observe/
 make -f Makefile.gimbal-control -j # 双轴待标定控制，默认禁止输出
-make -f Makefile.gimbal-legacy -j  # 旧单轴速度回退，输出 build/gimbal_bench/
-make -j ROBOT=infantry         # 旧步兵，输出 build/infantry/
 
 # 清理当前机器人的 build/<robot>/ 目录
 make clean
 
 # 指定工具链路径而不修改 PATH
-make -j ROBOT=infantry GCC_PATH=/path/to/gcc-arm-none-eabi/bin
 ```
 
 > 每种机器人各自编译到独立的 `build/<robot>/` 子目录，切换机器人无需先 `make clean`。
@@ -118,8 +115,8 @@ make -j ROBOT=infantry GCC_PATH=/path/to/gcc-arm-none-eabi/bin
 
 ### 配置说明
 
-- **应用在构建时选择**：支持 `ROBOT=friction_bench|gimbal_observe|gimbal_controlled|gimbal_bench|infantry`，编译对应入口；两个双轴版本共用 `application/gimbal_dual/`。
-- 独立应用的模块开关在 `application/bench_features.h`，硬件和控制参数在各自的 `*_config.h`。旧步兵使用 `application/robot_def.h` 的消息契约和 `application/infantry/infantry_def.h` 的物理参数。
+- **应用在构建时选择**：支持 `ROBOT=friction_bench|gimbal_observe|gimbal_controlled`，编译对应入口；两个双轴版本共用 `application/gimbal_dual/`。
+- 独立应用的模块开关在 `application/bench_features.h`，双轴硬件标定入口在 `application/gimbal_dual/hardware_config.c`。
 - 新增独立应用：在 `application/<new>/` 编写入口、任务、配置和 `build.mk`，并在根 Makefile 增加选择分支。可参考两个 bench 的组合方式，复用已有子系统接口。
 - BMI088 支持上电在线标定，标定相关参数见 `module/BMI088/bmi088.md`。
 
@@ -181,7 +178,7 @@ The core three-layer architecture, Message Center design, and coding conventions
 
 ```
 Meta-Embedded-NG/
-├── application/      # Independent friction/yaw apps, diagnostics, and legacy infantry modules
+├── application/      # Dual-axis gimbal, friction wheels, diagnostics and parameters
 ├── module/           # Reusable algorithms & device drivers (motors, IMU, message center...)
 ├── bsp/              # Board support package wrapping STM32H7 on-chip peripherals
 ├── Core/             # CubeMX-generated peripheral/FreeRTOS/interrupt code (Inc + Src)
@@ -195,7 +192,7 @@ Meta-Embedded-NG/
 
 ### Architecture
 
-- **application/**: `friction_bench` and `gimbal_bench` own their entry points, tasks and configuration, sharing command, diagnostic and runtime components. Legacy `infantry` and its `chassis`, `gimbal`, `shoot` and `cmd` modules remain available; their message contracts and parameter selector live in `application/robot_def.h`. Select an application with `make ROBOT=<robot>`. The legacy sentry application has been removed; the default is now the friction bench.
+- **application/**: Active applications are dual-axis gimbal and three-wheel friction control, with shared command, control, diagnostics and parameter services.
 - **module/**: motor drivers (`motor/`: DJI, DM, XM, servo, stepper), `algorithm` (PID, Kalman filter, LQR, EKF attitude solver, CRC), `message_center`, `daemon`, `BMI088`, `imu`, `encoder`, `can_comm` (multi-board CAN), `super_cap`, `referee` (referee system / UI), `remote` (DT7 receiver), `master_machine`, `standard_cmd`, `unicomm`, `alarm`.
 - **bsp/**: `can`, `usart`, `spi`, `iic`, `pwm`, `adc`, `gpio`, `log`, `usb`, `flash`, `dwt`.
 - **FreeRTOS tasks**: INS attitude estimation (~1 kHz), motor control, system monitoring, and the main robot logic run concurrently.
@@ -215,14 +212,11 @@ make -j                       # friction bench, artifacts in build/friction_benc
 make -f Makefile.friction -j   # explicit friction entry, same default configuration
 make -f Makefile.gimbal -j     # dual-axis safe observation, build/gimbal_observe/
 make -f Makefile.gimbal-control -j # uncommissioned dual control; output disabled
-make -f Makefile.gimbal-legacy -j  # legacy yaw velocity fallback
-make -j ROBOT=infantry         # legacy infantry, artifacts in build/infantry/
 
 # Clean the current variant's build/<robot>/ directory
 make clean
 
 # Use a specific toolchain without changing PATH
-make -j ROBOT=infantry GCC_PATH=/path/to/gcc-arm-none-eabi/bin
 ```
 
 > Each robot compiles into its own `build/<robot>/` subdirectory, so switching robots needs no `make clean`.
@@ -233,8 +227,8 @@ Changes to build flags or tool paths automatically rebuild affected outputs; lin
 
 ### Configuration
 
-- **Select an application at build time** with `ROBOT=friction_bench|gimbal_observe|gimbal_controlled|gimbal_bench|infantry`; the two dual-axis profiles share `application/gimbal_dual/`, while other entries live in `application/<robot>/`.
-- Bench feature switches live in `application/bench_features.h`, with hardware/control parameters in each application's `*_config.h`. Legacy infantry uses the contracts in `application/robot_def.h` and parameters in `application/infantry/infantry_def.h`.
+- **Select an application at build time** with `ROBOT=friction_bench|gimbal_observe|gimbal_controlled`; the two dual-axis profiles share `application/gimbal_dual/`, while other entries live in `application/<robot>/`.
+- Bench feature switches live in `application/bench_features.h`; actual gimbal commissioning is deliberately disabled until hardware is verified.
 - Adding an independent application: create its entry, tasks, configuration and `build.mk` under `application/<new>/`, then add a selection branch to the root Makefile. Use the bench manifests as composition examples and reuse existing subsystem interfaces.
 - BMI088 supports power-on online calibration; see `module/BMI088/bmi088.md` for parameters.
 

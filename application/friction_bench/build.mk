@@ -28,5 +28,4 @@ C_SOURCES += \
 C_INCLUDES += -Ibsp/control_platform -Imodule/motor/dji_speed_group -Imodule/speed_ready -Imodule/vofa
 C_INCLUDES += -Imodule/parameter_store -Iapplication/parameters
 C_INCLUDES += -Ibsp/friction_remote_port -Imodule/dbus_input -Iapplication/robot_cmd
-C_INCLUDES := $(filter-out -Iapplication/chassis -Iapplication/cmd -Iapplication/gimbal -Iapplication/shoot,$(C_INCLUDES))
 include application/diagnostics/build.mk

@@ -15,7 +15,7 @@ PURE_DIRS = (
     "module/dm_mit_drive", "module/imu_pipeline",
     "module/parameter_store",
     "module/vofa", "module/speed_ready", "module/dbus_input",
-    "module/yaw_rate", "module/dm_velocity", "application/gimbal_control",
+    "module/yaw_rate", "application/gimbal_control",
     "module/imu_sample", "module/bmi088_sensor", "module/attitude",
     "module/text_console",
     "module/loop_stats", "module/event_history", "module/yaw_angle",
@@ -50,10 +50,6 @@ ADAPTER_FREE_BUSINESS = (
     "application/friction_bench/friction_usb_log.h",
     "application/friction_bench/friction_remote_bench.c",
     "application/friction_bench/friction_remote_bench.h",
-    "application/gimbal_bench/gimbal.c",
-    "application/gimbal_bench/gimbal.h",
-    "application/gimbal_bench/gimbal_imu.c",
-    "application/gimbal_bench/gimbal_imu.h",
 )
 FORBIDDEN_HEADERS = re.compile(
     r"^(?:main\.h|stm32.*|FreeRTOS\.h|task\.h|cmsis.*|arm_math\.h|"

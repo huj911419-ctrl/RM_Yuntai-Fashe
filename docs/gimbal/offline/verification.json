@@ -3,25 +3,23 @@
   "branch": "codex/gimbal-dual-control",
   "host_compiler": "cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
   "host_tests": {
-    "cases": 113,
+    "cases": 90,
     "failures": [],
     "junit_path": "build/host-tests/results.xml",
-    "sha256": "b12568b8c1d4c49a4b37736c1f380d209071507d20fcda653394083a3bf35bfc"
+    "sha256": "b763398bde47f7ca750e3e26565f1f01dc853277e8f9933fd882c07455f84bad"
   },
   "sanitized_tests": {
     "cases": 24,
     "failures": [],
     "junit_path": "build/host-sanitized/results.xml",
-    "sha256": "5b270c1668a21a078d3317f0822d0f144cbc602265a8f36346e7c879117a7167"
+    "sha256": "920430e9e530da0603f3d2fe373d669660457342a8499fa308367b0ec97f0195"
   },
   "virtual_cases": 117,
   "repeat_exact": true,
   "arm_configurations": [
     "gimbal_observe",
     "gimbal_controlled",
-    "gimbal_bench",
     "friction_bench",
-    "infantry",
     "observe_all_off",
     "observe_remote_only",
     "observe_raw_imu",
@@ -40,9 +38,10 @@
   "real_motor_commands_sent": false,
   "assumed_model_parameters_only_in_host_fixtures": true,
   "reports_sha256": {
-    "performance.json": "b59b22fbeaa64bd32e4ce10f9641d33f21595b269305bc6261b22ed3a4102df2",
+    "performance.json": "a2550f085602354c381babc361193d275671ee34eb0e32fd812ee34b4321ab19",
     "performance.md": "35075cc26fb3337c71315f8071f77896d58648eb819ff49a4bc2115ce1edbb5d",
-    "firmware.json": "7bb5e56edfea83eac0d034525d1f8ce2ddd022e411974bfba824649c3e37ad14"
+    "firmware.json": "8b21f99c7a83c3fe7b6a1c9dd4951e7ea84e1cbf5b83644639e9b5aa07586990"
   },
-  "implementation_commit": "a47f81bcfcad8ce938cf11853a571ea39382a2ab"
+  "implementation_commit": "a47f81bcfcad8ce938cf11853a571ea39382a2ab",
+  "note": "Removed discontinued app targets; all active builds, tests and virtual scenarios were rerun after cleanup. Hardware remains unavailable."
 }

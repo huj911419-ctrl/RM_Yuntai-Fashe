@@ -10,7 +10,6 @@ get_filename_component(REPO "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 # A hardware dependency in a portable component must fail this build.
 add_library(portable_control STATIC
     ${REPO}/module/control_authority/control_authority.c
-    ${REPO}/application/robot_cmd/gimbal_arbiter.c
     ${REPO}/module/parameter_store/parameter_store.c
     ${REPO}/application/parameters/friction_profile.c
     ${REPO}/module/yaw_angle/yaw_angle.c
@@ -23,9 +22,6 @@ add_library(portable_control STATIC
     ${REPO}/module/speed_ready/speed_ready.c
     ${REPO}/module/dbus_input/dbus_input.c
     ${REPO}/module/yaw_rate/yaw_rate.c
-    ${REPO}/module/dm_velocity/dm_velocity.c
-    ${REPO}/application/gimbal_control/gimbal_control.c
-    ${REPO}/application/robot_cmd/gimbal_remote.c
     ${REPO}/application/robot_cmd/friction_remote.c
     ${REPO}/application/friction_bench/friction_control.c
     ${REPO}/application/friction_bench/friction_monitor.c)
@@ -46,7 +42,6 @@ target_include_directories(portable_control PUBLIC
     ${REPO}/module/speed_ready
     ${REPO}/module/dbus_input
     ${REPO}/module/yaw_rate
-    ${REPO}/module/dm_velocity
     ${REPO}/application/gimbal_control
     ${REPO}/application/robot_cmd
     ${REPO}/application/friction_bench)
@@ -84,7 +79,7 @@ endfunction()
 
 control_test(gimbal_servo ${REPO}/tests/gimbal_dual/test_servo.c)
 control_test(dual_gimbal ${REPO}/tests/gimbal_dual/test_dual.c)
-target_include_directories(dual_gimbal PRIVATE ${REPO}/application/gimbal_bench)
+target_include_directories(dual_gimbal PRIVATE ${REPO}/application/gimbal_dual)
 control_test(dual_gimbal_inputs ${REPO}/tests/gimbal_dual/test_inputs.c)
 control_test(dm_mit ${REPO}/tests/gimbal_dual/test_mit.c)
 control_test(dual_gimbal_simulation ${REPO}/tests/gimbal_dual/test_simulation.c)
@@ -113,7 +108,6 @@ endforeach()
 
 control_test(vofa ${REPO}/tests/vofa/test_vofa.c)
 control_test(control_authority ${REPO}/tests/control_authority/test_control_authority.c)
-control_test(gimbal_arbiter ${REPO}/tests/control_authority/test_gimbal_arbiter.c)
 control_test(parameter_store ${REPO}/tests/parameter_store/test_parameter_store.c)
 control_test(friction_profile ${REPO}/tests/parameters/test_friction_profile.c)
 control_test(profile_service ${REPO}/tests/parameters/test_profile_service.c
@@ -128,11 +122,10 @@ target_include_directories(usb_console_port PRIVATE ${REPO}/tests/diagnostics/st
 control_test(diagnostics
     ${REPO}/tests/diagnostics/test_diagnostics.c
     ${REPO}/application/diagnostics/diagnostics.c
-    ${REPO}/application/gimbal_bench/gimbal_diagnostics.c
     ${REPO}/application/friction_bench/friction_diagnostics.c)
 target_include_directories(diagnostics PRIVATE
-    ${REPO}/application/diagnostics ${REPO}/application/gimbal_bench
-    ${REPO}/bsp/board_status ${REPO}/bsp/usb_console_port ${REPO}/bsp/gimbal_port
+    ${REPO}/application/diagnostics
+    ${REPO}/bsp/board_status ${REPO}/bsp/usb_console_port
     ${REPO}/bsp/control_platform ${REPO}/module/motor/dji_speed_group)
 control_test(friction_usb_log
     ${REPO}/tests/diagnostics/test_friction_usb_log.c
@@ -169,43 +162,12 @@ add_test(NAME friction_remote_application_wrap COMMAND friction_remote_applicati
 control_test(friction_remote_port ${REPO}/tests/friction_remote/test_port.c
     ${REPO}/bsp/friction_remote_port/friction_remote_port.c)
 target_include_directories(friction_remote_port PRIVATE
-    ${REPO}/tests/gimbal_port/stubs ${REPO}/bsp/friction_remote_port)
+    ${REPO}/tests/friction_remote/stubs ${REPO}/bsp/friction_remote_port)
 foreach(name diagnostics friction_usb_log)
     target_sources(${name} PRIVATE ${REPO}/tests/diagnostics/friction_remote_stub.c)
     target_include_directories(${name} PRIVATE ${REPO}/bsp/friction_remote_port)
 endforeach()
 control_test(speed_ready ${REPO}/tests/speed_ready/test_speed_ready.c)
-control_test(gimbal_core ${REPO}/tests/gimbal/test_gimbal_core.c)
-control_test(gimbal_instances ${REPO}/tests/gimbal/test_gimbal_instances.c)
-control_test(gimbal_commands ${REPO}/tests/gimbal/test_gimbal_commands.c)
-control_test(attitude ${REPO}/tests/imu/test_attitude.c)
-control_test(bmi088_sensor ${REPO}/tests/imu/test_bmi088_sensor.c ${REPO}/tests/imu/fake_bmi088.c)
-control_test(imu_port ${REPO}/tests/imu/test_imu_port.c ${REPO}/bsp/imu_port/imu_port.c)
-target_include_directories(imu_port PRIVATE ${REPO}/tests/imu/stubs ${REPO}/bsp/imu_port)
-control_test(gimbal_imu
-    ${REPO}/tests/imu/test_gimbal_imu.c
-    ${REPO}/tests/imu/fake_bmi088.c
-    ${REPO}/application/gimbal_bench/gimbal_imu.c)
-target_include_directories(gimbal_imu PRIVATE
-    ${REPO}/application/gimbal_bench ${REPO}/bsp/imu_port ${REPO}/bsp/control_platform)
-control_test(control_stress ${REPO}/tests/robustness/test_control_stress.c)
-add_test(NAME control_stress_seed_20260929 COMMAND control_stress 20260929)
-add_test(NAME control_stress_seed_max COMMAND control_stress 4294967295)
-control_test(gimbal_application
-    ${REPO}/tests/gimbal/test_gimbal_application.c
-    ${REPO}/application/gimbal_bench/gimbal.c)
-foreach(name gimbal_core gimbal_instances gimbal_application gimbal_commands)
-    target_include_directories(${name} PRIVATE ${REPO}/application/gimbal_bench)
-endforeach()
-target_include_directories(gimbal_application PRIVATE ${REPO}/bsp/gimbal_port ${REPO}/bsp/control_platform)
-
-control_test(gimbal_port
-    ${REPO}/tests/gimbal_port/test_gimbal_port.c
-    ${REPO}/bsp/gimbal_port/gimbal_port.c)
-target_include_directories(gimbal_port PRIVATE
-    ${REPO}/tests/gimbal_port/stubs ${REPO}/bsp/gimbal_port)
-add_test(NAME gimbal_port_init_failure COMMAND gimbal_port init-failure)
-
 add_executable(pid_saturation
     ${REPO}/tests/friction_bench/test_pid_saturation.c
     ${REPO}/module/algorithm/controller.c)
@@ -246,7 +208,7 @@ foreach(variant configured unconfigured)
     add_test(NAME ${name} COMMAND ${name})
 endforeach()
 
-foreach(name diagnostics gimbal_application gimbal_imu friction_configured friction_unconfigured runtime_history)
+foreach(name diagnostics friction_configured friction_unconfigured runtime_history)
     target_sources(${name} PRIVATE ${REPO}/application/runtime/runtime_events.c)
     target_include_directories(${name} PRIVATE ${REPO}/application/runtime ${REPO}/bsp/control_platform)
 endforeach()
@@ -277,17 +239,11 @@ function(feature_test name base)
     add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
-feature_test(switch_remote_only gimbal_application BENCH_ENABLE_YAW=0)
 feature_test(switch_friction_remote_off friction_remote_application BENCH_ENABLE_FRICTION_REMOTE=0)
 feature_test(switch_friction_usb_default friction_usb_control BENCH_ENABLE_FRICTION_REMOTE=0)
 feature_test(switch_friction_remote_f2 friction_remote_application BENCH_ENABLE_F1=0 BENCH_ENABLE_F3=0)
 feature_test(switch_friction_remote_group_off friction_remote_application BENCH_ENABLE_FRICTION=0)
 feature_test(switch_friction_remote_usb_off friction_remote_application BENCH_ENABLE_USB=0)
-feature_test(switch_authority_off gimbal_application BENCH_ENABLE_COMMAND_AUTHORITY=0)
-feature_test(switch_yaw_only gimbal_application BENCH_ENABLE_REMOTE=0)
-feature_test(switch_gimbal_off gimbal_application BENCH_ENABLE_REMOTE=0 BENCH_ENABLE_YAW=0)
-feature_test(switch_imu_raw gimbal_imu BENCH_ENABLE_ATTITUDE=0)
-feature_test(switch_imu_off gimbal_imu BENCH_ENABLE_IMU=0)
 feature_test(switch_f1 friction_configured BENCH_ENABLE_F2=0 BENCH_ENABLE_F3=0)
 feature_test(switch_parameters_off friction_configured BENCH_ENABLE_PARAMETERS=0)
 feature_test(switch_rtt_off friction_configured BENCH_ENABLE_RTT_COMMAND=0)
@@ -302,19 +258,15 @@ feature_test(switch_disabled_reports diagnostics TEST_MODULE_SWITCHES
     BENCH_ENABLE_FRICTION=0 BENCH_ENABLE_EVENT_HISTORY=0 BENCH_ENABLE_BOARD_DIAGNOSTICS=0)
 feature_test(switch_usb_off diagnostics TEST_MODULE_SWITCHES BENCH_ENABLE_USB=0 BENCH_ENABLE_EVENT_HISTORY=0)
 feature_test(switch_usb_log_default2 friction_usb_log BENCH_FRICTION_USB_LOG_MODE=2)
-foreach(selection remote-only can-only off)
-    add_test(NAME switch_port_${selection} COMMAND gimbal_port ${selection})
-endforeach()
 
 control_test(dual_task_integration ${REPO}/tests/virtual_gimbal/test_task.c
     ${REPO}/application/gimbal_dual/gimbal.c ${REPO}/tests/virtual_gimbal/virtual_hardware.c
     ${REPO}/tests/imu/fake_bmi088.c)
-target_include_directories(dual_task_integration PRIVATE ${REPO}/application ${REPO}/application/gimbal_dual
-    ${REPO}/application/gimbal_bench ${REPO}/application/runtime ${REPO}/bsp/control_platform
+target_include_directories(dual_task_integration PRIVATE ${REPO}/application ${REPO}/application/gimbal_dual ${REPO}/application/runtime ${REPO}/bsp/control_platform
     ${REPO}/bsp/dual_gimbal_port ${REPO}/tests/imu)
 control_test(dual_hardware_profile ${REPO}/tests/virtual_gimbal/test_hardware_profile.c
     ${REPO}/application/gimbal_dual/hardware_config.c)
-target_include_directories(dual_hardware_profile PRIVATE ${REPO}/application ${REPO}/application/gimbal_bench)
+target_include_directories(dual_hardware_profile PRIVATE ${REPO}/application ${REPO}/application/gimbal_dual)
 foreach(profile observe controlled)
     control_test(dual_port_${profile} ${REPO}/tests/virtual_gimbal/test_port.c
         ${REPO}/bsp/dual_gimbal_port/dual_gimbal_port.c)
@@ -332,7 +284,7 @@ add_test(NAME virtual_parameter_sweep COMMAND ${Python3_EXECUTABLE} ${REPO}/tool
     --binary $<TARGET_FILE:virtual_gimbal> --output ${CMAKE_BINARY_DIR}/virtual-sweep)
 control_test(dual_imu_application ${REPO}/tests/imu/test_gimbal_imu.c ${REPO}/tests/imu/fake_bmi088.c
     ${REPO}/application/gimbal_dual/gimbal_imu.c ${REPO}/application/runtime/runtime_events.c)
-target_include_directories(dual_imu_application PRIVATE ${REPO}/application/gimbal_bench ${REPO}/bsp/imu_port
+target_include_directories(dual_imu_application PRIVATE ${REPO}/application/gimbal_dual ${REPO}/bsp/imu_port
     ${REPO}/application/runtime ${REPO}/bsp/control_platform)
 feature_test(dual_imu_raw dual_imu_application BENCH_ENABLE_ATTITUDE=0)
 feature_test(dual_imu_off dual_imu_application BENCH_ENABLE_IMU=0)

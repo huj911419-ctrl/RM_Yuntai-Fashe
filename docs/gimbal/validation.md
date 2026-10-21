@@ -1,7 +1,7 @@
 # 本轮软件集成验收记录
 
 日期：2026-10-21。实现提交：`a47f81b`（本轮代码和自动化入口）。用户无实物；未烧录、未连接ST-Link、未发送真实电机指令。
-此前“候选核心未接任务”的报告已归档为 [pre-integration-validation.md](pre-integration-validation.md)，不能与本轮运行集成混淆。
+新双轴控制任务已接入正式运行层；此前的过渡阶段记录可从 Git 历史查看。
 
 ## 可重复执行的入口
 
@@ -24,12 +24,12 @@ python3 tools/gimbal/verify_firmware.py \
 
 ## 实际执行结果
 
-- 全部 **113/113 CTest** 通过，含既有摩擦轮/参数/协议/架构/增量构建/压力测试。
+- 全部 **90/90 CTest** 通过，含既有摩擦轮/参数/协议/架构/增量构建/压力测试。
 - 完整虚拟硬件扫描 **117/117 工况** 通过运行/保护断言及模型回归阈值；包含于 `virtual_parameter_sweep` CTest，也独立生成交付报告。
 - **24/24** 新运行层/任务/BSP/故障用例在 AddressSanitizer + UndefinedBehaviorSanitizer 下通过。
-- **10/10 ARM 构建**通过：安全观察、待标定控制、旧单轴、摩擦轮、步兵，以及全关、仅遥控、原始IMU、无视觉、关闭Pitch隔离组合。
+- **8/8 ARM 构建**通过：安全观察、待标定控制、摩擦轮，以及全关、仅遥控、原始 IMU、无视觉、关闭 Pitch 隔离组合。
 - ELF/反汇编校验正式任务调用新双轴核心；新镜像不含旧 YawRate/DmVelocity 或虚拟硬件实现。观察镜像没有链接 HAL CAN发送函数；全关没有链接USB初始化/IMU任务。
-- 受影响的新双轴代码编译无警告；旧摩擦轮和步兵保留既有 unused 函数/变量警告，不将旧应用称为零警告。
+- 受影响的新双轴代码编译无警告；所有目前支持的构建配置已由构建脚本检查；实际警告情况以最新 `firmware.json` 为准。
 
 结果文件 [offline/verification.json](offline/verification.json) 记录最后执行汇总；原始 CTest/JUnit/ARM日志保留于 `build/`，按命令可重建。
 

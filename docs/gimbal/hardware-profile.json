@@ -19,8 +19,7 @@
     "imu": "BMI088",
     "imu_bus": "SPI2",
     "remote_bus": "UART5",
-    "active_firmware_control": "dual_runtime_safe_observe",
-    "legacy_fallback": "gimbal_bench: CAN1 / ESC_ID=0 / velocity mode 3"
+    "active_firmware_control": "dual_runtime_safe_observe"
   },
   "physical_board_revision": null,
   "imu_installation": {

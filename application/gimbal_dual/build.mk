@@ -13,10 +13,9 @@ C_SOURCES += \
     application/gimbal_dual/dual_runtime.c application/gimbal_dual/hardware_config.c \
     application/gimbal_dual/gimbal.c application/gimbal_dual/dual_diagnostics.c \
     application/gimbal_dual/gimbal_imu.c
-C_INCLUDES := $(filter-out -Iapplication/chassis -Iapplication/cmd -Iapplication/gimbal -Iapplication/shoot,$(C_INCLUDES))
 C_INCLUDES := -Iapplication/gimbal_dual $(C_INCLUDES)
+C_INCLUDES += -Iapplication/gimbal_control -Iapplication/robot_cmd
 C_INCLUDES += \
-    -Iapplication/gimbal_bench -Iapplication/gimbal_control -Iapplication/robot_cmd \
     -Ibsp/control_platform -Ibsp/dual_gimbal_port -Ibsp/imu_port \
     -Imodule/imu_sample -Imodule/bmi088_sensor -Imodule/attitude -Imodule/imu_pipeline -Imodule/dbus_input \
     -Imodule/dm_mit -Imodule/dm_mit_drive -Imodule/gimbal_servo -Imodule/gimbal_trajectory \

@@ -25,7 +25,7 @@ python tests/verify_offline.py `
 - `--output <目录>` 可改报告位置。报告记录源码摘要、执行命令、随机种子和测试状态。
 - 不运行任何刷写工具，不连接串口，不更改电机 ID、PID 参数或生产配置。
 
-验证范围、缺陷记录和后续步骤见 [离线验证方案](../docs/verification/offline-validation.md)。
+验证范围、缺陷记录和后续步骤见 [双轴离线验证记录](../docs/gimbal/validation.md)。
 
 ## 需要保留构建目录时
 
@@ -71,15 +71,9 @@ ctest --test-dir build/host-tests --output-on-failure
 | usb_console_port | 真实 CDC 适配 + USB 替身：未枚举、异步缓冲寿命、RX 先复制再重装、断线和 DTR |
 | diagnostics | 真实只读命令和两套报告：未配置/无数据/过期语义、整份报告/事件历史容量、周期跳过和重连横幅 |
 | speed_ready | 最终目标到位、连续时间、迟滞、样本间隔、方向/目标变化 |
-| gimbal_core | DBUS、斜坡/使能、DM 模式握手与故障锁定 |
-| gimbal_instances | 两个子系统实例不串状态、配置复制、非法配置禁止输出 |
-| gimbal_commands | DT7 左右拨杆/选轴、80/660 死区、双通道回中、HOLD/Pitch 拒绝、同批停机、短包/旧帧不续期；无需 DBUS 的执行链、非法角速度、空请求和时间回绕 |
 | attitude | 静止零偏/倾斜初始化、轴映射、已知旋转、多圈 Yaw、奇异位置、时序和非有限数据 |
 | bmi088_sensor | 真实传感器协议：配置回读、dummy 字节、SI/负温度、无新数据及错误锁定 |
 | imu_port | 真实 SPI 适配 + HAL 替身：片选、有限超时、错误传播与缓冲区保护 |
-| gimbal_imu | 完整采集→解算→快照链：校准授权、安装确认门槛、旧快照失效、采集故障 |
-| gimbal_application | 真实编排 + 模拟传输：掉线恢复、队列丢失、任务延迟、中途 IRQ 时间边界、切轴/未支持模式/偏杆启用的失能与重新解锁 |
-| gimbal_port / gimbal_port_init_failure | 真实 IRQ 队列、溢出丢弃、UART 重启、初始化失败、CAN 类型过滤及发送失败 |
 | control_stress + 两个种子变体 | 每个种子 10 万步控制、1 万次 VOFA 轮询、50 万随机 DBUS 字节；数值边界和故障约束 |
 | friction_configured | 真实 DJI 驱动/PID + 模拟 HAL：电流分组、方向、到位、调参、初次停机确认 |
 | friction_unconfigured | 默认 ID 未配置时不注册、不驱动 |
@@ -91,8 +85,7 @@ ctest --test-dir build/host-tests --output-on-failure
 摩擦轮集成测试使用真实旧驱动，其已有未使用函数等告警单独处理，不降低纯 C 核心的检查强度。
 架构检查只覆盖新维护的控制边界，不要求一次性重写整个旧工程；新增可移植模块时应更新检查范围。
 
-固件仍使用根 Makefile，分别运行 `make -f Makefile.gimbal`、`make -f Makefile.friction`、
-`make ROBOT=infantry`。普通 `make` 默认选择摩擦轮。这与主机测试是两个构建过程。
+固件仍使用根 Makefile，分别运行 `make -f Makefile.gimbal`、`make -f Makefile.gimbal-control` 和 `make -f Makefile.friction`。
 
 构建依赖回归在 Linux/macOS 检测到 Make 时加入 CTest，也可以单独运行
 `python tests/build_system/test_incremental.py`；脚本确认 GNU Make 后在临时目录执行并自动清理。

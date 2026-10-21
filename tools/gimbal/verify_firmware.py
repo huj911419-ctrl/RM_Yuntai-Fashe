@@ -23,7 +23,7 @@ def main():
         parser.error('ARM compiler missing: supply --gcc-path (no programmer required)')
     tool_dir = Path(compiler).parent
     args.output.mkdir(parents=True, exist_ok=True)
-    configs = [(name, name, '') for name in ('gimbal_observe', 'gimbal_controlled', 'gimbal_bench', 'friction_bench', 'infantry')]
+    configs = [(name, name, '') for name in ('gimbal_observe', 'gimbal_controlled', 'friction_bench')]
     configs += [
         ('observe_all_off', 'gimbal_observe', '-DBENCH_ENABLE_YAW=0 -DBENCH_ENABLE_PITCH=0 -DBENCH_ENABLE_REMOTE=0 -DBENCH_ENABLE_VISION=0 -DBENCH_ENABLE_IMU=0 -DBENCH_ENABLE_USB=0'),
         ('observe_remote_only', 'gimbal_observe', '-DBENCH_ENABLE_YAW=0 -DBENCH_ENABLE_PITCH=0 -DBENCH_ENABLE_IMU=0 -DBENCH_ENABLE_VISION=0'),
@@ -45,7 +45,7 @@ def main():
         elf = ROOT / stem.with_suffix('.elf')
         symbols = subprocess.check_output([str(tool_dir / 'arm-none-eabi-nm'), str(elf)], text=True)
         disassembly = subprocess.check_output([str(tool_dir / 'arm-none-eabi-objdump'), '-d', str(elf)], text=True)
-        if robot.startswith('gimbal_') and robot != 'gimbal_bench':
+        if robot.startswith('gimbal_'):
             def body(symbol):
                 match = re.search(r'<'+symbol+r'>:\n(.*?)(?=\n\n|\Z)', disassembly, flags=re.S)
                 assert match, f'missing linked symbol {symbol} in {name}'
