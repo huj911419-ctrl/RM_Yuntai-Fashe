@@ -20,7 +20,7 @@ EXTRA = {'yaw': {'encoder_zero_rad','unlimited_rotation_confirmed'},
 
 
 def numeric(value):
-    return type(value) in (int, float) and math.isfinite(value)
+    return type(value) in (int, float) and abs(value) < 1e100 and math.isfinite(value)
 
 
 def validate(p):
@@ -75,7 +75,7 @@ def validate(p):
                 if type(value) is not int or not (0 if key=='esc_id' else 1)<=value<0x7ff: err(base+key,'standard ID below reserved 0x7ff required')
                 else: ids.append((base+key,value))
             elif key=='positive_direction' and (type(value) is not int or value not in (-1,1)): err(base+key,'must be +1 or -1')
-            elif key=='driver_timeout_ms' and (type(value) is not int or not 1<=value<=100): err(base+key,'must be 1..100 ms; verify actual ESC watchdog separately')
+            elif key=='driver_timeout_ms' and (type(value) is not int or not 1<=value<2**31): err(base+key,'positive watchdog interval below half-wrap required; not the software command lease')
             elif key in ('soft_margin_rad','gravity_limit_nm') and value<0: err(base+key,'must be nonnegative')
         def allnum(*ks): return all(numeric(a.get(k)) for k in ks)
         def pair(low,high,description):

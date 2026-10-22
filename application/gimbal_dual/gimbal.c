@@ -99,6 +99,7 @@ void GimbalRecordInfo(ControlRecordInfo_s *out)
     if (out == NULL) return;
     uint32_t lock = ControlPlatformEnter();
     *out = recorder.info;
+    out->trigger_ready = recorder_armed;
     ControlPlatformExit(lock);
 }
 

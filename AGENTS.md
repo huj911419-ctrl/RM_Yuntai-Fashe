@@ -11,7 +11,7 @@
 - BMI088 使用 SPI2 的独立 IMU 任务和 `module/imu_pipeline`；六轴 IMU 的 Yaw 会漂移，不能当绝对航向。实际 Pitch 姿态来源取决于传感器安装，必须验证。
 - 用户计划按 `/home/hjj/Development/Embedded/damiao_pure - 副本` 的云台 IMU 方式安装，板卡随 Pitch 平台运动。参考工程 Pitch=X、Roll=Y，与本项目 Roll=X、Pitch=Y 不同；研究见 `docs/gimbal/imu-mount-reference.md`。候选轴映射不等于实物确认，不得照搬其 GM6020 参数或直接开启安装/输出许可。
 - 三摩擦轮由 `application/friction_bench` 独立组织三个 DJI 电机速度 PI、遥控、参数与诊断；不能把速度就绪等同发射许可。
-- 用户已选择 DJI M3508 作为后续拨弹盘电机。该机构目前仅记录硬件计划，见 `docs/feeder/hardware-plan.md`；电调、减速箱、总传动比、CAN/ID 和方向尚未确认。不得套用摩擦轮去减速箱直驱参数，也不因选型而新增正式构建目标或默认启动拨弹。各机构先独立验证，最后再联合。
+- 用户已选择 DJI M3508 作为后续拨弹盘电机。该机构已有独立主机控制/虚拟负载与离线许可核心，见 `docs/feeder/offline-control.md`；硬件计划见 `docs/feeder/hardware-plan.md`；电调、减速箱、总传动比、CAN/ID 和方向尚未确认。不得套用摩擦轮去减速箱直驱参数，也不因选型而新增正式构建目标或默认启动拨弹。各机构先独立验证，最后再联合。
 - 云台和摩擦轮先独立开发、编译、调试和记录 USB 日志，最后再联合；用户未明确启动联合阶段前，不合并运行入口、控制命令或总线所有权。原生 USB CDC 用于分项排障和留证，云台查询不能使能、清故障、标定或绕过输出门槛。
 - `application/` 负责业务/任务；`module/` 负责算法/协议；`bsp/` 负责硬件适配；`Core/`、`Drivers/`、`Middlewares/` 是 STM32 基础环境。算法和协议核心不得依赖 HAL 或具体 UART/CAN 实例。
 - 控制循环由单一任务拥有；IRQ 只收集有时间戳的输入；状态只读快照。命令超时、限位、热故障、传输错误等必须失能并要求明确重新授权。

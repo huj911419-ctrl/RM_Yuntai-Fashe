@@ -9,6 +9,8 @@ get_filename_component(REPO "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 # This library deliberately has NO vendor, HAL, CMSIS or RTOS include paths.
 # A hardware dependency in a portable component must fail this build.
 add_library(portable_control STATIC
+    ${REPO}/module/fire_permission/fire_permission.c
+    ${REPO}/module/feeder_control/feeder_control.c
     ${REPO}/module/control_recorder/control_recorder.c
     ${REPO}/module/control_authority/control_authority.c
     ${REPO}/module/parameter_store/parameter_store.c
@@ -29,6 +31,8 @@ add_library(portable_control STATIC
 target_sources(portable_control PRIVATE ${REPO}/application/friction_bench/friction_log_stats.c)
 target_include_directories(portable_control PUBLIC ${REPO}/module/motor/dji_speed_group)
 target_include_directories(portable_control PUBLIC
+    ${REPO}/module/fire_permission
+    ${REPO}/module/feeder_control
     ${REPO}/module/control_recorder
     ${REPO}/module/control_authority
     ${REPO}/module/parameter_store
@@ -79,6 +83,12 @@ function(control_test name)
     add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
+control_test(fire_feeder_contract ${REPO}/tests/fire_permission/test_feeder_contract.c ${REPO}/tests/feeder/virtual_feeder.c)
+target_include_directories(fire_feeder_contract PRIVATE ${REPO}/tests/feeder)
+control_test(fire_permission ${REPO}/tests/fire_permission/test_permission.c)
+control_test(feeder_control ${REPO}/tests/feeder/test_feeder.c ${REPO}/tests/feeder/virtual_feeder.c)
+control_test(feeder_simulation ${REPO}/tests/feeder/run_feeder.c ${REPO}/tests/feeder/virtual_feeder.c)
+
 control_test(gimbal_servo ${REPO}/tests/gimbal_dual/test_servo.c)
 control_test(control_recorder ${REPO}/tests/recorder/test_recorder.c)
 control_test(dual_gimbal ${REPO}/tests/gimbal_dual/test_dual.c)
@@ -86,6 +96,12 @@ target_include_directories(dual_gimbal PRIVATE ${REPO}/application/gimbal_dual)
 control_test(dual_gimbal_inputs ${REPO}/tests/gimbal_dual/test_inputs.c)
 control_test(dm_mit ${REPO}/tests/gimbal_dual/test_mit.c)
 control_test(dual_gimbal_simulation ${REPO}/tests/gimbal_dual/test_simulation.c)
+
+add_executable(vision_replay ${REPO}/tests/vision/replay_vision.c
+    ${REPO}/tests/virtual_gimbal/virtual_hardware.c ${REPO}/tests/imu/fake_bmi088.c)
+target_link_libraries(vision_replay PRIVATE portable_control)
+target_include_directories(vision_replay PRIVATE ${REPO}/tests/imu ${REPO}/tests/virtual_gimbal)
+target_compile_options(vision_replay PRIVATE -Wall -Wextra -Werror -pedantic -UNDEBUG)
 
 add_executable(virtual_gimbal
     ${REPO}/tests/virtual_gimbal/run_virtual.c
@@ -226,6 +242,7 @@ foreach(name diagnostics friction_configured friction_unconfigured runtime_histo
 endforeach()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME vision_offline_tool COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/vision/test_vision_tool.py $<TARGET_FILE:vision_replay>)
 add_test(NAME hardware_record_checker COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/recorder/test_profile.py)
 add_test(NAME recorder_tools COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/recorder/test_recording.py)
 add_test(NAME offline_report COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/build_system/test_verify_offline.py)

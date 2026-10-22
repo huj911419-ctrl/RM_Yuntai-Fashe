@@ -30,9 +30,9 @@ bool RecordDiagnosticsCommand(TextConsole_s *out, const char *line)
     ControlRecordInfo_s info;
     GimbalRecordInfo(&info);
     uint32_t dropped = out->dropped_lines;
-    TextConsolePrint(out, "[record] schema=1 first=%lu next=%lu overwritten=%lu frozen=%u trigger=%lu fault=%lu period_ms=%u post=%u",
+    TextConsolePrint(out, "[record] schema=1 first=%lu next=%lu overwritten=%lu frozen=%u trigger=%lu fault=%lu period_ms=%u post=%u armed=%u",
         (unsigned long)info.first, (unsigned long)info.next, (unsigned long)info.overwritten, info.frozen,
-        (unsigned long)info.trigger_sequence, (unsigned long)info.trigger_fault, CONTROL_RECORD_PERIOD_MS, info.post_remaining);
+        (unsigned long)info.trigger_sequence, (unsigned long)info.trigger_fault, CONTROL_RECORD_PERIOD_MS, info.post_remaining, info.trigger_ready);
     if (!info_only)
     {
         for (unsigned n = 0U; n < 4U && first <= UINT32_MAX - n; ++n)

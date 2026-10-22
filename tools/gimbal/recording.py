@@ -14,15 +14,25 @@ def fields(line):
 
 def parse(text):
     samples, axes, infos = {}, {}, []
+    page_open, page_samples = False, 0
     for line in text.splitlines():
         if '[record_missing]' in line or '[BUSY]' in line or 'complete=0' in line:
             raise ValueError('capture contains missing/overwritten rows or incomplete output')
         if '[record]' in line:
+            if page_open: raise ValueError('missing page completion marker')
+            page_open, page_samples = True, 0
             f = fields(line)
             if f.get('schema') != 1:
                 raise ValueError('unsupported recorder schema')
             infos.append(f)
+        elif '[record_end]' in line:
+            end = fields(line)
+            if not page_open or end.get('complete') != 1 or 'start' not in end or not 0 <= page_samples <= 4 or (end['start'] == 0 and page_samples):
+                raise ValueError('invalid page completion marker')
+            page_open = False
         elif '[rec]' in line:
+            if not page_open: raise ValueError('sample outside completed page')
+            page_samples += 1
             f = fields(line)
             if set(f) != {'seq', 't', 'ref', 'fault', 'flags', 'mode', 'enabled', 'running'}:
                 raise ValueError('malformed sample header')
@@ -30,6 +40,7 @@ def parse(text):
                 raise ValueError('duplicate sequence; possible reboot or concatenated captures')
             samples[f['seq']] = f
         elif '[rec_axis]' in line:
+            if not page_open: raise ValueError('axis outside completed page')
             f = fields(line)
             if set(f) != {'seq', 'axis', 'target', 'measured', 'rate_ref', 'rate', 'torque', 'integral', 'sat'}:
                 raise ValueError('malformed axis row')
@@ -37,6 +48,7 @@ def parse(text):
             if f['axis'] not in (0, 1) or key in axes or f['sat'] not in (0, 1):
                 raise ValueError('duplicate or invalid axis')
             axes[key] = f
+    if page_open: raise ValueError('truncated page; completion marker missing')
     if not samples or not infos:
         raise ValueError('no schema header or samples')
     if len(axes) != 2 * len(samples):

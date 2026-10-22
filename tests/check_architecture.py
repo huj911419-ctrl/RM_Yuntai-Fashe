@@ -10,6 +10,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 PURE_DIRS = (
+    "module/fire_permission",
+    "module/feeder_control",
     "module/control_recorder",
     "module/control_authority",
     "module/gimbal_servo", "module/gimbal_trajectory", "module/dm_mit",

@@ -26,7 +26,7 @@ typedef struct
 {
     uint32_t first, next, overwritten, trigger_sequence, trigger_fault;
     uint16_t count, post_remaining;
-    bool triggered, frozen;
+    bool triggered, frozen, trigger_ready; /* task may withhold trigger during boot */
 } ControlRecordInfo_s;
 typedef struct
 {

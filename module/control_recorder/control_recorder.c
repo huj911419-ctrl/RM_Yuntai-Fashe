@@ -6,6 +6,7 @@ void ControlRecorderInit(ControlRecorder_s *r)
     if (r == NULL) return;
     memset(r, 0, sizeof(*r));
     r->info.first = r->info.next = 1U;
+    r->info.trigger_ready = true;
 }
 void ControlRecorderPush(ControlRecorder_s *r, const ControlRecordSample_s *s, uint32_t fault)
 {
