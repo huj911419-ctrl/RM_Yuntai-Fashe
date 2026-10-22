@@ -301,3 +301,6 @@ feature_test(dual_usb_disabled_modules dual_usb_diagnostics ROBOT_GIMBAL_OBSERVE
     BENCH_ENABLE_IMU=0 BENCH_ENABLE_BOARD_DIAGNOSTICS=0)
 feature_test(dual_usb_off dual_usb_diagnostics ROBOT_GIMBAL_OBSERVE BENCH_ENABLE_USB=0)
 add_test(NAME usb_capture COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/diagnostics/test_usb_capture.py)
+
+control_test(imu_reference_mount ${REPO}/tests/imu/test_reference_mount.c)
+target_include_directories(imu_reference_mount PRIVATE ${REPO}/application/gimbal_dual)

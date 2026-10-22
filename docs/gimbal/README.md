@@ -80,7 +80,7 @@ IMU 参考变化后禁止给旧视觉目标自动换编号；`DualRuntimeVisionS
 ## IMU、限位与前馈
 
 SPI2 的唯一 IMU 任务运行 `Bmi088SensorStep → AttitudeUpdate`，校准、六轴融合、相对连续偏航和故障语义保持独立。
-姿态安装确认默认 false。当前双轴几何要求板卡刚性随 Pitch 平台俯仰并完成机体系映射；“随云台转”尚不足以确认这一点。
+姿态安装确认默认 false。用户已计划按 damiao_pure 副本安装，板卡刚性随 Pitch 平台俯仰；具体芯片轴向、机体系映射和安装误差仍待装板验证，见安装参考研究。
 六轴姿态不提供无漂移绝对航向。重初始化产生新的参考编号，旧目标失效。
 
 控制使用空间角/欧拉角速度；Pitch 机械限位使用标定后的编码器关节角，两者不混用。
@@ -109,6 +109,7 @@ CAN1 是该应用两轴专用；不能将此实现当作任意多设备共享总
 - [117 工况性能报告](offline/performance.md) / [全部定量数据](offline/performance.json)
 - [虚拟硬件模型、假设参数与复现](../../tests/virtual_gimbal/README.md)
 - [未来实机标定和验收清单](commissioning.md) / [未确认参数记录](hardware-profile.json)
+- [用户指定的 IMU 安装参考与坐标研究](imu-mount-reference.md)
 - [运行应用接口与所有权](../../application/gimbal_dual/README.md)
 - [开源控制方案取舍](open-source-review.md)
 

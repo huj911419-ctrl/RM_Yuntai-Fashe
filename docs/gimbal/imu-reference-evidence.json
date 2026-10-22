@@ -1,0 +1,46 @@
+{
+  "date": "2026-10-22",
+  "reference_root": "/home/hjj/Development/Embedded/damiao_pure - 副本",
+  "reference_head": "fd7c2a161e8691397ae60fe5d7c444a79ff9fcc8",
+  "reference_is_dirty": true,
+  "analyzed_content": "working-tree files, not the committed HEAD alone",
+  "reference_sha256": {
+    "application/gimbal/gimbal_control.c": "e82779810ce8b9902166d411f72b8776d7a0fb30ba0a9f889badafaf44f0f018",
+    "application/gimbal/gimbal_control.h": "ece935e3acc608d96beda0674e766f6025bc09da9c03619d9a4c4e8bfe72d0fe",
+    "application/gimbal/gimbal_manual_config.h": "7be343ee65a94ca917b057c2794858e0bb4cd7a990fbb511740d3f66ad86e0eb",
+    "application/gimbal/2yaw_gimbal.c": "54a1de80a0664511be6fa1756983404caa5d918b2d654d258eb02bc75bd8b178",
+    "module/imu/ins_task.c": "23d353144d2f280ddafbb7ffa80e24dba922b950712376ef3e0cf4aae9d23e5b",
+    "module/algorithm/QuaternionEKF.c": "6361f3b836e8cc0f4465c6e9fa42178b5967de7be43d70c883538ced9aedcb95",
+    "module/BMI088/bmi088.c": "7eaa0720641e21b1fd88ea54a623cc02d9cb5f84e2f066c56a6179d7c51e1257",
+    "application/gimbal/imu_uart_capture.md": "648bf82f906a0dafbb04b6ed8fb0e6b279b638bcf1fcb237cfdf7648333636b0",
+    "docs/VISION_INTEGRATION_STATUS.md": "d9fc324ace8dc91a7b06876264e5be00159ed1c17cbd0ec86247acad8722f49c"
+  },
+  "checkpoint": "b4f852c",
+  "hardware_verified": false,
+  "production_mapping_changed": false,
+  "candidate_mapping": {
+    "body_from_sensor_signed_axes": [
+      -2,
+      1,
+      3
+    ],
+    "condition": "reference zero mounting offsets, same sensor orientation, preserve positive source-X pitch and source-Z yaw",
+    "applied_to_firmware": false
+  },
+  "synthetic_check": {
+    "command": "cmake -S tests -B build/host-tests && cmake --build build/host-tests --target imu_reference_mount -j8 && build/host-tests/imu_reference_mount",
+    "samples": 6000,
+    "starting_pitch_rad": [
+      -0.8,
+      0.0,
+      0.8
+    ],
+    "pitch_motion": "starting_pitch + 0.1*sin(2*t) rad",
+    "yaw_rate_rad_s": 0.3,
+    "reference_roll_y_rad": 0.0,
+    "period_ms": 2,
+    "max_angle_error_rad": 0.000326753,
+    "max_rate_error_rad_s": 0.000112087,
+    "model_is_assumed": true
+  }
+}

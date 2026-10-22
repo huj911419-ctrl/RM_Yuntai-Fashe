@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "date": "2026-10-21",
+  "date": "2026-10-22",
   "status": "uncommissioned",
   "auto_loaded": false,
   "hardware_motion_validated": false,
@@ -11,7 +11,8 @@
     "board_imu_role": "gimbal_only",
     "planned_yaw_pitch_bus": "CAN1",
     "motor_ids_intentionally_unassigned": true,
-    "board_planned_to_rotate_with_gimbal": true
+    "board_planned_to_rotate_with_gimbal": true,
+    "planned_imu_mounting_reference": "/home/hjj/Development/Embedded/damiao_pure - 副本/application/gimbal/gimbal_control.c"
   },
   "source_target": {
     "board": "DM-MC02",
@@ -26,7 +27,14 @@
     "rigidly_on_pitch_platform": null,
     "body_axis_mapping": null,
     "installation_confirmed": false,
-    "reference_session_policy_confirmed": false
+    "reference_session_policy_confirmed": false,
+    "plan": {
+      "reference": "damiao_pure - 副本 working-tree IMU installation",
+      "board_rigidly_follows_pitch": true,
+      "status": "planned_from_user_reference_not_physically_verified",
+      "study": "imu-mount-reference.md",
+      "evidence": "imu-reference-evidence.json"
+    }
   },
   "axes": {
     "yaw": {
