@@ -13,12 +13,11 @@
 **[简体中文](#简体中文) | [English](#english)**
 
 当前独立控制扩展：
-[双轴云台](docs/gimbal/README.md) ·
 [双轴 DM4310 开发与验证](docs/gimbal/README.md) ·
 [板载姿态反馈](application/gimbal_dual/gimbal_imu.h) ·
 [三摩擦轮](application/friction_bench/README.md) ·
 [USB 硬件诊断](application/diagnostics/README.md) ·
-[运行记录与角度控制准备](application/runtime/README.md) ·
+[运行事件与控制周期](application/runtime/README.md) ·
 [结构与控制路线](docs/architecture/control-system.md) ·
 [主机测试](tests/README.md) ·
 [软件验证记录](docs/gimbal/validation.md)。云台与摩擦轮使用独立入口，默认构建三摩擦轮固件。
@@ -32,11 +31,11 @@
 
 **Meta-Embedded-NG** 是一套用于 RoboMaster 比赛机器人的嵌入式电控固件。它在湖南大学跃鹿战队开源框架 [`basic_framework`](https://github.com/HNUYueLuRM/basic_framework) 的基础上做了大量修改，将原本面向 STM32F407（大疆 C 板）的代码移植并适配到了基于 **STM32H723** 的 **达妙 DM-MC02** 控制板。
 
-项目沿用了原框架优秀的设计思想：
+当前正式应用采用以下组织方式：
 
 - **三层分层架构** —— `bsp`（板级支持）→ `module`（可复用算法与设备驱动）→ `application`（机器人行为）。
-- **消息中心（Message Center）发布-订阅** —— 各应用之间不直接相互包含，而是通过话题（topic）解耦通信。
-- **离线守护（Daemon）** —— 统一监控各模块心跳，掉线时触发回调以进入安全状态。
+- **单任务控制所有权** —— 输入在 IRQ 中带时间戳入队，由对应控制任务统一消费；跨任务只读取一致状态快照。
+- **显式故障与授权** —— 控制任务检查命令/反馈时效、限位和传输错误，故障撤销输出，数据恢复后仍需明确重新授权。
 
 ### 硬件平台
 
@@ -44,7 +43,7 @@
 | --- | --- |
 | 主控 MCU | STM32H723VGT6（Cortex-M7，最高 550 MHz，1 MB Flash） |
 | 控制板 | 达妙 DM-MC02 |
-| 板载 IMU | BMI088（SPI 接口，含温度补偿与在线标定） |
+| 板载 IMU | BMI088（SPI2；启动静止陀螺零偏校准、六轴相对姿态；温漂补偿待实现） |
 | 链接脚本 | `STM32H723XG_FLASH.ld` |
 | RTOS | FreeRTOS |
 
@@ -60,7 +59,7 @@
 | 传感器/外设模块 | 含 IST8310 磁力计、OLED、蓝牙、TFminiPlus 激光雷达 | 已移除上述模块 |
 | 裁判系统 | 原版 | 修复了裁判系统协议与任务 |
 
-核心三层架构、消息中心设计与代码规范保持不变。
+保留三层架构和可复用模块。消息中心、Daemon、旧 INS 等保留代码不代表已接入当前正式应用，实际编译范围以应用 `build.mk` 为准。
 
 ### 目录结构
 
@@ -83,7 +82,7 @@ Meta-Embedded-NG/
 - **application/**：当前保留双轴云台 `gimbal_dual`、摩擦轮 `friction_bench`、通用命令/控制/诊断和参数管理；编译时只选择一套应用。
 - **module/**：电机驱动（`motor/`：DJI、DM、XM、舵机、步进）、`algorithm`（PID、卡尔曼滤波、LQR、EKF 姿态解算、CRC）、`message_center`、`daemon`、`BMI088`、`imu`、`encoder`、`can_comm`（多板 CAN 通信）、`super_cap`（超级电容）、`referee`（裁判系统/UI）、`remote`（DT7 遥控）、`master_machine`、`standard_cmd`、`unicomm`、`alarm`。
 - **bsp/**：`can`、`usart`、`spi`、`iic`、`pwm`、`adc`、`gpio`、`log`、`usb`、`flash`、`dwt`。
-- **FreeRTOS 任务**：INS 姿态解算（约 1 kHz）、电机控制、系统监控、机器人主逻辑等并行运行。
+- **FreeRTOS 任务**：云台控制与 BMI088/姿态各 2 ms；独立摩擦轮控制 1 ms；USB 诊断以较低优先级读取快照。两种应用分别构建。
 
 各子模块旁通常附带 `*.md` 说明文档（如 `module/message_center/message_center.md`、`module/motor/DJImotor/dji_motor.md`、`module/BMI088/bmi088.md`），开发前建议先阅读。
 
@@ -105,20 +104,21 @@ make -f Makefile.gimbal-control -j # 双轴待标定控制，默认禁止输出
 make clean
 
 # 指定工具链路径而不修改 PATH
+make -f Makefile.gimbal -j8 GCC_PATH=/path/to/arm-toolchain/bin
 ```
 
 > 每种机器人各自编译到独立的 `build/<robot>/` 子目录，切换机器人无需先 `make clean`。
 
 同一目录切换编译宏、优化选项或工具路径时，Make 会自动重建受影响产物；链接脚本变化会触发重新链接。配置不变时保持增量构建。并行构建不同配置应使用不同的 `BUILD_DIR`，详见 [模块开关](docs/architecture/module-switches.md)。
 
-> 仓库未提供烧录目标（flash target）。请使用团队的调试器/烧录器（如 OpenOCD + CMSIS-DAP、Ozone 等）将生成的 `.hex`/`.bin` 烧录到板子。
+> 当前阶段只进行离线测试和 ARM 编译，不烧录或连接电机。仓库没有烧录目标；后续实板验证按 [标定清单](docs/gimbal/commissioning.md) 独立开展。
 
 ### 配置说明
 
 - **应用在构建时选择**：支持 `ROBOT=friction_bench|gimbal_observe|gimbal_controlled`，编译对应入口；两个双轴版本共用 `application/gimbal_dual/`。
 - 独立应用的模块开关在 `application/bench_features.h`，双轴硬件标定入口在 `application/gimbal_dual/hardware_config.c`。
-- 新增独立应用：在 `application/<new>/` 编写入口、任务、配置和 `build.mk`，并在根 Makefile 增加选择分支。可参考两个 bench 的组合方式，复用已有子系统接口。
-- BMI088 支持上电在线标定，标定相关参数见 `module/BMI088/bmi088.md`。
+- 仅维护上述三种正式构建。新增功能通过现有应用和可复用子系统组合；[M3508 拨弹盘](docs/feeder/hardware-plan.md) 当前只记录硬件计划，最后再与云台/摩擦轮联合。
+- 当前 BMI088 使用 `module/bmi088_sensor`、`module/imu_pipeline`、`module/attitude`；配置见 `application/gimbal_dual/gimbal_imu_config.h`，轴向仍需按 [安装研究](docs/gimbal/imu-mount-reference.md) 实物确认。
 
 ### 代码规范与贡献
 
@@ -126,8 +126,8 @@ make clean
 
 - 遵循 Conventional Commits：`feat:`、`fix:`、`chore:`、`doc:`、`feat!:`（破坏性变更）。
 - C 代码 4 空格缩进；宏 `UPPER_SNAKE_CASE`，配置结构体以 `_s` 结尾，typedef 以 `_t` 结尾，初始化/控制 API 形如 `ChassisInit()`、`DJIMotorControl()`。
-- CAN/串口等协议结构体使用 `#pragma pack(1)`。
-- 每次改动至少保证 `make` 通过；行为变更请记录硬件验证情况。
+- 协议使用显式编解码，记录字节序、单位和长度，避免把 C 结构体布局直接当作线格式。
+- 运行相关主机回归和受影响固件编译；将离线验证与实际完成的硬件验证分别记录。
 - 不要手动修改 CubeMX 生成块，除非是有意且记录在案的改动。
 
 ### License & 致谢
@@ -144,11 +144,11 @@ make clean
 
 **Meta-Embedded-NG** is embedded control firmware for RoboMaster competition robots. It is heavily modified from the Hunan University YueLu Team's open-source [`basic_framework`](https://github.com/HNUYueLuRM/basic_framework), porting and adapting code originally targeting the STM32F407 (DJI C-board) to the **STM32H723**-based **DaMiao DM-MC02** control board.
 
-The project keeps the original framework's core design ideas:
+The maintained applications use these control boundaries:
 
 - **Three-layer architecture** — `bsp` (board support) → `module` (reusable algorithms & device drivers) → `application` (robot behavior).
-- **Message Center pub-sub** — applications never include each other directly; they communicate through decoupled topics.
-- **Daemon offline watchdog** — monitors module heartbeats and triggers a callback to enter a safe state on timeout.
+- **One control-task owner** — IRQ handlers enqueue timestamped inputs; control tasks consume them and publish consistent snapshots.
+- **Explicit faults and authorization** — stale commands/feedback, limits and transport faults revoke output; recovery requires a new explicit authorization.
 
 ### Hardware
 
@@ -156,7 +156,7 @@ The project keeps the original framework's core design ideas:
 | --- | --- |
 | MCU | STM32H723VGT6 (Cortex-M7, up to 550 MHz, 1 MB Flash) |
 | Board | DaMiao DM-MC02 |
-| Onboard IMU | BMI088 (SPI, with temperature compensation & online calibration) |
+| Onboard IMU | BMI088 (SPI2; startup stationary gyro calibration and relative six-axis attitude; no temperature-drift compensation yet) |
 | Linker script | `STM32H723XG_FLASH.ld` |
 | RTOS | FreeRTOS |
 
@@ -172,7 +172,7 @@ This project is a **deep port and trim** of `basic_framework`. Key differences:
 | Sensor/peripheral modules | Includes IST8310 magnetometer, OLED, Bluetooth, TFminiPlus LiDAR | These modules removed |
 | Referee system | Original | Referee protocol & task fixed |
 
-The core three-layer architecture, Message Center design, and coding conventions are unchanged.
+The three-layer architecture and reusable modules remain. Retained Message Center, Daemon and old INS code are not the active application composition; see each application build.mk.
 
 ### Project Structure
 
@@ -195,7 +195,7 @@ Meta-Embedded-NG/
 - **application/**: Active applications are dual-axis gimbal and three-wheel friction control, with shared command, control, diagnostics and parameter services.
 - **module/**: motor drivers (`motor/`: DJI, DM, XM, servo, stepper), `algorithm` (PID, Kalman filter, LQR, EKF attitude solver, CRC), `message_center`, `daemon`, `BMI088`, `imu`, `encoder`, `can_comm` (multi-board CAN), `super_cap`, `referee` (referee system / UI), `remote` (DT7 receiver), `master_machine`, `standard_cmd`, `unicomm`, `alarm`.
 - **bsp/**: `can`, `usart`, `spi`, `iic`, `pwm`, `adc`, `gpio`, `log`, `usb`, `flash`, `dwt`.
-- **FreeRTOS tasks**: INS attitude estimation (~1 kHz), motor control, system monitoring, and the main robot logic run concurrently.
+- **FreeRTOS tasks**: dual control and BMI088/attitude each run every 2 ms; the separate friction application controls motors every 1 ms. Lower-priority USB diagnostics consume snapshots.
 
 Most submodules ship with a companion `*.md` doc (e.g. `module/message_center/message_center.md`, `module/motor/DJImotor/dji_motor.md`, `module/BMI088/bmi088.md`) — read them before diving in.
 
@@ -217,20 +217,21 @@ make -f Makefile.gimbal-control -j # uncommissioned dual control; output disable
 make clean
 
 # Use a specific toolchain without changing PATH
+make -f Makefile.gimbal -j8 GCC_PATH=/path/to/arm-toolchain/bin
 ```
 
 > Each robot compiles into its own `build/<robot>/` subdirectory, so switching robots needs no `make clean`.
 
 Changes to build flags or tool paths automatically rebuild affected outputs; linker-script changes trigger relinking. Unchanged configurations remain incremental. Use separate `BUILD_DIR` values for concurrent builds with different configurations; clean after replacing a toolchain or prebuilt library in place.
 
-> There is no flash target in the Makefile. Use your team's debugger/programmer (e.g. OpenOCD + CMSIS-DAP, Ozone) to flash the generated `.hex`/`.bin` to the board.
+> This stage performs offline tests and ARM builds only. No flashing or motor connection. Future hardware work follows the [commissioning checklist](docs/gimbal/commissioning.md).
 
 ### Configuration
 
 - **Select an application at build time** with `ROBOT=friction_bench|gimbal_observe|gimbal_controlled`; the two dual-axis profiles share `application/gimbal_dual/`, while other entries live in `application/<robot>/`.
 - Bench feature switches live in `application/bench_features.h`; actual gimbal commissioning is deliberately disabled until hardware is verified.
-- Adding an independent application: create its entry, tasks, configuration and `build.mk` under `application/<new>/`, then add a selection branch to the root Makefile. Use the bench manifests as composition examples and reuse existing subsystem interfaces.
-- BMI088 supports power-on online calibration; see `module/BMI088/bmi088.md` for parameters.
+- Maintain only these three firmware profiles. Compose new functionality through existing application and portable subsystem interfaces; the [M3508 feeder](docs/feeder/hardware-plan.md) remains a hardware plan for later independent validation.
+- The active BMI088 pipeline uses `bmi088_sensor`, `imu_pipeline` and `attitude`. Configuration lives in `application/gimbal_dual/gimbal_imu_config.h`; mounting still needs physical confirmation.
 
 ### Conventions & Contributing
 
@@ -238,8 +239,8 @@ See [`AGENTS.md`](AGENTS.md). Highlights:
 
 - Follow Conventional Commits: `feat:`, `fix:`, `chore:`, `doc:`, `feat!:` (breaking change).
 - 4-space indentation; macros `UPPER_SNAKE_CASE`, config structs end in `_s`, typedefs end in `_t`, init/control APIs like `ChassisInit()` / `DJIMotorControl()`.
-- Use `#pragma pack(1)` for CAN/serial protocol structs.
-- A clean `make` is the minimum verification for every change; document hardware validation for behavior changes.
+- Use explicit protocol encoding/decoding with documented byte order, units and length; avoid relying on C struct layout.
+- Run relevant host tests and affected firmware builds; record offline and actual hardware validation separately.
 - Do not hand-edit generated CubeMX blocks unless the change is intentional and documented.
 
 ### License & Acknowledgements

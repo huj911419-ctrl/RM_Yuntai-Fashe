@@ -115,6 +115,14 @@ control_test(profile_service ${REPO}/tests/parameters/test_profile_service.c
 target_include_directories(profile_service PRIVATE ${REPO}/module/motor/dji_speed_group ${REPO}/application)
 control_test(runtime_history ${REPO}/tests/runtime/test_runtime.c)
 control_test(yaw_angle ${REPO}/tests/yaw_angle/test_yaw_angle.c)
+control_test(attitude ${REPO}/tests/imu/test_attitude.c)
+control_test(bmi088_sensor ${REPO}/tests/imu/test_bmi088_sensor.c ${REPO}/tests/imu/fake_bmi088.c)
+target_include_directories(bmi088_sensor PRIVATE ${REPO}/tests/imu)
+control_test(imu_port ${REPO}/tests/imu/test_imu_port.c ${REPO}/bsp/imu_port/imu_port.c)
+target_include_directories(imu_port PRIVATE ${REPO}/tests/imu/stubs ${REPO}/bsp/imu_port)
+control_test(control_stress ${REPO}/tests/robustness/test_control_stress.c)
+add_test(NAME control_stress_seed_20260929 COMMAND control_stress 20260929)
+add_test(NAME control_stress_seed_4294967295 COMMAND control_stress 4294967295)
 control_test(text_console ${REPO}/tests/diagnostics/test_text_console.c)
 control_test(friction_log_stats ${REPO}/tests/diagnostics/test_friction_log_stats.c)
 control_test(usb_console_port ${REPO}/tests/diagnostics/test_usb_console_port.c ${REPO}/bsp/usb_console_port/usb_console_port.c)
@@ -197,8 +205,9 @@ foreach(variant configured unconfigured)
         ${REPO}/module/motor
         ${REPO}/module/algorithm
         ${REPO}/bsp/control_platform)
-    # Legacy driver has known unused callbacks and GNU binary-literal enums.
-    target_compile_options(${name} PRIVATE -Wall -Wextra -Wno-unused-function -Wno-unused-variable -UNDEBUG)
+    # Feature variants omit test helpers; mock logs discard their arguments.
+    # Driver headers also use GNU binary literals, so omit -pedantic here only.
+    target_compile_options(${name} PRIVATE -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable -UNDEBUG)
     if(variant STREQUAL "configured")
         target_compile_options(${name} PRIVATE -include ${REPO}/tests/friction_bench/test_config.h)
     else()
@@ -214,6 +223,7 @@ foreach(name diagnostics friction_configured friction_unconfigured runtime_histo
 endforeach()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME offline_report COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/build_system/test_verify_offline.py)
 add_test(NAME gimbal_metrics COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/gimbal_dual/test_metrics.py)
 add_test(NAME profile_client COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/parameters/test_profiles.py)
 add_test(NAME architecture_boundaries COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/check_architecture.py)
@@ -304,3 +314,18 @@ add_test(NAME usb_capture COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/diagnostic
 
 control_test(imu_reference_mount ${REPO}/tests/imu/test_reference_mount.c)
 target_include_directories(imu_reference_mount PRIVATE ${REPO}/application/gimbal_dual)
+
+# Catch orphaned C test fixtures when editing the manifest. Do not auto-register
+# them: their dependencies, feature variants and CTest commands remain explicit.
+file(GLOB_RECURSE test_sources CONFIGURE_DEPENDS "${REPO}/tests/test_*.c")
+get_property(host_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+set(compiled_sources)
+foreach(target IN LISTS host_targets)
+    get_target_property(sources ${target} SOURCES)
+    list(APPEND compiled_sources ${sources})
+endforeach()
+foreach(source IN LISTS test_sources)
+    if(NOT source IN_LIST compiled_sources)
+        message(FATAL_ERROR "Host test source has no build target: ${source}")
+    endif()
+endforeach()

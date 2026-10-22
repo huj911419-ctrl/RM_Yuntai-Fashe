@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -80,14 +81,34 @@ def run_step(name, command, report_dir, environment, timeout, results):
     print(f"[{name}] passed ({result['seconds']} s)", flush=True)
 
 
+def read_test_results(junit):
+    """Read executed cases and seed evidence from CTest, not a fixed manifest."""
+    results = []
+    for case in ET.parse(junit).iter("testcase"):
+        status = "passed"
+        if case.find("failure") is not None or case.find("error") is not None:
+            status = "failed"
+        elif case.find("skipped") is not None or case.get("status") == "notrun":
+            status = "skipped"
+        result = {"name": case.attrib["name"], "status": status}
+        if result["name"].startswith("control_stress") and status != "skipped":
+            output = case.findtext("system-out", default="")
+            seed = re.search(r"^Reproducible stress seed=([0-9]+)\r?$", output, re.M)
+            if seed:
+                result["seed"] = int(seed[1])
+        results.append(result)
+    return results
+
+
 def write_report(report_dir, report):
     (report_dir / "report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    seeds = "、".join(str(test["seed"]) for test in report["tests"] if "seed" in test)
     lines = ["# 离线验证记录", "", f"- 结果：**{report['result']}**",
              f"- UTC 时间：{report['started_utc']}", f"- 项目：`{REPO}`",
              f"- 源码摘要：`{report['sources']['sha256']}`",
              f"- 测试项：{len(report['tests'])}",
-             "- 随机种子：1、20260929、4294967295",
+             f"- 记录到的压力测试种子：{seeds or '无执行记录'}（结果见各测试状态）",
              f"- 临时构建已删除：{report['build_removed']}"]
     if not report["build_removed"]:
         lines.append(f"- 保留现场：`{report['build_directory']}`")
@@ -98,8 +119,9 @@ def write_report(report_dir, report):
     for step in report["steps"]:
         lines.append(f"| {step['name']} | {step['returncode']} | {step['seconds']} | "
                      f"[{step['log']}]({step['log']}) |")
-    lines += ["", "| 测试 | 状态 |", "| --- | --- |"]
-    lines.extend(f"| {test['name']} | {test['status']} |" for test in report["tests"])
+    lines += ["", "| 测试 | 状态 | 压力测试种子 |", "| --- | --- | --- |"]
+    lines.extend(f"| {test['name']} | {test['status']} | {test.get('seed', '—')} |"
+                 for test in report["tests"])
     lines += ["", "验证的是真实源码在主机及模拟外设契约下的行为，包括故障和边界输入。",
               "尚未证明：电机实际响应、PID 参数适合性、弹丸初速与一致性、",
               "实板 IRQ/CAN/UART 时序、电机内部失联保护、IMU/机械误差。",
@@ -164,13 +186,7 @@ def main():
         junit = report_dir / "tests.xml"
         if junit.exists():
             try:
-                for case in ET.parse(junit).iter("testcase"):
-                    status = "passed"
-                    if case.find("failure") is not None or case.find("error") is not None:
-                        status = "failed"
-                    elif case.find("skipped") is not None or case.get("status") == "notrun":
-                        status = "skipped"
-                    report["tests"].append({"name": case.attrib["name"], "status": status})
+                report["tests"] = read_test_results(junit)
             except (ET.ParseError, KeyError) as error:
                 report["result"] = "FAIL"
                 report["error"] = f"Invalid CTest report: {error}"

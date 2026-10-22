@@ -16,16 +16,16 @@ python tests/verify_offline.py `
   --generator 'MinGW Makefiles' --jobs 6
 ```
 
-已有默认主机工具链的环境可直接运行 `python tests/verify_offline.py`。
+Linux 默认主机工具链可直接运行 `python3 tests/verify_offline.py --jobs 8`。
 脚本自动把显式提供的编译器目录加入本次子进程 PATH，不修改系统设置。
 
 - 在系统临时目录创建唯一构建目录；成功后校验路径和所有权标记，再删除本次目录。
 - 失败时保留构建现场；加 `--keep-build` 可让成功运行也保留现场。
 - 每次报告放在 `.scratch/offline-verification/<时间-唯一编号>/`：Markdown、JSON、CTest XML 和阶段日志。
-- `--output <目录>` 可改报告位置。报告记录源码摘要、执行命令、随机种子和测试状态。
+- `--output <目录>` 可改报告位置。报告记录源码摘要、执行命令和测试状态；压力种子仅从 CTest 实际输出提取，未执行时不会列出默认种子。
 - 不运行任何刷写工具，不连接串口，不更改电机 ID、PID 参数或生产配置。
 
-验证范围、缺陷记录和后续步骤见 [双轴离线验证记录](../docs/gimbal/validation.md)。
+验证范围、缺陷记录和后续步骤见 [双轴离线验证记录](../docs/gimbal/validation.md)；本次回归接线与文档清理见 [2026-10-22 维护记录](../docs/architecture/maintenance-20261022.md)。
 
 ## 需要保留构建目录时
 
@@ -79,10 +79,12 @@ ctest --test-dir build/host-tests --output-on-failure
 | friction_unconfigured | 默认 ID 未配置时不注册、不驱动 |
 | friction_usb_syntax | USB 数字分隔符、无符号整数回绕、浮点溢出/下溢；拒绝输入不排队、不应用参数、不续期 |
 | firmware_incremental_build | POSIX + GNU Make：真实 Makefile 配合模拟工具，验证开关/优化/工具切换、链接脚本/目标列表变化、重复构建和应用隔离；不执行烧录 |
+| offline_report | 报告只列实际执行的压力种子，区分失败/跳过；空结果不冒充默认种子已运行 |
 | architecture_boundaries | 可移植代码不引入 HAL/RTOS/驱动内部依赖；命令源不控制电机、执行核心不解析遥控 |
 
 `portable_control` 构建时没有 HAL/RTOS/vendor include 路径，使用 C11 严格警告。
-摩擦轮集成测试使用真实旧驱动，其已有未使用函数等告警单独处理，不降低纯 C 核心的检查强度。
+摩擦轮集成测试使用真实 DJI 驱动；仅对功能裁剪后未调用的测试辅助函数和日志桩丢弃参数造成的未使用告警做局部豁免，其余警告按错误处理。
+CMake 会拒绝没有构建目标的 `tests/**/test_*.c`，避免清理清单时静默遗漏现有测试；新增目标仍需显式注册 CTest 命令。
 架构检查只覆盖新维护的控制边界，不要求一次性重写整个旧工程；新增可移植模块时应更新检查范围。
 
 固件仍使用根 Makefile，分别运行 `make -f Makefile.gimbal`、`make -f Makefile.gimbal-control` 和 `make -f Makefile.friction`。
@@ -91,7 +93,7 @@ ctest --test-dir build/host-tests --output-on-failure
 `python tests/build_system/test_incremental.py`；脚本确认 GNU Make 后在临时目录执行并自动清理。
 它验证增量构建决定，不代替上述三种 ARM 固件编译。
 
-除明确标为合成模型的 `yaw_angle` 和 `dual_gimbal_simulation` 外，协议/应用测试不模拟电机物理响应。
+`yaw_angle`、`dual_gimbal_simulation` 和 `virtual_gimbal` 系列使用明确标注的合成模型；其他协议/应用测试仅验证软件契约。
 合成模型未辨识真实电机，也不覆盖电气故障、真实 IRQ 延迟、串口 DMA 或 IMU 姿态误差。
 通过测试不代表已经完成实机控制验收。
 
@@ -100,5 +102,4 @@ ctest --test-dir build/host-tests --output-on-failure
 正式固件 Makefile 不引用 `tests/` 或 `.scratch/offline-verification/`。
 成功运行的临时构建已由脚本删除；报告目录可以单独删除，不影响固件。
 此前手动创建的 `build/host-tests/` 也仅用于主机验证。
-如确实不再需要验证工具，可以删除整个 `tests/`，正式固件仍独立构建；
-以后修改控制代码还需要回归验证，因此建议保留测试源码，只清理构建产物和旧报告。
+保留 `tests/` 源码作为后续维护的回归入口；只清理明确不再需要的构建产物和旧报告。

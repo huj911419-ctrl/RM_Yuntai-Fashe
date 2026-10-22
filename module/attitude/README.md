@@ -25,4 +25,4 @@ Yaw 没有绝对航向参考，初始方向为零。使用数据必须检查 `va
 
 字段单位见头文件，配置数值范围见 `AttitudeInit()`。不允许其他任务或中断直接改写零偏、四元数和配置。
 标定要求实际静止；温漂补偿、磁航向、加速度标定及安装小角度补偿尚未实现。
-本项目的配置、集成和测试范围见 [板载 IMU](../../application/gimbal_bench/IMU.md)。
+本项目的配置、集成和测试范围见 [双轴云台 IMU](../../docs/gimbal/README.md#imu限位与前馈)，安装轴候选与待验证项见 [安装参考研究](../../docs/gimbal/imu-mount-reference.md)。

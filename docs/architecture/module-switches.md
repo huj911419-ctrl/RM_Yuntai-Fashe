@@ -1,99 +1,93 @@
 # 模块独立开关与逐项验证
 
-统一入口：[`application/bench_features.h`](../../application/bench_features.h)。
-把对应 `#define` 的最后一个数字改成 **1 开启 / 0 关闭**，重新编译、烧录对应 bench 固件。
-默认全部为 1，保持此前功能选择；开启电机模块仍需原有运行命令、有效反馈和解锁流程。
-这是编译配置，不是 USB 命令或运行时热插拔。两个 bench 仍是两份固件，与旧步兵独立。
+统一入口：[application/bench_features.h](../../application/bench_features.h)。1 开启，0 关闭，修改后重新编译。
+当前阶段只进行主机测试、仿真和 ARM 编译；下表中的接线、遥控和 USB 观察项目供未来有硬件时逐项确认。
+
+## 正式构建与输出边界
+
+| 固件 | 构建命令 | 输出条件 |
+| --- | --- | --- |
+| 双轴安全观察 `gimbal_observe` | `make -f Makefile.gimbal` | CAN 发送编译禁止，只被动接收；不能发送查询、握手或停机帧 |
+| 双轴待标定控制 `gimbal_controlled` | `make -f Makefile.gimbal-control` | 硬件配置、安装确认及输出许可默认未完成；配置完整后仍需新鲜输入与显式授权 |
+| 三摩擦轮 `friction_bench` | `make` 或 `make -f Makefile.friction` | 由独立摩擦轮配置、输入来源、解锁和故障状态决定 |
+
+云台与摩擦轮分开编译、调试、采集日志，最后再联合。模块开关只选择资源，不是运行命令。
+双轴已有实际 `GimbalTask → DualRuntimeStep → DualGimbalStep` 调用链，包括轨迹、角度/角速度环、视觉和重力补偿；详见[双轴说明](../gimbal/README.md)。
 
 ## 开关表
 
-| 开关 | 适用固件 | 关闭后的行为 |
+| 开关 | 适用应用 | 关闭后的行为 |
 | --- | --- | --- |
-| `BENCH_ENABLE_USB` | 两套 | 不绑定 CDC 诊断、不创建 USB 诊断任务，也不调用 USB 设备初始化；电脑不会出现这份固件的 CDC COM 口 |
-| `BENCH_ENABLE_BOARD_DIAGNOSTICS` | 两套 | USB 不读取板级外设/电源/系统诊断，显示 DISABLED；应用状态报告仍可使用 |
-| `BENCH_ENABLE_RTT_LOG` | 两套 | 关闭应用周期 RTT 日志；旧底层驱动自身的初始化/错误日志仍受原日志系统配置管理 |
-| `BENCH_ENABLE_EVENT_HISTORY` | 两套 | 不追加 RAM 状态历史；USB `events` 回复 DISABLED |
-| `BENCH_ENABLE_REMOTE` | 云台 | 不启动 UART5 接收，不解码 DBUS；不会生成遥控运行命令 |
-| `BENCH_ENABLE_FRICTION_REMOTE` | 摩擦轮 | 不启动 UART5 遥控 RX，保留 USB 控制；与云台遥控开关独立。默认开启后选 REMOTE，操作见 [REMOTE.md](../../application/friction_bench/REMOTE.md) |
-| `BENCH_ENABLE_YAW` | 云台 | 不启动云台 CAN1 服务，不推进 J4310 控制/握手，不发送电机命令；遥控仍能单独观察 |
-| `BENCH_ENABLE_IMU` | 云台 | 不创建 IMU 任务，不访问 BMI088；姿态解算也随之停用 |
-| `BENCH_ENABLE_ATTITUDE` | 云台 | 保留 IMU 原始加速度/角速度/温度采集，关闭零偏校准和姿态解算 |
-| `BENCH_ENABLE_FRICTION` | 摩擦轮 | 不注册任何 DJI 电机，不执行电机控制；调参返回不可用 |
-| `BENCH_ENABLE_F1/F2/F3` | 摩擦轮 | 分别关闭对应轮的注册与控制，关闭轮无需填写有效 ID |
-| `BENCH_ENABLE_SPEED_READY` | 摩擦轮 | 关闭整组到位观察，ready 标志保持假；逐轮速度 PID 与保护不受影响 |
-| `BENCH_ENABLE_VOFA` | 摩擦轮 | 不绑定、读取或发送 VOFA 数据，也不占有运行命令来源；串口仍由用户另行绑定 |
-| `BENCH_ENABLE_RTT_COMMAND` | 摩擦轮 | 不读取 RTT 控制命令；可与 RTT 日志单独选择 |
-| `BENCH_ENABLE_PARAMETERS` | 摩擦轮 | 停用完整参数包导入/导出，返回 UNAVAILABLE；原有逐项 VOFA 调参仍可用，不自动写 Flash |
+| `BENCH_ENABLE_USB` | 两种应用 | 不初始化 USB CDC、不绑定诊断、不创建诊断任务 |
+| `BENCH_ENABLE_BOARD_DIAGNOSTICS` | 两种应用 | USB 不读取板级外设/电源/系统诊断；应用报告仍可用 |
+| `BENCH_ENABLE_RTT_LOG` | 两种应用 | 关闭受该开关控制的应用 RTT 日志；通用底层日志仍由其自身配置管理 |
+| `BENCH_ENABLE_EVENT_HISTORY` | 两种应用 | 不追加 RAM 事件；`events` 显示 DISABLED |
+| `BENCH_ENABLE_REMOTE` | 云台 | 不启动 UART5 DBUS 接收，禁止双轴输出 |
+| `BENCH_ENABLE_YAW` / `BENCH_ENABLE_PITCH` | 云台 | 关闭任一必要轴都禁止双轴输出；**两者同时为 0 才不启动 CAN1 服务** |
+| `BENCH_ENABLE_VISION` | 云台 | 不启用视觉 UART 接收；物理 UART 即使开关开启也需显式绑定；自瞄需要有效目标 |
+| `BENCH_ENABLE_IMU` | 云台 | 不创建 SPI2 BMI088 任务，姿态也停用，禁止双轴输出 |
+| `BENCH_ENABLE_ATTITUDE` | 云台 | 保留 IMU 原始采集，关闭校准/解算，禁止双轴输出 |
+| `BENCH_ENABLE_FRICTION` | 摩擦轮 | 不注册 DJI 电机，不执行整组控制；调参不可用 |
+| `BENCH_ENABLE_F1/F2/F3` | 摩擦轮 | 分别关闭对应轮的注册与控制；关闭轮无需填写有效 ID |
+| `BENCH_ENABLE_FRICTION_REMOTE` | 摩擦轮 | 不启动摩擦轮 UART5 RX；默认改选 USB（若开启）；与云台遥控开关独立 |
+| `BENCH_ENABLE_SPEED_READY` | 摩擦轮 | 关闭整组到位观察；逐轮控制和保护仍生效 |
+| `BENCH_ENABLE_VOFA` | 摩擦轮 | 不绑定 VOFA 传输、不输出波形；当前 UART10 适配仅用于遥测 |
+| `BENCH_ENABLE_RTT_COMMAND` | 摩擦轮 | 不读取 RTT 控制命令，可与日志独立选择 |
+| `BENCH_ENABLE_PARAMETERS` | 摩擦轮 | 停用完整参数包导入/导出；不自动保存 Flash |
 
-开关只对所属固件生效。例如在摩擦轮固件中设置 IMU=1，不会因此创建 IMU 任务。
-`BENCH_ATTITUDE_ACTIVE`、`BENCH_FRICTION_MASK` 等是自动计算结果，不要手改。
-USB 报告中的 `[modules]`、`[modules_gimbal]`、`[modules_friction]` 显示本次构建选择及有效状态。
-关闭的模块显示 `DISABLED`，没有接入这份固件的设备仍为 `NOT_MONITORED` 或 `NOT_IN_THIS_FIRMWARE`。
+`BENCH_ATTITUDE_ACTIVE`、`BENCH_FRICTION_MASK` 等是派生值，不要手改。
+USB 的模块报告区分 DISABLED、未绑定、未配置、没有数据和过期数据；开关开启不能证明设备正常。
+`BENCH_ENABLE_COMMAND_AUTHORITY` 是已移除单轴应用的无效开关，现已删除；双轴遥控授权始终生效。
+摩擦轮两个正式构建入口默认设置 VOFA=1、RTT_COMMAND=0；头文件默认值用于未覆盖的组合，实际以构建参数和模块报告为准。
 
-## 推荐的验证顺序
+## 云台逐项观察
 
-先保持 USB=1，方便观察。云台使用 `make -f Makefile.gimbal`：
+以下均使用 `Makefile.gimbal`，保持 USB=1。表头为 `BENCH_ENABLE_` 后缀。
+这是未来接板的被动观察顺序，所有组合都禁止 CAN TX。
 
-| 验证步骤 | REMOTE | YAW | IMU | ATTITUDE | 看什么 |
-| --- | ---: | ---: | ---: | ---: | --- |
-| 1. 只测电脑通信 | 0 | 0 | 0 | 0 | COM 枚举、ping、status、报告周期 |
-| 2. 只测遥控 | 1 | 0 | 0 | 0 | DBUS 有效帧、摇杆、开关；电机 CAN1 服务不启动 |
-| 3. 只测 IMU 原始值 | 0 | 0 | 1 | 0 | 芯片 ID、三轴数据、温度、采样计数与故障 |
-| 4. 测姿态解算 | 0 | 0 | 1 | 1 | 静止校准、转动方向、姿态变化；安装确认仍单独设置 |
-| 5. 只测 J4310 通信 | 0 | 1 | 0 | 0 | 原有禁用/参数握手、有效反馈；没有运行命令来源，不自动转动 |
-| 6. 遥控 + 云台速度 | 1 | 1 | 0 | 0 | 原有回零、OFF→ON、斜坡、反馈和断连停止 |
-| 7. 云台 + IMU 观察 | 1 | 1 | 1 | 1 | 两条任务链同时运行；仍未接入 IMU 角度闭环 |
+| 项目 | REMOTE | YAW | PITCH | VISION | IMU | ATTITUDE | 主要查询 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 电脑通信 | 0 | 0 | 0 | 0 | 0 | 0 | `version`、`ping`、`status` |
+| 遥控 | 1 | 0 | 0 | 0 | 0 | 0 | `rc`：原始字节、有效帧、通道与拨杆 |
+| IMU 原始值 | 0 | 0 | 0 | 0 | 1 | 0 | `imu`：寄存器检查、原始采样与温度 |
+| 姿态解算 | 0 | 0 | 0 | 0 | 1 | 1 | `imu`：静止校准、轴向、连续相对 Yaw；安装确认仍独立 |
+| CAN 被动观察 | 0 | 1 | 1 | 0 | 0 | 0 | `can`：状态及原始帧；未标定时不推断电机身份/工程量 |
+| 视觉接收 | 0 | 0 | 0 | 1 | 0 | 0 | `vision`：绑定状态、CRC/序号/目标新鲜度 |
+| 完整双轴观察 | 1 | 1 | 1 | 1 | 1 | 1 | `check`、`motors`、`faults`、`timing` 与各输入 |
 
-表头缩写均指 `BENCH_ENABLE_` 后的名字。每次只增加一个待验证功能，记录日志后再组合。
+没有主动发送端时，CAN 观察可能没有帧；观察固件不会主动查询电机或替其他设备确认接收。
+关闭 IMU/姿态不能运行旧的遥控速度模式；完整已标定配置中的遥控单轴选择，与编译关闭某轴是两种操作。
+视觉 UART 保持未绑定，必须在初始化前通过 `DualPortBindVisionUart()` 绑定已确认接口，不能占用 UART5 或诊断 CDC。
+USB 云台命令均只读，不使能、清故障或修改标定。[USB 排障与采集](../gimbal/usb-troubleshooting.md)列出了完整操作流程。
 
-摩擦轮使用 `make -f Makefile.friction`。例如只验证 **F2**：
+例如构建仅 IMU 原始采集版本：
 
-```c
-#define BENCH_ENABLE_FRICTION 1
-#define BENCH_ENABLE_F1 0
-#define BENCH_ENABLE_F2 1
-#define BENCH_ENABLE_F3 0
+```bash
+make -f Makefile.gimbal BUILD_DIR=build/imu-raw "BENCH_DEFINES=-DBENCH_ENABLE_YAW=0 -DBENCH_ENABLE_PITCH=0 -DBENCH_ENABLE_REMOTE=0 -DBENCH_ENABLE_VISION=0 -DBENCH_ENABLE_ATTITUDE=0"
 ```
 
-在 [`friction_config.h`](../../application/friction_bench/friction_config.h) 只填写 **第二项** 电机的实际 CAN/ID/方向。
-F1、F3 的 ID 可以继续为 0。协议编号仍为 F1/F2/F3，F2 不会因为是唯一开启轮就变成 F1。
-启用掩码使用 2（F1=1、F2=2、F3=4、全部=7）。选中了关闭轮的运行请求会拒绝，不会悄悄改成运行剩下的轮。
-云台 USB 保持只读诊断。摩擦轮 USB 已支持 `off/set/pid/ramp`，并可用 `source usb` / `source remote`
-停机切换输入；UART10 VOFA 当前只输出波形。查询/日志不续期，原超时与重新解锁规则继续生效。
-若尚未绑定 VOFA，设 VOFA=0、RTT_COMMAND=1 即可单独使用 RTT。三轮都关闭与摩擦轮总开关关闭均不会注册/发送电机控制。
+## 摩擦轮逐项验证
 
-## 开关边界
+使用 `make -f Makefile.friction`。只选 F2 时设置 FRICTION=1、F1=0、F2=1、F3=0。
+在 [friction_config.h](../../application/friction_bench/friction_config.h) 核对该轮实际 CAN/ID/方向；编号始终为 F2。
+掩码 F1/F2/F3 对应 1/2/4，全部为 7。请求包含关闭轮时整条命令拒绝。
 
-- PID、有效性检查、命令/反馈超时、限流、故障锁定等属于控制链的必要条件，不提供绕过它们的调试开关。
-- 云台角度核心目前没有接入电机，因此不增加一个看似能开启角度保持的空开关。Pitch、供弹、自瞄、裁判系统也尚未有可启动的模块。
-- `Core/main.c` 的 Cube 外设基础配置、GPIO 初始状态仍执行；关闭应用模块不等于切断电源或撤销引脚初始化。
-- 摩擦轮复用的旧 CAN 服务在首个电机注册时启动三个 CAN 控制器；关闭轮不注册接收实例、不计算 PID，控制帧可能仍以 C620 共用分组形式包含其零电流槽位。这些开关不是每根 CAN 总线的电源开关。
-- 全部业务关闭时，保留 `BenchService` 基础周期任务喂已有 IWDG，避免仅测 USB 时不断复位。正常运行时仍由原控制任务路径喂狗，未另加后台任务掩盖控制任务卡死。
-- IMU=1、ATTITUDE=0 可单独验证驱动；IMU=0 时，无论 ATTITUDE 请求值多少，有效解算状态均为关闭。关闭到位监测时，不能把零值当作已经允许发射。
+摩擦轮 USB 的 `off/set/pid/ramp` 和停机来源切换独立于云台，见[摩擦轮 USB](../../application/friction_bench/USB_LOG.md)与[遥控说明](../../application/friction_bench/REMOTE.md)。
+查询/日志不续期，恢复输入不自动解锁。速度到位不能当作供弹许可。
+旧 CAN 适配器在首个电机注册时启动三个 CAN 控制器；关闭轮不注册、不计算 PID，但共用电流帧可能保留其零槽位。
 
-## 移植与验证
+## 保护、资源与复现
 
-开关位于应用组合层，纯 C 算法/协议核心不包含工程开关。换工程可以继续复用算法，按自己的应用选择初始化和任务。
-`GimbalPortInitModules(use_can, use_remote)` 是一次性资源选择接口；不要运行中重复调用它充当开关。
-现有 `GimbalPortInit()` 保留为两项均开启的兼容入口。
+- 纯算法核心不读取开关；应用层选择任务和资源。`DualPortInit()` 是一次性初始化，不用于运行时热切换。
+- 超时、限位、温度、数值检查和故障锁定没有绕过开关。必要资源关闭时双轴保持禁止输出。
+- Cube 外设基础初始化仍执行；关闭应用资源不等于切断电源。
+- 全关仍保留应用控制服务喂 IWDG；没有另加后台喂狗任务来掩盖控制任务卡死。
+- 更换 `BENCH_DEFINES`、优化选项或工具路径会触发 Make 重建；并行配置必须使用不同 `BUILD_DIR`，不能并发写同一目录。
 
-自动化隔离构建可使用 `BENCH_DEFINES`，并指定不同的 `BUILD_DIR`，例如：
-
-```powershell
-make -f Makefile.gimbal BUILD_DIR=build/imu-raw "BENCH_DEFINES=-DBENCH_ENABLE_YAW=0 -DBENCH_ENABLE_REMOTE=0 -DBENCH_ENABLE_ATTITUDE=0"
+```bash
+python3 tests/verify_offline.py --jobs 8
+python3 tools/gimbal/verify_firmware.py --gcc-path /path/to/arm-toolchain/bin --jobs 8
 ```
 
-平时直接改头文件即可，Make 会根据头文件依赖重编译。命令行更换 `BENCH_DEFINES`、`OPT`、`DEBUG` 或编译器路径时，构建目录内的命令记录会触发对应重编译；恢复原配置也会重新生成，不再混用旧选项的目标文件。相同配置再次构建不会重复编译或链接。仅修改链接选项或链接脚本时只重新链接。
-
-独立目录仍适合保留多份固件、并行验证多个配置。同一个构建目录只能由一个 Make 进程使用；不要并发写入不同配置。若在原路径原地升级了工具链，或替换了链接使用的预编译库，请先清理对应构建目录。
-
-本轮验证入口仍为 [`tests/verify_offline.py`](../../tests/verify_offline.py)，新增模块关闭、单轮注册、固定编号调参、关闭设备无收发、关闭状态显示等组合。
-实际记录见 [本轮验证报告](../../.scratch/module-switches/verification.md)。软件测试/构建不代替接板确认。
-
-## 双轴集成版本（2026-10-21）
-
-`gimbal_observe`/`gimbal_controlled` 共用 `application/gimbal_dual`。新增 `BENCH_ENABLE_PITCH`、`BENCH_ENABLE_VISION`，默认1；不改变旧单轴入口。
-关闭 Yaw/Pitch 任一必要轴、遥控或姿态时，整个双轴控制配置保持禁止输出；没有半配置运行。完整配置中的遥控单轴选择仍有效。
-关闭 IMU 不启动采集任务；关闭 ATTITUDE 保留原始采集；关闭 VISION 不绑定/重装视觉 UART；关闭 USB 不初始化 CDC。
-全关仍保留控制服务和 IWDG。`BENCH_ENABLE_COMMAND_AUTHORITY` 仅属于旧来源仲裁，不绕过双轴内置遥控授权。
-隔离矩阵由 `tools/gimbal/verify_firmware.py` 构建，结果见 `docs/gimbal/offline/firmware.json`。
+前者运行主机回归和隔离组合；后者构建三种正式固件及模块隔离变体，检查 ARM 调用链和观察版无发送符号。
+两者都不烧录。每次生成的报告以实际输出目录为准；已保存的历史结果见[离线验证](../gimbal/validation.md)，不能替代实板验收。

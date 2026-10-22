@@ -1,0 +1,726 @@
+{
+  "recorded_utc": "2026-10-22T09:59:46.459453+00:00",
+  "base_commit": "9776893c4a7ad33d7f39827c0f3cecc0b3851860",
+  "working_tree_changes_tested": true,
+  "hardware_validated": false,
+  "flash_executed": false,
+  "host": {
+    "result": "PASS",
+    "started_utc": "2026-10-22T09:56:12.598040+00:00",
+    "sources": {
+      "sha256": "603a223e097ddb0dac820ff2dca3e74d6e37a13d42fcb28dd2281478486fd4b6",
+      "files": 276,
+      "scope": "application/module/bsp/tests C, H, mk, py and build manifests"
+    },
+    "build_directory": "/tmp/robomaster-verify-ci3b55t0",
+    "build_removed": true,
+    "steps": [
+      {
+        "name": "configure",
+        "command": [
+          "/usr/bin/cmake",
+          "-S",
+          "/home/hjj/Development/Embedded/fashejigou/tests",
+          "-B",
+          "/tmp/robomaster-verify-ci3b55t0",
+          "-DCMAKE_BUILD_TYPE=Debug"
+        ],
+        "log": "configure.log",
+        "returncode": 0,
+        "seconds": 0.315
+      },
+      {
+        "name": "build",
+        "command": [
+          "/usr/bin/cmake",
+          "--build",
+          "/tmp/robomaster-verify-ci3b55t0",
+          "--parallel",
+          "8"
+        ],
+        "log": "build.log",
+        "returncode": 0,
+        "seconds": 1.767
+      },
+      {
+        "name": "tests",
+        "command": [
+          "/usr/bin/ctest",
+          "--test-dir",
+          "/tmp/robomaster-verify-ci3b55t0",
+          "--output-on-failure",
+          "--timeout",
+          "30",
+          "--output-junit",
+          "/home/hjj/Development/Embedded/fashejigou/build/cleanup-20261022/host/20261022T095612Z-da90cda6/tests.xml"
+        ],
+        "log": "tests.log",
+        "returncode": 0,
+        "seconds": 15.35
+      }
+    ],
+    "tests": [
+      {
+        "name": "gimbal_servo",
+        "status": "passed"
+      },
+      {
+        "name": "dual_gimbal",
+        "status": "passed"
+      },
+      {
+        "name": "dual_gimbal_inputs",
+        "status": "passed"
+      },
+      {
+        "name": "dm_mit",
+        "status": "passed"
+      },
+      {
+        "name": "dual_gimbal_simulation",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_gimbal_baseline",
+        "status": "passed"
+      },
+      {
+        "name": "dual_runtime_contracts",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fixed",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_step",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_ramp",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_reverse",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_manual",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_base",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_saturation",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_can",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_feedback_yaw",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_feedback_pitch",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_imu",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_imu_stale",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_remote",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_vision",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_task",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_nan",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_limit",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_motor_error",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_hot",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_vision_loss",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_vision_crc",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_reference",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_gate_observe",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_gate_uncommissioned",
+        "status": "passed"
+      },
+      {
+        "name": "vofa",
+        "status": "passed"
+      },
+      {
+        "name": "control_authority",
+        "status": "passed"
+      },
+      {
+        "name": "parameter_store",
+        "status": "passed"
+      },
+      {
+        "name": "friction_profile",
+        "status": "passed"
+      },
+      {
+        "name": "profile_service",
+        "status": "passed"
+      },
+      {
+        "name": "runtime_history",
+        "status": "passed"
+      },
+      {
+        "name": "yaw_angle",
+        "status": "passed"
+      },
+      {
+        "name": "attitude",
+        "status": "passed"
+      },
+      {
+        "name": "bmi088_sensor",
+        "status": "passed"
+      },
+      {
+        "name": "imu_port",
+        "status": "passed"
+      },
+      {
+        "name": "control_stress",
+        "status": "passed",
+        "seed": 1
+      },
+      {
+        "name": "control_stress_seed_20260929",
+        "status": "passed",
+        "seed": 20260929
+      },
+      {
+        "name": "control_stress_seed_4294967295",
+        "status": "passed",
+        "seed": 4294967295
+      },
+      {
+        "name": "text_console",
+        "status": "passed"
+      },
+      {
+        "name": "friction_log_stats",
+        "status": "passed"
+      },
+      {
+        "name": "usb_console_port",
+        "status": "passed"
+      },
+      {
+        "name": "diagnostics",
+        "status": "passed"
+      },
+      {
+        "name": "friction_usb_log",
+        "status": "passed"
+      },
+      {
+        "name": "friction_usb_control",
+        "status": "passed"
+      },
+      {
+        "name": "friction_usb_startup_idle",
+        "status": "passed"
+      },
+      {
+        "name": "friction_usb_startup_wrap",
+        "status": "passed"
+      },
+      {
+        "name": "friction_usb_startup_offline",
+        "status": "passed"
+      },
+      {
+        "name": "friction_usb_syntax",
+        "status": "passed"
+      },
+      {
+        "name": "friction_remote",
+        "status": "passed"
+      },
+      {
+        "name": "friction_remote_application",
+        "status": "passed"
+      },
+      {
+        "name": "friction_remote_application_wrap",
+        "status": "passed"
+      },
+      {
+        "name": "friction_remote_port",
+        "status": "passed"
+      },
+      {
+        "name": "speed_ready",
+        "status": "passed"
+      },
+      {
+        "name": "pid_saturation",
+        "status": "passed"
+      },
+      {
+        "name": "friction_configured",
+        "status": "passed"
+      },
+      {
+        "name": "friction_unconfigured",
+        "status": "passed"
+      },
+      {
+        "name": "offline_report",
+        "status": "passed"
+      },
+      {
+        "name": "gimbal_metrics",
+        "status": "passed"
+      },
+      {
+        "name": "profile_client",
+        "status": "passed"
+      },
+      {
+        "name": "architecture_boundaries",
+        "status": "passed"
+      },
+      {
+        "name": "firmware_incremental_build",
+        "status": "passed"
+      },
+      {
+        "name": "switch_friction_remote_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_friction_usb_default",
+        "status": "passed"
+      },
+      {
+        "name": "switch_friction_remote_f2",
+        "status": "passed"
+      },
+      {
+        "name": "switch_friction_remote_group_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_friction_remote_usb_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_f1",
+        "status": "passed"
+      },
+      {
+        "name": "switch_parameters_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_rtt_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_commands_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_f2",
+        "status": "passed"
+      },
+      {
+        "name": "switch_f3",
+        "status": "passed"
+      },
+      {
+        "name": "switch_friction_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_wheels_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_friction_debug_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_disabled_reports",
+        "status": "passed"
+      },
+      {
+        "name": "switch_usb_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_usb_log_default2",
+        "status": "passed"
+      },
+      {
+        "name": "dual_task_integration",
+        "status": "passed"
+      },
+      {
+        "name": "dual_hardware_profile",
+        "status": "passed"
+      },
+      {
+        "name": "dual_port_observe",
+        "status": "passed"
+      },
+      {
+        "name": "dual_port_observe_off",
+        "status": "passed"
+      },
+      {
+        "name": "dual_port_observe_locked",
+        "status": "passed"
+      },
+      {
+        "name": "dual_port_controlled",
+        "status": "passed"
+      },
+      {
+        "name": "dual_port_controlled_off",
+        "status": "passed"
+      },
+      {
+        "name": "dual_port_controlled_locked",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_metrics",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_parameter_sweep",
+        "status": "passed"
+      },
+      {
+        "name": "dual_imu_application",
+        "status": "passed"
+      },
+      {
+        "name": "dual_imu_raw",
+        "status": "passed"
+      },
+      {
+        "name": "dual_imu_off",
+        "status": "passed"
+      },
+      {
+        "name": "dual_usb_diagnostics",
+        "status": "passed"
+      },
+      {
+        "name": "dual_usb_disabled_modules",
+        "status": "passed"
+      },
+      {
+        "name": "dual_usb_off",
+        "status": "passed"
+      },
+      {
+        "name": "usb_capture",
+        "status": "passed"
+      },
+      {
+        "name": "imu_reference_mount",
+        "status": "passed"
+      }
+    ]
+  },
+  "firmware": {
+    "hardware_validated": false,
+    "flash_executed": false,
+    "compiler": "arm-none-eabi-gcc (GNU Tools for STM32 14.3.rel1.20251027-0700) 14.3.1 20250623",
+    "builds": {
+      "gimbal_observe": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/gimbal_observe",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8"
+        ],
+        "text": 114132,
+        "data": 352,
+        "bss": 58808,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/gimbal_observe/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1339732,
+            "sha256": "1acd2078a33525c19e0ef65f7e894aa872c8d918a3918f2a97a72bd4417e8d03"
+          },
+          "build/gimbal_observe/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 322090,
+            "sha256": "960ff518b88ed6bd38c296f1e92358e00262007b2e671006bfafbf5d19caab13"
+          },
+          "build/gimbal_observe/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 114488,
+            "sha256": "e5caa7df2c083c07b901394fcd9b229e9d225c21d9772b29589f09b85d57138f"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "gimbal_controlled": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_controlled",
+          "BUILD_DIR=build/gimbal_controlled",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8"
+        ],
+        "text": 114700,
+        "data": 352,
+        "bss": 58808,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/gimbal_controlled/Meta-Embedded-NG-gimbal_controlled.elf": {
+            "bytes": 1345872,
+            "sha256": "934a0dbc3cb4b873f5e8575e8ce0bd1144f274e07a299bf58d7b34cab54924a9"
+          },
+          "build/gimbal_controlled/Meta-Embedded-NG-gimbal_controlled.hex": {
+            "bytes": 323694,
+            "sha256": "58d559620c3d668bb6289ebbb1a9cb7d385cdc9525515ba46b23333aaf2c3909"
+          },
+          "build/gimbal_controlled/Meta-Embedded-NG-gimbal_controlled.bin": {
+            "bytes": 115056,
+            "sha256": "4833b6786082ad1a152a097c1e27bc63330bdc309f68cc3d6a9b9b5871dc90af"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "friction_bench": {
+        "command": [
+          "make",
+          "ROBOT=friction_bench",
+          "BUILD_DIR=build/friction_bench",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8"
+        ],
+        "text": 133652,
+        "data": 1512,
+        "bss": 52032,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/friction_bench/Meta-Embedded-NG-friction_bench.elf": {
+            "bytes": 1433172,
+            "sha256": "8d1f431fc2f05f506cec77efed47d5943ba9261676a2542fa654a80984b9002d"
+          },
+          "build/friction_bench/Meta-Embedded-NG-friction_bench.hex": {
+            "bytes": 380289,
+            "sha256": "7392bc39276d3f1a2635a642dd8956c58447d2dc990f3ad5c489fc1e5d24f5ed"
+          },
+          "build/friction_bench/Meta-Embedded-NG-friction_bench.bin": {
+            "bytes": 135168,
+            "sha256": "524e4c894da32f428747dbeec3e3c73302791f78fb61b4d79d32077de95b2a61"
+          }
+        },
+        "call_chain_checked": false
+      },
+      "observe_all_off": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/isolated/observe_all_off",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_YAW=0 -DBENCH_ENABLE_PITCH=0 -DBENCH_ENABLE_REMOTE=0 -DBENCH_ENABLE_VISION=0 -DBENCH_ENABLE_IMU=0 -DBENCH_ENABLE_USB=0"
+        ],
+        "text": 79308,
+        "data": 100,
+        "bss": 40384,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/observe_all_off/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1152312,
+            "sha256": "684c59df7fa0898b33065ac3c307cad8eaa811500830c57b25b5f0446cdcc938"
+          },
+          "build/isolated/observe_all_off/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 223455,
+            "sha256": "74adfeed43433debcb4c80e1ba42c65ca994789d419bdc1625b11e9704d351fc"
+          },
+          "build/isolated/observe_all_off/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 79412,
+            "sha256": "6506bc1261d1f2b1a4dc3f1aacda8eeb54ffbd2ce3dd8f2fa82deb47cbad038b"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "observe_remote_only": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/isolated/observe_remote_only",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_YAW=0 -DBENCH_ENABLE_PITCH=0 -DBENCH_ENABLE_IMU=0 -DBENCH_ENABLE_VISION=0"
+        ],
+        "text": 103780,
+        "data": 352,
+        "bss": 58424,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/observe_remote_only/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1285340,
+            "sha256": "d887c86d2fdec0bf1db4e9f673fbff205cc1397b9287e24a6a86d81f0ad1aa68"
+          },
+          "build/isolated/observe_remote_only/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 292975,
+            "sha256": "2190b33124806f14071a32a35942d6b692976e3f37f21fcef9c00809582678f4"
+          },
+          "build/isolated/observe_remote_only/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 104136,
+            "sha256": "e75c8324bfe293c6b21f70c132999178149d36a5bb5e152707038744ab162b2b"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "observe_raw_imu": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/isolated/observe_raw_imu",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_ATTITUDE=0"
+        ],
+        "text": 114164,
+        "data": 352,
+        "bss": 58808,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/observe_raw_imu/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1339744,
+            "sha256": "e501dea45b77087ad42c0db8083296ca2375802653940cf1c0af7a4ac855ec48"
+          },
+          "build/isolated/observe_raw_imu/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 322180,
+            "sha256": "680bdaa5524b6fda5c78bc197a1748a49a4ec77fd3397e1cfe0596a1cb57c69f"
+          },
+          "build/isolated/observe_raw_imu/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 114520,
+            "sha256": "6240f053c00773273fc87ca1ed6408869d92df61ee52ded2a5840e8298208816"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "observe_vision_off": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/isolated/observe_vision_off",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_VISION=0"
+        ],
+        "text": 114052,
+        "data": 352,
+        "bss": 58808,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/observe_vision_off/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1339432,
+            "sha256": "bd5df68cf939d3b9fb810ee76cec519212f79515bb60d8efa2c14dec678b4ce5"
+          },
+          "build/isolated/observe_vision_off/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 321865,
+            "sha256": "49f333c0d7610c32952b7eeeb52ad59e0d85a3c81be431a3606d39f8c252211a"
+          },
+          "build/isolated/observe_vision_off/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 114408,
+            "sha256": "ad90053e6d14dd57b479b8302f1a164123c23fc13f12571cd135d764bc2da64b"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "controlled_pitch_off": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_controlled",
+          "BUILD_DIR=build/isolated/controlled_pitch_off",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_PITCH=0"
+        ],
+        "text": 114732,
+        "data": 352,
+        "bss": 58808,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/controlled_pitch_off/Meta-Embedded-NG-gimbal_controlled.elf": {
+            "bytes": 1345936,
+            "sha256": "f7867a98ddd9df5bc36db096f50c3e61a6d8331ab2b0fbd244494803dacc570f"
+          },
+          "build/isolated/controlled_pitch_off/Meta-Embedded-NG-gimbal_controlled.hex": {
+            "bytes": 323771,
+            "sha256": "cdce0506d526180f598a441864dede3cde1b36044e4fcc050447e76bf02868e2"
+          },
+          "build/isolated/controlled_pitch_off/Meta-Embedded-NG-gimbal_controlled.bin": {
+            "bytes": 115088,
+            "sha256": "62f2af577d33011703f93961573069c278c53c9324d862d40a709e0c12fe4162"
+          }
+        },
+        "call_chain_checked": true
+      }
+    }
+  },
+  "manifest_guard": {
+    "unexpected_test_source_rejected": true,
+    "configure_returncode": 1,
+    "temporary_source": "test_unregistered_audit_bdm301o4.c"
+  },
+  "local_markdown_file_links": {
+    "missing": 0,
+    "scope": "project tracked Markdown inline file links, excluding vendor trees; URL/anchor validity not checked"
+  },
+  "initial_failed_build": {
+    "reason": "Attempted -Werror without existing fixture-specific unused-function/variable exceptions. Feature-cut test helpers and mock log arguments require these exceptions; restored them locally, keeping other warnings as errors.",
+    "report": "build/cleanup-20261022/host/20261022T095031Z-803ffa42/report.md",
+    "temporary_build_removed": true
+  }
+}

@@ -10,8 +10,8 @@
 完成连续稳定时间、迟滞、掉速恢复及单轮测试隔离，可供后续发射协调层读取。
 就绪仅表示摩擦轮速度条件，不等于完整发射许可。
 
-已接入 [USB 硬件诊断](../diagnostics/README.md)：原生 CDC 每秒报告三电机反馈、
-转速/PID 分项、到位状态、CAN 和系统信息；不占用待定 VOFA UART，也不通过查询使能电机。
+已接入 [USB 硬件诊断](../diagnostics/README.md)：原生 CDC 提供三电机反馈、
+转速/PID 分项、到位状态、CAN 和系统信息；默认每 5 秒输出故障诊断，与 UART10 VOFA 波形独立，查询不会使能电机。
 
 摩擦轮 USB `off/set/pid/ramp` 命令保持现有语法。新增 [USB 故障诊断与 AI 运行日志](USB_LOG.md)：
 `log 1` 默认每5秒显示少量中文：控制方式、停机原因/处理方法和三轮目标/实际RPM；`status` 查询一次，`status detail` 查看遥控/PID/温度/CAN详情，`status raw` 保留完整原始字段。`log 2` 输出带单位/配置/时间的逐轮数据与每秒统计摘要。

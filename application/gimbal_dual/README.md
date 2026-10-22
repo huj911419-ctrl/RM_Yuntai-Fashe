@@ -20,10 +20,10 @@ IRQ 与任务用同一 modulo-2^32 毫秒时钟；队列溢出清弃该批输入
 软件授权、确认驱动 RUNNING、反馈实际 ON 三者有不同意义。启动两轴时等待新鲜 ON，保持捕获姿态/清积分，避免启动握手期间积累轨迹。
 非活动轴持续停用。模块级关闭任一必要输入/轴使组合保持观察状态，不运行半配置双轴系统；遥控拨杆仍支持在完整已标定系统中单独选轴。
 
-新入口不链接旧 `gimbal_port`/`dm_velocity`/旧 INS/旧视觉 IO。复用旧 bench 的 IMU 配置/状态**声明**，不复用其任务实现。
+本目录的 `gimbal_imu_config.h` / `gimbal_imu.h` 定义当前 IMU 配置与快照；任务使用 `imu_pipeline`，不链接旧 INS/旧视觉 IO。
 默认未绑定视觉口的状态是 UNBOUND；不能将编译成功当作物理接收正常。
 
 `BENCH_ENABLE_YAW/PITCH/REMOTE/VISION/IMU/ATTITUDE/USB` 控制组合资源；全关仍启动控制服务喂 IWDG。
-`BENCH_ENABLE_COMMAND_AUTHORITY` 属于旧 Yaw 来源仲裁，不能关闭新双轴的必要遥控授权保护。
+双轴的必要遥控授权和故障保护始终生效，没有编译旁路开关。
 
 USB 使用独立 `gimbal_observe` / `gimbal_controlled` 身份，日志标记 `GIMBAL_ONLY`；与摩擦轮分别调试、分别留证，最后再联合。详见 [排障手册](../../docs/gimbal/usb-troubleshooting.md)。CAN IRQ 额外保存最多 8 个不同 ID 的原始帧，诊断只复制缓存，不消耗控制队列、不清控制故障、不发探测帧。

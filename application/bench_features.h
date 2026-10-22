@@ -1,9 +1,9 @@
 #ifndef BENCH_FEATURES_H
 #define BENCH_FEATURES_H
 
-/* 独立云台/摩擦轮工程的模块开关：1 开启，0 关闭，修改后重新编译烧录。
- * 默认保持原有功能。开关不等于运行命令，打开电机模块仍需正常解锁。
- * 不影响旧步兵。详见 docs/architecture/module-switches.md。
+/* 独立云台/摩擦轮工程的模块开关：1 开启，0 关闭，修改后重新编译。
+ * 开关不等于运行命令。云台观察版禁止 CAN TX，控制版仍需标定和授权。
+ * 当前阶段只做离线验证。详见 docs/architecture/module-switches.md。
  * #ifndef 允许测试构建通过 -D 覆盖，不要在其他配置文件重复定义。 */
 
 /* 两套 bench 共用的调试功能。 */
@@ -20,7 +20,8 @@
 #define BENCH_ENABLE_EVENT_HISTORY 1
 #endif
 
-/* 仅独立云台：遥控可以单独测，电机可单独完成握手但不会自动转动。 */
+/* 仅独立双轴云台：任一轴开启即保留 CAN1 观察；关闭任一必要轴禁止输出。
+ * 观察版仅被动接收，不能发查询或失能帧。 */
 #ifndef BENCH_ENABLE_REMOTE
 #define BENCH_ENABLE_REMOTE 1
 #endif
@@ -38,10 +39,6 @@
 #endif
 #ifndef BENCH_ENABLE_ATTITUDE
 #define BENCH_ENABLE_ATTITUDE 1
-#endif
-/* 云台命令来源仲裁；关闭时仍只有原遥控路径，执行层保护始终保留。 */
-#ifndef BENCH_ENABLE_COMMAND_AUTHORITY
-#define BENCH_ENABLE_COMMAND_AUTHORITY 1
 #endif
 
 /* 仅独立摩擦轮：总开关 + 三个独立电机开关。关闭轮无需填写 ID。
@@ -105,7 +102,7 @@
     !BENCH_BOOLEAN(BENCH_ENABLE_F2) || !BENCH_BOOLEAN(BENCH_ENABLE_F3) || \
     !BENCH_BOOLEAN(BENCH_ENABLE_SPEED_READY) || !BENCH_BOOLEAN(BENCH_ENABLE_VOFA) || \
     !BENCH_BOOLEAN(BENCH_ENABLE_RTT_COMMAND) || !BENCH_BOOLEAN(BENCH_ENABLE_PARAMETERS) || \
-    !BENCH_BOOLEAN(BENCH_ENABLE_COMMAND_AUTHORITY) || !BENCH_BOOLEAN(BENCH_ENABLE_FRICTION_REMOTE)
+    !BENCH_BOOLEAN(BENCH_ENABLE_FRICTION_REMOTE)
 #error "Bench module switches must be 0 or 1"
 #endif
 #undef BENCH_BOOLEAN

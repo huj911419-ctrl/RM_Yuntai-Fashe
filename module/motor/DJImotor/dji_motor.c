@@ -180,13 +180,6 @@ static void DecodeDJIMotor(CANInstance *_instance)
     motor->feedback_valid = 1;
 }
 
-static void DJIMotorLostCallback(void *motor_ptr)
-{
-    DJIMotorInstance *motor = (DJIMotorInstance *)motor_ptr;
-    uint16_t can_bus = GetCanBusIdx(motor->motor_can_instance->can_handle) + 1;
-    LOGWARNING("[dji_motor] Motor lost, can bus [%d] , id [%d]", can_bus, motor->motor_can_instance->tx_id);
-}
-
 // 电机初始化,返回一个电机实例
 DJIMotorInstance *DJIMotorInit(Motor_Init_Config_s *config)
 {
@@ -217,13 +210,8 @@ DJIMotorInstance *DJIMotorInit(Motor_Init_Config_s *config)
     config->can_init_config.id = instance;                        // set id,eq to address(it is identity)
     instance->motor_can_instance = CANRegister(&config->can_init_config);
 
-    // 注册守护线程
-    // Daemon_Init_Config_s daemon_config = {
-    //     .callback = DJIMotorLostCallback,
-    //     .owner_id = instance,
-    //     .reload_count = 2, // 20ms未收到数据则丢失
-    // };
-    // instance->daemon = DaemonRegister(&daemon_config);
+    /* Feedback timestamps are checked by the owning control task; this driver
+     * does not register a second asynchronous offline callback. */
 
     DJIMotorEnable(instance);
     dji_motor_instance[idx++] = instance;

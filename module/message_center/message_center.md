@@ -121,9 +121,9 @@ static void CheckName(char* name)
 
 包含一个结构图和四个流程图。
 
-### Message Center的结构![image-20221201150945052](../../.assets/image-20221201150945052.png)
+### Message Center的结构
 
-<center>建议打开原图查看</center>
+原结构图未随仓库提供；链表和队列关系见上文“代码结构”及 [message_center.h](message_center.h)。
 
 **多个publisher可以绑定同一个话题，往该话题推送消息。但一个subscriber只能订阅一个话题，如果应用需要订阅多个话题，则要创建对应数量的订阅者。**
 

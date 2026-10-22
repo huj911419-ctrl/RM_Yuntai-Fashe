@@ -33,7 +33,7 @@ The firmware uses only `friction_bench`, `gimbal_observe`, and `gimbal_controlle
 - `make clean`: removes the current variant's `build/<robot>/` directory (run per `ROBOT`).
 - `make -j GCC_PATH=/path/to/gcc-arm-none-eabi/bin`: builds with a specific GNU Arm toolchain without changing `PATH`.
 
-The application is selected at build time. New features should compose portable subsystems in the current application layer; do not re-introduce removed application variants. Add a Makefile selection branch pointing to that manifest. See `docs/architecture/control-system.md` for current ownership and migration contracts.
+The application is selected at build time. New features should compose portable subsystems in the current application layer; do not re-introduce removed application variants. See `docs/architecture/control-system.md` for current ownership and migration contracts.
 
 There is no repository-level flash target in the Makefile. Use the generated artifacts with the team debugger/programmer workflow.
 
@@ -43,9 +43,12 @@ Use C with the existing firmware style: 4-space indentation, Doxygen file/functi
 
 ## Testing Guidelines
 
-Focused host tests are available under `tests/vofa/`, `tests/speed_ready/`, `tests/friction_bench/`, and `tests/gimbal/`; each has a `run_tests.ps1` accepting a host GCC path. Run tests relevant to behavior changes and compile the affected firmware variant. For behavior changes, document any hardware smoke test actually performed, including board role, connected buses, affected motors/sensors, and observed logs or telemetry. Explicitly distinguish mocked host verification from hardware validation. Add focused tests or simulation harnesses for portable control/protocol logic as needed.
+The unified entry is `python3 tests/verify_offline.py`. Focused tests live under `tests/vofa/`, `tests/speed_ready/`, `tests/friction_bench/`, `tests/gimbal_dual/`, `tests/virtual_gimbal/`, and `tests/imu/`; register new C test fixtures and their CTest commands in `tests/CMakeLists.txt`. The first three directories also provide `run_tests.ps1` accepting a host GCC path. Run tests relevant to behavior changes and compile the affected firmware variant. For behavior changes, document any hardware smoke test actually performed, including board role, connected buses, affected motors/sensors, and observed logs or telemetry. Explicitly distinguish mocked host verification from hardware validation. Add focused tests or simulation harnesses for portable control/protocol logic as needed.
 
 ## Commit & Pull Request Guidelines
+
+- 用户授权在当前开发分支持续进行离线开发；每个验证通过的完整阶段及时提交并推送 `origin` 当前分支。保留历史，不强推，不上传用户无关文件、构建目录或原始设备日志。推送失败必须如实记录，不能把本地提交称为 GitHub 已同步。
+- 项目长期约定以本文件及 `docs/development-status.md` 为可审查的仓库记忆；更新实施进度、验证证据和未确认项。当前新增范围是云台记录器/日志分析、配置检查、独立 M3508 拨弹算法与仿真、视觉离线工具及离线发射许可；拨弹和许可模块不接入实机任务，不新增正式固件应用。
 
 Recent history follows Conventional Commits: `feat:`, `fix:`, `chore:`, `doc:`, and `feat!:` for breaking changes. Keep commits scoped and mention tuned parameters or affected modules when relevant, for example `fix: update gimbal PID`. Pull requests should describe the change, list build/hardware validation, link issues when available, and call out CubeMX regeneration, linker changes, protocol changes, or calibration updates.
 
@@ -54,5 +57,5 @@ Recent history follows Conventional Commits: `feat:`, `fix:`, `chore:`, `doc:`, 
 - `application/gimbal_control` and the maintained protocol/control modules compile as `portable_control` in `tests/CMakeLists.txt` without HAL/RTOS/vendor headers. Keep them instance-based and single-owner.
 - `application/friction_bench/friction.c` uses `dji_speed_group` and `control_platform`; do not reach back into DJI/PID internals or add HAL/RTOS details there.
 - Run `cmake -S tests -B build/host-tests`, build it and run `ctest --test-dir build/host-tests --output-on-failure` with a host toolchain. `tests/check_architecture.py` checks the maintained boundaries.
-- Run affected firmware builds after edits to manifests/platform adapters. A shared root Makefile change also requires legacy variant build checks.
+- Run affected firmware builds after edits to manifests/platform adapters. A shared root Makefile change requires all three maintained firmware profiles to build; do not recreate retired variants.
 - `dual_gimbal_port` owns CAN1/UART5 in the dual application. `DjiSpeedGroupControl()` still flushes the legacy global DJI registry once per system motor task. Do not silently combine these into a multi-owner/shared-bus design.
