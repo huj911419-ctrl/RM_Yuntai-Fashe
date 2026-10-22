@@ -20,3 +20,5 @@
 长期需求与安全边界见根目录 [AGENTS.md](../AGENTS.md)。历史维护证据见 [维护记录](architecture/maintenance-20261022.md)。
 
 GitHub 同步：首次阶段本地提交 bb336c4 已保存；HTTPS 推送因终端缺少登录凭据失败，已告知用户。后续提交仍本地保留，登录完成后普通 push（禁止强推）。
+
+记录器补充实际 GimbalTask 回归后发现启动未就绪会提前冻结，已改为首次健康输入后触发。修正后完整主机回归 105/105 通过，两个云台 ARM 构建通过（控制版 text/data/bss=117036/352/79336 字节）。原始本地日志见 /tmp/fashejigou-ctest.log 与 /tmp/fashejigou-{observe,control}.log；最终交付另存版本化汇总。

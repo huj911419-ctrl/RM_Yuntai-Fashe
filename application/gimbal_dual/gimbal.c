@@ -9,10 +9,12 @@
 static DualRuntime_s runtime;
 static DualRuntimeStatus_s published;
 static ControlRecorder_s recorder;
+static bool recorder_armed;
 
 bool GimbalInit(uint32_t now)
 {
     ControlRecorderInit(&recorder);
+    recorder_armed = false;
     DualRuntimeConfig_s config = GimbalHardwareConfig();
     bool commissioned = DualRuntimeInit(&runtime, &config, DualPortSendBatch, NULL, now);
     bool port = DualPortInit(BENCH_ENABLE_YAW || BENCH_ENABLE_PITCH, BENCH_ENABLE_REMOTE,
@@ -78,8 +80,11 @@ void GimbalTask(void)
     }
     uint32_t lock = ControlPlatformEnter();
     published = runtime.status;
-    /* Startup CONFIG is expected while uncommissioned; other new faults freeze. */
-    ControlRecorderPush(&recorder, &sample, sample.fault & ~DUAL_FAULT_CONFIG);
+    /* Boot calibration/missing input must not consume the one-shot fault ring.
+     * Arming is diagnostic only; it never changes actuator authorization. */
+    if (sample.fault == 0U && runtime.status.attitude_valid_for_control && runtime.status.remote.valid)
+        recorder_armed = true;
+    ControlRecorderPush(&recorder, &sample, recorder_armed ? sample.fault & ~DUAL_FAULT_CONFIG : 0U);
     ControlPlatformExit(lock);
     RuntimeEventsObserve(RUNTIME_DUAL_CONFIG, runtime.status.configuration_valid);
     RuntimeEventsObserve(RUNTIME_DUAL_FAULT, runtime.status.control.fault);
