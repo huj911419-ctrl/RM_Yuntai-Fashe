@@ -9,6 +9,7 @@ get_filename_component(REPO "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 # This library deliberately has NO vendor, HAL, CMSIS or RTOS include paths.
 # A hardware dependency in a portable component must fail this build.
 add_library(portable_control STATIC
+    ${REPO}/module/control_recorder/control_recorder.c
     ${REPO}/module/control_authority/control_authority.c
     ${REPO}/module/parameter_store/parameter_store.c
     ${REPO}/application/parameters/friction_profile.c
@@ -28,6 +29,7 @@ add_library(portable_control STATIC
 target_sources(portable_control PRIVATE ${REPO}/application/friction_bench/friction_log_stats.c)
 target_include_directories(portable_control PUBLIC ${REPO}/module/motor/dji_speed_group)
 target_include_directories(portable_control PUBLIC
+    ${REPO}/module/control_recorder
     ${REPO}/module/control_authority
     ${REPO}/module/parameter_store
     ${REPO}/application/parameters
@@ -78,6 +80,7 @@ function(control_test name)
 endfunction()
 
 control_test(gimbal_servo ${REPO}/tests/gimbal_dual/test_servo.c)
+control_test(control_recorder ${REPO}/tests/recorder/test_recorder.c)
 control_test(dual_gimbal ${REPO}/tests/gimbal_dual/test_dual.c)
 target_include_directories(dual_gimbal PRIVATE ${REPO}/application/gimbal_dual)
 control_test(dual_gimbal_inputs ${REPO}/tests/gimbal_dual/test_inputs.c)
@@ -223,6 +226,8 @@ foreach(name diagnostics friction_configured friction_unconfigured runtime_histo
 endforeach()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME hardware_record_checker COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/recorder/test_profile.py)
+add_test(NAME recorder_tools COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/recorder/test_recording.py)
 add_test(NAME offline_report COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/build_system/test_verify_offline.py)
 add_test(NAME gimbal_metrics COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/gimbal_dual/test_metrics.py)
 add_test(NAME profile_client COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/parameters/test_profiles.py)
@@ -300,6 +305,7 @@ feature_test(dual_imu_raw dual_imu_application BENCH_ENABLE_ATTITUDE=0)
 feature_test(dual_imu_off dual_imu_application BENCH_ENABLE_IMU=0)
 
 control_test(dual_usb_diagnostics ${REPO}/tests/diagnostics/test_dual_diagnostics.c
+    ${REPO}/application/gimbal_dual/record_diagnostics.c
     ${REPO}/application/gimbal_dual/dual_diagnostics.c ${REPO}/application/gimbal_dual/hardware_config.c
     ${REPO}/application/diagnostics/diagnostics.c ${REPO}/application/runtime/runtime_events.c)
 target_include_directories(dual_usb_diagnostics PRIVATE ${REPO}/application ${REPO}/application/gimbal_dual

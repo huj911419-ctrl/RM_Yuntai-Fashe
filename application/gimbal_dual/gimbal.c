@@ -8,9 +8,11 @@
 
 static DualRuntime_s runtime;
 static DualRuntimeStatus_s published;
+static ControlRecorder_s recorder;
 
 bool GimbalInit(uint32_t now)
 {
+    ControlRecorderInit(&recorder);
     DualRuntimeConfig_s config = GimbalHardwareConfig();
     bool commissioned = DualRuntimeInit(&runtime, &config, DualPortSendBatch, NULL, now);
     bool port = DualPortInit(BENCH_ENABLE_YAW || BENCH_ENABLE_PITCH, BENCH_ENABLE_REMOTE,
@@ -56,8 +58,28 @@ void GimbalTask(void)
     }
     TransportFaults();
     DualRuntimeStep(&runtime, ControlPlatformNowMs());
+    ControlRecordSample_s sample = {.time_ms = runtime.status.control.sample_ms,
+        .reference_id = runtime.feedback.reference_id, .fault = runtime.status.control.fault,
+        .mode = (uint8_t)runtime.status.control.mode, .enabled_mask = runtime.status.control.enabled_mask,
+        .running_mask = runtime.status.motor_running_mask};
+    if (runtime.status.attitude_valid_for_control &&
+        sample.time_ms - runtime.feedback.attitude_ms <= runtime.config.control.imu_timeout_ms)
+        sample.flags |= CONTROL_RECORD_VALID;
+    for (unsigned i = 0U; i < 2U; ++i)
+    {
+        sample.axis[i] = (ControlRecordAxis_s){
+            .target_rad = (float)runtime.status.control.reference[i].angle_rad,
+            .measured_rad = (float)runtime.feedback.angle_rad[i],
+            .reference_rate_rad_s = runtime.status.control.reference[i].rate_rad_s,
+            .measured_rate_rad_s = runtime.feedback.rate_rad_s[i],
+            .torque_nm = runtime.status.control.axis[i].torque_nm,
+            .integral_nm = runtime.status.control.axis[i].integral_nm,
+            .saturated = runtime.status.control.axis[i].saturated};
+    }
     uint32_t lock = ControlPlatformEnter();
     published = runtime.status;
+    /* Startup CONFIG is expected while uncommissioned; other new faults freeze. */
+    ControlRecorderPush(&recorder, &sample, sample.fault & ~DUAL_FAULT_CONFIG);
     ControlPlatformExit(lock);
     RuntimeEventsObserve(RUNTIME_DUAL_CONFIG, runtime.status.configuration_valid);
     RuntimeEventsObserve(RUNTIME_DUAL_FAULT, runtime.status.control.fault);
@@ -65,6 +87,22 @@ void GimbalTask(void)
     RuntimeEventsObserve(RUNTIME_DUAL_ON, runtime.status.motor_on_mask);
     RuntimeEventsObserve(RUNTIME_DUAL_YAW_STAGE, runtime.status.drive_state[0]);
     RuntimeEventsObserve(RUNTIME_DUAL_PITCH_STAGE, runtime.status.drive_state[1]);
+}
+
+void GimbalRecordInfo(ControlRecordInfo_s *out)
+{
+    if (out == NULL) return;
+    uint32_t lock = ControlPlatformEnter();
+    *out = recorder.info;
+    ControlPlatformExit(lock);
+}
+
+bool GimbalRecordRead(uint32_t sequence, ControlRecordSample_s *out)
+{
+    uint32_t lock = ControlPlatformEnter();
+    bool ok = ControlRecorderRead(&recorder, sequence, out);
+    ControlPlatformExit(lock);
+    return ok;
 }
 
 void GimbalGetStatus(DualRuntimeStatus_s *out)

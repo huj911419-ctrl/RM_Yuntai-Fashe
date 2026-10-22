@@ -1,6 +1,7 @@
 /* Real USB parser, report queue and gimbal-only commands. No actuator stub needed:
  * linking succeeds without ANY motor send/enable/calibrate/queue-pop function. */
 #include "dual_diagnostics.h"
+#include "control_recorder.h"
 #include "diagnostics.h"
 #include "dual_gimbal_port.h"
 #include "gimbal_imu.h"
@@ -15,6 +16,9 @@
 #include <stdio.h>
 #include <string.h>
 
+static ControlRecorder_s recorder;
+void GimbalRecordInfo(ControlRecordInfo_s *out) { *out = recorder.info; }
+bool GimbalRecordRead(uint32_t seq, ControlRecordSample_s *out) { return ControlRecorderRead(&recorder, seq, out); }
 static DualRuntimeStatus_s fixture;
 static GimbalImuStatus_s imu;
 static DualPortStats_s port;
@@ -114,6 +118,7 @@ static void Query(const char *query)
 
 int main(void)
 {
+    ControlRecorderInit(&recorder);
     fixture.configuration = GimbalHardwareConfig();
     fixture.configuration_valid = false;
     fixture.control.fault = DUAL_FAULT_CONFIG;
@@ -126,6 +131,15 @@ int main(void)
     assert(strstr(output, "profile=gimbal_observe"));
     assert(strstr(output, "GIMBAL_ONLY") && strstr(output, "friction=SEPARATE_FIRMWARE"));
     Query("stream off");
+    Query("record");
+    assert(strstr(output, "schema=1 first=1 next=1"));
+    ControlRecordSample_s sample = {.time_ms = 10U, .flags = CONTROL_RECORD_VALID};
+    ControlRecorderPush(&recorder, &sample, 0U);
+    Query("record 1");
+    assert(strstr(output, "[rec_axis] seq=1 axis=1") && strstr(output, "flags=7"));
+    assert(strstr(output, "start=1 complete=1"));
+    Query("record 4294967296");
+    assert(strstr(output, "unknown command"));
     Query("check");
     assert(strstr(output, "OUTPUT_BUILD") && strstr(output, "UNCOMMISSIONED") && strstr(output, "IMU_MOUNT"));
     assert(strstr(output, "end gimbal check complete=1"));

@@ -27,3 +27,5 @@ IRQ 与任务用同一 modulo-2^32 毫秒时钟；队列溢出清弃该批输入
 双轴的必要遥控授权和故障保护始终生效，没有编译旁路开关。
 
 USB 使用独立 `gimbal_observe` / `gimbal_controlled` 身份，日志标记 `GIMBAL_ONLY`；与摩擦轮分别调试、分别留证，最后再联合。详见 [排障手册](../../docs/gimbal/usb-troubleshooting.md)。CAN IRQ 额外保存最多 8 个不同 ID 的原始帧，诊断只复制缓存，不消耗控制队列、不清控制故障、不发探测帧。
+
+连续数据/故障冻结、USB 分页导出、PC 分析和硬件记录检查见 [记录器工具](../../docs/gimbal/recorder.md)。

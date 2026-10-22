@@ -158,9 +158,26 @@ int main(void)
     assert(status.feedback_count[0] > 100U && status.feedback_count[1] > 100U);
     assert(v.motor[0].angle > 0.15 && v.motor[1].angle > 0.05 && v.torque_frames > 1000U);
     assert(event_count == 2500U * 6U);
+    ControlRecordInfo_s info;
+    GimbalRecordInfo(&info);
+    assert(info.count == CONTROL_RECORD_CAPACITY && !info.frozen);
+    ControlRecordSample_s last;
+    assert(GimbalRecordRead(info.next - 1U, &last) && last.running_mask == 3U);
+    assert(last.flags == (CONTROL_RECORD_VALID | CONTROL_RECORD_FINITE));
     faults = DUAL_PORT_OVERFLOW;
     GimbalTask();
     GimbalGetStatus(&status);
     assert(status.control.enabled_mask == 0U && (status.control.fault & DUAL_FAULT_TRANSPORT));
+    GimbalRecordInfo(&info);
+    assert(info.triggered && (info.trigger_fault & DUAL_FAULT_TRANSPORT));
+    assert(GimbalRecordRead(info.trigger_sequence, &last));
+    assert(last.fault & DUAL_FAULT_TRANSPORT);
+    for (unsigned n = 0U; n < 200U; ++n)
+    {
+        VirtualTick(&v);
+        if (v.now_ms % 2U == 0U) GimbalTask();
+    }
+    GimbalRecordInfo(&info);
+    assert(info.frozen);
     return 0;
 }

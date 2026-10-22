@@ -1,6 +1,7 @@
 /** @file dual_diagnostics.c
  * @brief Read-only USB troubleshooting for the independent dual gimbal. */
 #include "dual_diagnostics.h"
+#include "record_diagnostics.h"
 #include "gimbal.h"
 #include "gimbal_imu.h"
 #include "gimbal_imu_config.h"
@@ -325,9 +326,11 @@ void DualDiagnosticsReport(TextConsole_s *out, uint32_t now)
 
 bool DualDiagnosticsCommand(TextConsole_s *out, const char *line, uint32_t now)
 {
+    if (RecordDiagnosticsCommand(out, line)) return true;
     if (strcmp(line, "help") == 0)
     {
         TextConsolePrint(out, "[gimbal USB] check | rc | imu | can | motors | vision | faults | timing; all read-only");
+        TextConsolePrint(out, "[gimbal USB] record | record <sequence>: schema 1, four samples/page, read-only; reboot clears history");
         TextConsolePrint(out, "[gimbal USB] 云台与摩擦轮独立固件、独立调试；本固件无摩擦轮运行命令。");
         return true;
     }
