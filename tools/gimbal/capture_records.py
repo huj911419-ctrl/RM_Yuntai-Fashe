@@ -13,7 +13,7 @@ from usb_capture import Reader, CaptureError, PROFILES
 from gimbal.recording import fields, parse, analyze
 
 
-def collect(device, emit, seconds=0., clock=time.monotonic):
+def collect(device, emit, seconds=0., clock=time.monotonic, wait=time.sleep):
     reader = Reader(device, emit, clock)
     reader.synchronize()
     reader.send('stream off')
@@ -31,7 +31,11 @@ def collect(device, emit, seconds=0., clock=time.monotonic):
         reader.until(lambda s: s == f'[record_end] start={start} complete=1')
         lines = reader.lines[begin:]
         info = [fields(s) for s in lines if s.startswith('[record]')]
-        if len(info) != 1 or info[0].get('schema') != 1 or not 1 <= info[0].get('first', 0) <= info[0].get('next', 0) <= 0xffffffff:
+        required = {'schema', 'first', 'next', 'overwritten', 'frozen', 'trigger', 'fault', 'period_ms', 'post'}
+        if len(info) != 1 or not required <= info[0].keys():
+            raise CaptureError('incomplete recorder metadata')
+        meta = info[0]
+        if meta['schema'] != 1 or not 1 <= meta['first'] <= meta['next'] <= 0xffffffff or meta['next'] - meta['first'] > 256 or meta['frozen'] not in (0, 1) or not 0 <= meta['post'] <= 16 or meta['period_ms'] != 10 or any(v < 0 for v in meta.values()):
             raise CaptureError('invalid recorder metadata')
         if any('[record_missing]' in s for s in lines):
             raise CaptureError('ring overwritten during export; incomplete recording')
@@ -53,6 +57,7 @@ def collect(device, emit, seconds=0., clock=time.monotonic):
         elif not seconds or info['frozen'] or clock() >= deadline:
             break
         else:
+            wait(0.005)  # Bound idle polling without changing the board sampling clock.
             info = query('record', 0)
             if info['first'] > sequence or info['next'] < sequence:
                 raise CaptureError('recorder overwritten/reset during live capture')

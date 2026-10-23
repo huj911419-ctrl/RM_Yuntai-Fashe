@@ -9,7 +9,10 @@ import re
 
 
 def fields(line):
-    return {key: int(value) for key, value in re.findall(r'\b([a-z_]+)=(-?\d+)\b', line)}
+    pairs = re.findall(r'\b([a-z_]+)=(-?\d+)(?=\s|$)', line)
+    values = {key: int(value) for key, value in pairs}
+    if len(values) != len(pairs): raise ValueError('duplicate numeric field')
+    return values
 
 
 def parse(text):
@@ -27,7 +30,7 @@ def parse(text):
             infos.append(f)
         elif '[record_end]' in line:
             end = fields(line)
-            if not page_open or end.get('complete') != 1 or 'start' not in end or not 0 <= page_samples <= 4 or (end['start'] == 0 and page_samples):
+            if not page_open or end.get('complete') != 1 or end.get('start', -1) < 0 or not 0 <= page_samples <= 4 or (end['start'] == 0 and page_samples):
                 raise ValueError('invalid page completion marker')
             page_open = False
         elif '[rec]' in line:

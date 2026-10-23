@@ -8,13 +8,17 @@
 
 static DualRuntime_s runtime;
 static DualRuntimeStatus_s published;
+#if BENCH_ENABLE_USB
 static ControlRecorder_s recorder;
 static bool recorder_armed;
+#endif
 
 bool GimbalInit(uint32_t now)
 {
+#if BENCH_ENABLE_USB
     ControlRecorderInit(&recorder);
     recorder_armed = false;
+#endif
     DualRuntimeConfig_s config = GimbalHardwareConfig();
     bool commissioned = DualRuntimeInit(&runtime, &config, DualPortSendBatch, NULL, now);
     bool port = DualPortInit(BENCH_ENABLE_YAW || BENCH_ENABLE_PITCH, BENCH_ENABLE_REMOTE,
@@ -60,6 +64,7 @@ void GimbalTask(void)
     }
     TransportFaults();
     DualRuntimeStep(&runtime, ControlPlatformNowMs());
+#if BENCH_ENABLE_USB
     ControlRecordSample_s sample = {.time_ms = runtime.status.control.sample_ms,
         .reference_id = runtime.feedback.reference_id, .fault = runtime.status.control.fault,
         .mode = (uint8_t)runtime.status.control.mode, .enabled_mask = runtime.status.control.enabled_mask,
@@ -78,13 +83,16 @@ void GimbalTask(void)
             .integral_nm = runtime.status.control.axis[i].integral_nm,
             .saturated = runtime.status.control.axis[i].saturated};
     }
+#endif
     uint32_t lock = ControlPlatformEnter();
     published = runtime.status;
+#if BENCH_ENABLE_USB
     /* Boot calibration/missing input must not consume the one-shot fault ring.
      * Arming is diagnostic only; it never changes actuator authorization. */
     if (sample.fault == 0U && runtime.status.attitude_valid_for_control && runtime.status.remote.valid)
         recorder_armed = true;
     ControlRecorderPush(&recorder, &sample, recorder_armed ? sample.fault & ~DUAL_FAULT_CONFIG : 0U);
+#endif
     ControlPlatformExit(lock);
     RuntimeEventsObserve(RUNTIME_DUAL_CONFIG, runtime.status.configuration_valid);
     RuntimeEventsObserve(RUNTIME_DUAL_FAULT, runtime.status.control.fault);
@@ -97,18 +105,28 @@ void GimbalTask(void)
 void GimbalRecordInfo(ControlRecordInfo_s *out)
 {
     if (out == NULL) return;
+#if BENCH_ENABLE_USB
     uint32_t lock = ControlPlatformEnter();
     *out = recorder.info;
     out->trigger_ready = recorder_armed;
     ControlPlatformExit(lock);
+#else
+    *out = (ControlRecordInfo_s){.first = 1U, .next = 1U};
+#endif
 }
 
 bool GimbalRecordRead(uint32_t sequence, ControlRecordSample_s *out)
 {
+#if BENCH_ENABLE_USB
     uint32_t lock = ControlPlatformEnter();
     bool ok = ControlRecorderRead(&recorder, sequence, out);
     ControlPlatformExit(lock);
     return ok;
+#else
+    (void)sequence;
+    (void)out;
+    return false;
+#endif
 }
 
 void GimbalGetStatus(DualRuntimeStatus_s *out)

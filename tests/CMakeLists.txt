@@ -296,6 +296,7 @@ control_test(dual_task_integration ${REPO}/tests/virtual_gimbal/test_task.c
     ${REPO}/tests/imu/fake_bmi088.c)
 target_include_directories(dual_task_integration PRIVATE ${REPO}/application ${REPO}/application/gimbal_dual ${REPO}/application/runtime ${REPO}/bsp/control_platform
     ${REPO}/bsp/dual_gimbal_port ${REPO}/tests/imu)
+feature_test(dual_task_usb_off dual_task_integration BENCH_ENABLE_USB=0)
 control_test(dual_hardware_profile ${REPO}/tests/virtual_gimbal/test_hardware_profile.c
     ${REPO}/application/gimbal_dual/hardware_config.c)
 target_include_directories(dual_hardware_profile PRIVATE ${REPO}/application ${REPO}/application/gimbal_dual)

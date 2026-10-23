@@ -1,5 +1,6 @@
 /* Executes the REAL STM32 GimbalTask with queued mock board IO and real plant. */
 #include "gimbal.h"
+#include "bench_features.h"
 #include "gimbal_imu.h"
 #include "dual_gimbal_port.h"
 #include "virtual_hardware.h"
@@ -160,15 +161,21 @@ int main(void)
     assert(event_count == 2500U * 6U);
     ControlRecordInfo_s info;
     GimbalRecordInfo(&info);
-    assert(info.count == CONTROL_RECORD_CAPACITY && !info.frozen);
     ControlRecordSample_s last;
+#if BENCH_ENABLE_USB
+    assert(info.count == CONTROL_RECORD_CAPACITY && !info.frozen);
     assert(GimbalRecordRead(info.next - 1U, &last) && last.running_mask == 3U);
     assert(last.flags == (CONTROL_RECORD_VALID | CONTROL_RECORD_FINITE));
+    assert(info.trigger_ready);
+#else
+    assert(info.count == 0U && !info.trigger_ready && !GimbalRecordRead(1U, &last));
+#endif
     faults = DUAL_PORT_OVERFLOW;
     GimbalTask();
     GimbalGetStatus(&status);
     assert(status.control.enabled_mask == 0U && (status.control.fault & DUAL_FAULT_TRANSPORT));
     GimbalRecordInfo(&info);
+#if BENCH_ENABLE_USB
     assert(info.triggered && (info.trigger_fault & DUAL_FAULT_TRANSPORT));
     assert(GimbalRecordRead(info.trigger_sequence, &last));
     assert(last.fault & DUAL_FAULT_TRANSPORT);
@@ -179,5 +186,8 @@ int main(void)
     }
     GimbalRecordInfo(&info);
     assert(info.frozen);
+#else
+    assert(info.count == 0U && !info.triggered);
+#endif
     return 0;
 }

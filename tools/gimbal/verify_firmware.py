@@ -44,6 +44,7 @@ def main():
         stem = build / f'Meta-Embedded-NG-{robot}'
         elf = ROOT / stem.with_suffix('.elf')
         symbols = subprocess.check_output([str(tool_dir / 'arm-none-eabi-nm'), str(elf)], text=True)
+        assert not re.search(r'\b(?:FeederControlInit|FeederControlStep|FirePermissionInit|FirePermissionStep|VirtualFeederTick)\b', symbols), f'offline-only feeder/permission code linked into {name}'
         disassembly = subprocess.check_output([str(tool_dir / 'arm-none-eabi-objdump'), '-d', str(elf)], text=True)
         if robot.startswith('gimbal_'):
             def body(symbol):
@@ -58,7 +59,7 @@ def main():
                 assert '<HAL_FDCAN_AddMessageToTxFifoQ>' not in body('DualPortSendBatch')
                 assert not re.search(r'\bHAL_FDCAN_AddMessageToTxFifoQ\b', symbols)
             if name == 'observe_all_off':
-                assert not re.search(r'\b(?:MX_USB_DEVICE_Init|GimbalImuTask)\b', symbols)
+                assert not re.search(r'\b(?:MX_USB_DEVICE_Init|GimbalImuTask|ControlRecorderPush)\b', symbols)
         artifacts = {}
         for suffix in ('.elf', '.hex', '.bin'):
             path = ROOT / stem.with_suffix(suffix)
