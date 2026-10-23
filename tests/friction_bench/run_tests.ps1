@@ -6,6 +6,7 @@ try {
     New-Item -ItemType Directory -Force -Path 'build/friction_bench_tests' | Out-Null
     $sources = @('tests/friction_bench/test_friction.c', 'application/friction_bench/friction.c',
         'module/friction_recorder/friction_recorder.c',
+        'application/friction_bench/friction_record_diagnostics.c', 'module/text_console/text_console.c',
         'application/parameters/friction_profile.c', 'application/parameters/friction_profile_service.c',
         'module/loop_stats/loop_stats.c', 'module/event_history/event_history.c', 'application/runtime/runtime_events.c',
         'application/friction_bench/friction_control.c', 'application/friction_bench/friction_monitor.c',
@@ -14,6 +15,7 @@ try {
         'bsp/control_platform/control_platform.c', 'module/vofa/vofa.c', 'application/friction_bench/friction_debug.c')
     $flags = @('-std=c11', '-Wall', '-Wextra', '-Wno-unused-function', '-Wno-unused-variable',
         '-Imodule/friction_recorder',
+        '-Imodule/text_console',
         '-Iapplication/parameters',
         '-Imodule/loop_stats', '-Imodule/event_history', '-Iapplication/runtime',
         '-Itests/friction_bench/stubs', '-Iapplication/friction_bench', '-Imodule/motor/DJImotor',

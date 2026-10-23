@@ -46,6 +46,8 @@ typedef struct
 {
     DJI_Motor_Measure_s measure;
     uint32_t last_rx_ms;
+    uint32_t rx_count, rejected_count; /* Modulo 2^32; delivered callback frames only. */
+    int16_t raw_rpm, raw_current;      /* Unfiltered, physical motor direction. */
     uint8_t valid;
 } DJI_Motor_Feedback_s;
 
@@ -71,6 +73,8 @@ typedef struct
     uint32_t feed_cnt;
     float dt;
     uint32_t last_rx_ms;
+    uint32_t rx_count, rejected_count;
+    int16_t raw_rpm, raw_current;
     uint8_t feedback_valid;
 } DJIMotorInstance;
 
@@ -120,7 +124,10 @@ void DJIMotorControl();
  * Enqueue success is not proof of delivery. Caller owns freshness and group stop.
  * Existing robot builds continue to call DJIMotorControl(). */
 uint8_t DJIMotorControlGuarded(void);
-/** Copy feedback and its timestamp atomically against the CAN ISR. */
+/** Copy filtered and latest unfiltered feedback, callback counters and ms time
+ * atomically against the CAN ISR. Bad length/encoder frames increment rejected
+ * count only. Counts wrap modulo 2^32 and cannot detect losses before the callback.
+ * feed_cnt remains the DWT timing anchor, not a frame counter. */
 void DJIMotorGetFeedback(const DJIMotorInstance *motor, DJI_Motor_Feedback_s *feedback);
 
 /**

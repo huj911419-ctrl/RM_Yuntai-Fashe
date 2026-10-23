@@ -1,6 +1,7 @@
 #include "../../application/bench_features.h"
 #include "friction.h"
 #include "friction_record.h"
+#include "friction_record_diagnostics.h"
 #include "friction_debug.h"
 #include "friction_profile_service.h"
 #include "dji_motor.h"
@@ -505,8 +506,111 @@ static void TestScope(bool manual)
     assert(info.next==next);
     puts("PASS real FrictionTask recorder: startup arming, raw timestamps, one-way freeze, authorization unchanged");
 }
+static uint32_t TraceSession(void *context) { (void)context; return 1U; }
+static size_t TraceRead(void *context,uint8_t *bytes,size_t capacity,bool *lost)
+{ (void)context; (void)bytes; (void)capacity; *lost=false; return 0U; }
+static bool TraceWrite(void *context,const uint8_t *bytes,size_t size)
+{ return fwrite(bytes,1U,size,context)==size; }
+static void TraceCommand(void *context,const char *line,uint32_t time)
+{ (void)context; (void)line; (void)time; assert(0 && "file fixture never sends commands"); }
+static void ExportScope(const char *path)
+{
+    FILE *file=fopen(path,"wb"); assert(file!=NULL);
+    fputs("# SIMULATED CAN CALLBACKS: production task and formatter, no physical hardware.\n",file);
+    TextConsole_s console;
+    TextConsolePort_s port={.context=file,.session=TraceSession,.read=TraceRead,.write=TraceWrite};
+    assert(TextConsoleInit(&console,&port,TraceCommand,NULL));
+    TextConsolePoll(&console,now_ms);
+    FrictionRecordInfo_s info; FrictionRecordInfo(&info);
+    assert(info.frozen && info.count==3U);
+    for (uint32_t seq=info.first;seq<info.next;seq+=2U)
+    {
+        char command[32]; snprintf(command,sizeof(command),"scope %lu",(unsigned long)seq);
+        assert(FrictionRecordCommand(&console,command));
+        for (unsigned i=0U;i<100U && TextConsolePending(&console);++i) TextConsolePoll(&console,now_ms);
+        assert(!TextConsolePending(&console) && console.dropped_lines==0U);
+    }
+    assert(fclose(file)==0);
+}
+static void TestFeedbackDiagnostics(const char *path)
+{
+    now_ms=99U;
+    assert(FrictionInit() && registered==3U);
+    assert(FrictionSelectSource(FRICTION_SOURCE_RTT)==FRICTION_SUBMIT_ACCEPTED);
+    Friction_Command_s off={0},run={.enable_mask=7U,.target_rpm={300,300,300}};
+    now_ms=100U;
+    for (unsigned i=0U;i<3U;++i) Feed(i,i==1U?-1000:1000,25U);
+    FrictionSubmit(&off); FrictionTask();
+    FrictionRecordSample_s sample;
+    assert(FrictionRecordRead(1U,&sample));
+    assert(sample.wheel[0].rx_count==1U && fabsf(sample.wheel[0].measured_rpm-850.f)<.001f);
+    /* Four additional frames share exactly the same HAL millisecond. */
+    for (unsigned n=0U;n<4U;++n)
+        for (unsigned i=0U;i<3U;++i) Feed(i,i==1U?-1000:1000,25U);
+    instances[0].rx_len=3U; Feed(0,0,25U); instances[0].rx_len=8U;
+    Tick(); assert(FrictionRecordRead(2U,&sample));
+    assert(sample.wheel[0].rx_count==5U && sample.wheel[0].rejected_count==1U);
+    assert(sample.wheel[0].feedback_ms==100U && !(sample.wheel[0].flags & FR_RECORD_RX_CHANGED));
+    assert(sample.wheel[1].raw_rpm==-1000 && sample.wheel[1].direction==-1);
+    assert(fabsf(sample.wheel[1].measured_rpm-999.9241f)<.002f);
+    assert(FrictionRecordRequestFreeze()); Tick();
+    if (path!=NULL) ExportScope(path);
+
+    DJIMotorInstance *motor=instances[0].id;
+    DJI_Motor_Feedback_s before,after;
+    DJIMotorGetFeedback(motor,&before);
+    /* Every invalid DLC representable by this CAN adapter is rejected. */
+    for (unsigned len=0U;len<=255U;++len)
+    {
+        if (len==8U) continue;
+        instances[0].rx_len=(uint8_t)len; Feed(0,123,255U);
+    }
+    instances[0].rx_len=8U;
+    for (unsigned ecd=8192U;ecd<=65535U;++ecd)
+    {
+        instances[0].rx_buff[0]=(uint8_t)(ecd>>8); instances[0].rx_buff[1]=(uint8_t)ecd;
+        Feed(0,123,255U);
+    }
+    DJIMotorGetFeedback(motor,&after);
+    assert(after.rejected_count-before.rejected_count==57599U && after.rx_count==before.rx_count);
+    assert(after.last_rx_ms==before.last_rx_ms && after.measure.speed_aps==before.measure.speed_aps);
+    assert(after.raw_rpm==before.raw_rpm && after.measure.temperature==before.measure.temperature);
+    instances[0].rx_buff[0]=instances[0].rx_buff[1]=0U;
+    /* Exhaustive signed wire decoding, preserving the existing smoothing equation. */
+    for (unsigned bits=0U;bits<=65535U;++bits)
+    {
+        uint16_t iq=(uint16_t)(65535U-bits);
+        instances[0].rx_buff[4]=(uint8_t)(iq>>8); instances[0].rx_buff[5]=(uint8_t)iq;
+        int16_t rpm=(int16_t)(bits>=32768U?(int32_t)bits-65536:(int32_t)bits);
+        int16_t current=(int16_t)(iq>=32768U?(int32_t)iq-65536:(int32_t)iq);
+        float expected=(1.f-SPEED_SMOOTH_COEF)*motor->measure.speed_aps+6.f*SPEED_SMOOTH_COEF*(float)rpm;
+        Feed(0,rpm,25U); DJIMotorGetFeedback(motor,&after);
+        assert(after.raw_rpm==rpm && after.raw_current==current && after.measure.ecd==0U);
+        assert(fabsf(after.measure.speed_aps-expected)<.05f);
+    }
+    assert(after.rx_count-before.rx_count==65536U);
+    /* Independent modulo counters must not overwrite the DWT delta-time anchor. */
+    motor->rx_count=UINT32_MAX; motor->rejected_count=UINT32_MAX;
+    Feed(0,0,25U); instances[0].rx_len=7U; Feed(0,0,25U); instances[0].rx_len=8U;
+    DJIMotorGetFeedback(motor,&after);
+    assert(after.valid && after.rx_count==0U && after.rejected_count==0U);
+    assert(motor->feed_cnt==now_ms);
+    FeedAll(); FrictionSubmit(&off); Tick(); FrictionSubmit(&run); Tick();
+    assert(Status().enabled_mask==7U);
+    /* Bad encoder packets cannot keep a running motor online. Recovery needs a new OFF. */
+    instances[0].rx_buff[0]=32U;
+    for (unsigned i=0U;i<51U;++i) { FeedAll(); FrictionSubmit(&run); Tick(); }
+    assert((Status().fault & FRICTION_FAULT_OFFLINE) && Status().enabled_mask==0U);
+    instances[0].rx_buff[0]=0U;
+    FeedAll(); FrictionSubmit(&run); Tick(); assert(Status().enabled_mask==0U);
+    FrictionSubmit(&off); Tick(); FeedAll(); FrictionSubmit(&run); Tick();
+    assert(Status().enabled_mask==7U);
+    puts("RX diagnostics: 65536 signed patterns, 57599 malformed frames, same-ms burst 4, counter wrap, stale fault and explicit rearm passed");
+}
 int main(int argc,char **argv)
 {
+    if ((argc==2 && strcmp(argv[1],"--rx-feedback")==0) || (argc==3 && strcmp(argv[1],"--rx-sample")==0))
+    { TestFeedbackDiagnostics(argc==3?argv[2]:NULL); return 0; }
     if (argc==2 && (strcmp(argv[1],"--scope-fault")==0 || strcmp(argv[1],"--scope-manual")==0))
     { TestScope(strcmp(argv[1],"--scope-manual")==0); return 0; }
     TestControlEdges();
@@ -544,6 +648,17 @@ int main(int argc,char **argv)
         assert(Status().enabled_mask == BENCH_FRICTION_MASK);
         Friction_Telemetry_s snapshot;
         FrictionGetTelemetry(&snapshot);
+        if (BENCH_ENABLE_USB && BENCH_FRICTION_ACTIVE)
+        {
+            FrictionRecordInfo_s info; FrictionRecordSample_s record;
+            FrictionRecordInfo(&info); assert(FrictionRecordRead(info.next-1U,&record));
+            for (unsigned i=0U;i<3U;++i)
+            {
+                bool selected=(BENCH_FRICTION_MASK & (1U<<i))!=0U;
+                assert(record.wheel[i].rx_count==(selected?20U:0U));
+                assert(record.wheel[i].direction==(selected?(i==1U?-1:1):0));
+            }
+        }
         if (BENCH_FRICTION_ACTIVE)
         {
             assert(sent > 0U);

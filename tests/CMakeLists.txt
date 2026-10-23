@@ -220,6 +220,7 @@ foreach(variant configured unconfigured)
     set(name friction_${variant})
     add_executable(${name}
         ${REPO}/tests/friction_bench/test_friction.c
+        ${REPO}/application/friction_bench/friction_record_diagnostics.c
         ${REPO}/application/friction_bench/friction.c
         ${REPO}/application/friction_bench/friction_usb_command.c
         ${REPO}/application/friction_bench/friction_debug.c
@@ -255,7 +256,8 @@ endforeach()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME friction_log_analyzer COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/friction_analysis/test_analyzer.py $<TARGET_FILE:friction_usb_log>)
-add_test(NAME friction_scope_tools COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/friction_recorder/test_scope.py $<TARGET_FILE:friction_usb_log>)
+add_test(NAME friction_scope_tools COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/friction_recorder/test_scope.py $<TARGET_FILE:friction_usb_log> $<TARGET_FILE:friction_configured>)
+add_test(NAME friction_rx_feedback COMMAND friction_configured --rx-feedback)
 add_test(NAME vision_offline_tool COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/vision/test_vision_tool.py $<TARGET_FILE:vision_replay>)
 add_test(NAME hardware_record_checker COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/recorder/test_profile.py)
 add_test(NAME recorder_tools COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/recorder/test_recording.py)

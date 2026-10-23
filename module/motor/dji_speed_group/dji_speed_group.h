@@ -33,6 +33,10 @@ typedef struct
     uint8_t temperature_c;
     uint8_t valid;
     uint32_t last_rx_ms;
+    uint32_t rx_count, rejected_count; /* Accepted/rejected callback frames, modulo 2^32. */
+    int16_t raw_rpm, raw_current;      /* Before smoothing; physical direction. */
+    uint16_t encoder;                 /* Raw single-turn count 0..8191; NOT a calibrated angle. */
+    int8_t direction;                 /* Multiply raw RPM by this for logical RPM. */
 } DjiSpeedFeedback_s;
 
 typedef struct

@@ -155,7 +155,15 @@ static void DecodeDJIMotor(CANInstance *_instance)
     DJIMotorInstance *motor = (DJIMotorInstance *)_instance->id;
     DJI_Motor_Measure_s *measure = &motor->measure; // measure要多次使用,保存指针减小访存开销
 
-    if (_instance->rx_len != 8) return;
+    if (_instance->rx_len != 8 || (((uint32_t)rxbuff[0] << 8) | rxbuff[1]) > 8191U)
+    {
+        ++motor->rejected_count;
+        return; /* Invalid data cannot renew feedback freshness or enter the filter. */
+    }
+    uint16_t rpm_bits = (uint16_t)rxbuff[2] << 8 | rxbuff[3];
+    uint16_t current_bits = (uint16_t)rxbuff[4] << 8 | rxbuff[5];
+    motor->raw_rpm = (int16_t)(rpm_bits >= 32768U ? (int32_t)rpm_bits - 65536 : rpm_bits);
+    motor->raw_current = (int16_t)(current_bits >= 32768U ? (int32_t)current_bits - 65536 : current_bits);
 
     // DaemonReload(motor->daemon);
     motor->dt = DWT_GetDeltaT(&motor->feed_cnt);
@@ -165,9 +173,9 @@ static void DecodeDJIMotor(CANInstance *_instance)
     measure->ecd = ((uint16_t)rxbuff[0]) << 8 | rxbuff[1];
     measure->angle_single_round = ECD_ANGLE_COEF_DJI * (float)measure->ecd;
     measure->speed_aps = (1.0f - SPEED_SMOOTH_COEF) * measure->speed_aps +
-                         RPM_2_ANGLE_PER_SEC * SPEED_SMOOTH_COEF * (float)((int16_t)(rxbuff[2] << 8 | rxbuff[3]));
+                         RPM_2_ANGLE_PER_SEC * SPEED_SMOOTH_COEF * (float)motor->raw_rpm;
     measure->real_current = (1.0f - CURRENT_SMOOTH_COEF) * measure->real_current +
-                            CURRENT_SMOOTH_COEF * (float)((int16_t)(rxbuff[4] << 8 | rxbuff[5]));
+                            CURRENT_SMOOTH_COEF * (float)motor->raw_current;
     measure->temperature = rxbuff[6];
 
     // 多圈角度计算,前提是假设两次采样间电机转过的角度小于180°,自己画个图就清楚计算过程了
@@ -177,6 +185,7 @@ static void DecodeDJIMotor(CANInstance *_instance)
         measure->total_round++;
     measure->total_angle = measure->total_round * 360 + measure->angle_single_round;
     motor->last_rx_ms = HAL_GetTick();
+    ++motor->rx_count;
     motor->feedback_valid = 1;
 }
 
@@ -257,6 +266,10 @@ void DJIMotorGetFeedback(const DJIMotorInstance *motor, DJI_Motor_Feedback_s *fe
     __disable_irq();
     feedback->measure = motor->measure;
     feedback->last_rx_ms = motor->last_rx_ms;
+    feedback->rx_count = motor->rx_count;
+    feedback->rejected_count = motor->rejected_count;
+    feedback->raw_rpm = motor->raw_rpm;
+    feedback->raw_current = motor->raw_current;
     feedback->valid = motor->feedback_valid;
     __set_PRIMASK(primask);
 }

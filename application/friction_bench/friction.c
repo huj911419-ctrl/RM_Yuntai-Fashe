@@ -38,6 +38,8 @@ static uint32_t source_epoch;
 static uint8_t source_requires_off;
 #if BENCH_ENABLE_USB && BENCH_FRICTION_ACTIVE
 static FrictionRecorder_s recorder;
+/* Same atomic feedback read as this task's control input, never re-read at publication. */
+static DjiSpeedFeedback_s recorded_feedback[FRICTION_MOTOR_COUNT];
 #endif
 
 void FrictionRecordInfo(FrictionRecordInfo_s *info)
@@ -500,6 +502,13 @@ static void PublishTelemetry(uint8_t applied_tuning, const Friction_Tuning_s *tu
             .output_raw=sample.output[i], .p_raw=sample.p[i], .i_raw=sample.i[i], .d_raw=sample.d[i],
             .feedback_ms=feedback->last_rx_ms, .current_raw=feedback->current_raw,
             .temperature_c=feedback->temperature_c, .flags=feedback->valid?FR_RECORD_VALID:0U};
+        const DjiSpeedFeedback_s *rx=&recorded_feedback[i];
+        record.wheel[i].rx_count=rx->rx_count;
+        record.wheel[i].rejected_count=rx->rejected_count;
+        record.wheel[i].raw_rpm=rx->raw_rpm;
+        record.wheel[i].raw_current=rx->raw_current;
+        record.wheel[i].encoder=rx->encoder;
+        record.wheel[i].direction=rx->direction;
         if ((record.enabled & (1U<<i)) && sample.tuning.motor[i].current_limit>0.0f &&
             fabsf(sample.output[i])>=sample.tuning.motor[i].current_limit-1.0f)
             record.wheel[i].flags|=FR_RECORD_SAT;
@@ -581,6 +590,9 @@ void FrictionTask(void)
     {
         DjiSpeedFeedback_s sample;
         DjiSpeedGroupRead(&motors, motor_index[i], &sample);
+#if BENCH_ENABLE_USB && BENCH_FRICTION_ACTIVE
+        recorded_feedback[i] = sample;
+#endif
         feedback[i].rpm = sample.rpm;
         feedback[i].current_raw = sample.current_raw;
         feedback[i].temperature_c = sample.temperature_c;

@@ -29,7 +29,7 @@ bool FrictionRecordCommand(TextConsole_s *out, const char *line)
         TextConsolePrint(out,"[scope_freeze] accepted=%u diagnostic_only=1",FrictionRecordRequestFreeze());
     FrictionRecordInfo_s info; FrictionRecordInfo(&info);
     static const Friction_Control_Config_s config=FRICTION_CONTROL_CONFIG;
-    TextConsolePrint(out,"[scope] schema=1 available=%u first=%lu next=%lu frozen=%u manual=%u pending=%u trigger=%lu fault=%lu post=%u armed=%u",
+    TextConsolePrint(out,"[scope] schema=2 available=%u first=%lu next=%lu frozen=%u manual=%u pending=%u trigger=%lu fault=%lu post=%u armed=%u",
         info.available,(unsigned long)info.first,(unsigned long)info.next,info.frozen,info.manual,info.pending,
         (unsigned long)info.trigger_sequence,(unsigned long)info.trigger_fault,info.post_remaining,info.armed);
     TextConsolePrint(out,"[scope_units] rpm_scale=1000 raw_scale=1 period_ms=1 capacity=%u feedback_timeout_ms=%lu command_timeout_ms=%lu max_step_ms=%lu",
@@ -59,6 +59,9 @@ bool FrictionRecordCommand(TextConsole_s *out, const char *line)
                     (unsigned long)s.sequence,i+1U,(unsigned long)w->feedback_ms,Rpm(w->target_rpm),Rpm(w->reference_rpm),Rpm(w->measured_rpm),
                     Raw(w->output_raw),Raw(w->p_raw),Raw(w->i_raw),Raw(w->d_raw),w->current_raw,w->temperature_c,
                     w->flags|(exportable?16U:0U));
+                TextConsolePrint(out,"[fscope_rx] seq=%lu wheel=%u count=%lu reject=%lu ecd=%u rpm_raw=%d iq_raw=%d dir=%d",
+                    (unsigned long)s.sequence,i+1U,(unsigned long)w->rx_count,(unsigned long)w->rejected_count,
+                    w->encoder,w->raw_rpm,w->raw_current,w->direction);
             }
         }
     }

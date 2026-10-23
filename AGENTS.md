@@ -67,4 +67,6 @@ Recent history follows Conventional Commits: `feat:`, `fix:`, `chore:`, `doc:`, 
 - `module/feeder_control` 和 `module/fire_permission` 仍只供离线；单索引许可必须对应 SINGLE 和同一事务 ID，不能转成连续拨弹。实机裁判预算、电调/总线适配仍待开发与确认。
 - `module/shot_measurement` / `module/shot_tracker` 提供独立的双门测速与索引—光电通过关联，不进入正式固件；捕获时钟、传感器及迟到弹丸排空需实测。未确认出弹不能退款；数据恢复不能重新预留。契约见 `docs/feeder/shot-observation.md`。
 - `tools/friction/analyze_log.py` 只分析已保存的原始 USB 日志，不连接设备/发送命令；质量问题必须保留，采样触限比例不能当精确时长。`tools/offline/measurement_report.py` 重跑合成测量证据，`verify_portable_arm.py` 只生成离线模块 ARM 对象。
-- 摩擦轮 `scope` 使用 `module/friction_recorder`，正式 FrictionTask 拥有 256 条任务快照、故障后 64 条冻结；USB 关闭时裁掉 39,992 B 缓冲。`scope freeze` 只排队诊断冻结，不能停机、续租、重授权或清故障。`tools/friction/capture_scope.py` 默认只导出已冻结窗口，只有显式 --freeze 才请求冻结；不得把反馈时间戳变化当原始 CAN 帧数，详见 `docs/friction-scope.md`。
+- 摩擦轮 `scope` 使用 `module/friction_recorder`，正式 FrictionTask 拥有 256 条任务快照、故障后 64 条冻结；USB 关闭时裁掉 52,280 B 缓冲（schema=2）。`scope freeze` 只排队诊断冻结，不能停机、续租、重授权或清故障。`tools/friction/capture_scope.py` 默认只导出已冻结窗口，只有显式 --freeze 才请求冻结；不得把反馈时间戳变化当原始 CAN 帧数，详见 `docs/friction-scope.md`。
+
+- 摩擦轮 scope schema=2 保存同一次反馈读取中的滤波前 RPM/电流、编码器、方向及有效/拒收回调累计数；PC 兼容 schema=1。计数是模 2^32 的驱动回调数，不是 CAN 总线丢帧计数；中间帧值不逐帧保存。异常长度/编码器值不刷新在线时间，恢复仍需显式 OFF。验证见 `docs/offline/friction-rx-20261024.md`。

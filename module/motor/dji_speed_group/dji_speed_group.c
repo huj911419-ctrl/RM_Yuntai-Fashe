@@ -109,6 +109,12 @@ void DjiSpeedGroupRead(const DjiSpeedGroup_s *group, unsigned index, DjiSpeedFee
     feedback->temperature_c = sample.measure.temperature;
     feedback->valid = sample.valid;
     feedback->last_rx_ms = sample.last_rx_ms;
+    feedback->rx_count = sample.rx_count;
+    feedback->rejected_count = sample.rejected_count;
+    feedback->raw_rpm = sample.raw_rpm;
+    feedback->raw_current = sample.raw_current;
+    feedback->encoder = sample.measure.ecd;
+    feedback->direction = group->config[index].direction;
 }
 
 void DjiSpeedGroupGetOutput(const DjiSpeedGroup_s *group, unsigned index, DjiSpeedOutput_s *output)

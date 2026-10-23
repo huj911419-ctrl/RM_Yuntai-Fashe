@@ -246,7 +246,8 @@ int main(int argc, char **argv)
         FrictionRecordSample_s rec={.time_ms=100U+n,.sample_id=n+1U,.enabled=7U,.requested=7U,.online=7U,.step_ms=1U};
         for (unsigned i=0U;i<3U;++i)
             rec.wheel[i]=(FrictionRecordWheel_s){.feedback_ms=100U,.target_rpm=1000.f,.reference_rpm=1000.f,
-                .measured_rpm=999.125f,.output_raw=1234.f,.p_raw=1200.f,.i_raw=34.f,.flags=FR_RECORD_VALID};
+                .measured_rpm=999.125f,.output_raw=1234.f,.p_raw=1200.f,.i_raw=34.f,.flags=FR_RECORD_VALID,
+                .rx_count=5U,.raw_rpm=(i==1U)?-1000:1000,.raw_current=INT16_MIN,.encoder=8191U,.direction=(i==1U)?-1:1};
         FrictionRecorderPush(&scope_fixture,&rec,0U);
     }
     Send("scope freeze\n");
@@ -282,7 +283,9 @@ int main(int argc, char **argv)
             rec.wheel[i]=(FrictionRecordWheel_s){.feedback_ms=UINT32_MAX,.target_rpm=-2000000.f,
                 .reference_rpm=-2000000.f,.measured_rpm=NAN,.output_raw=-2000000000.f,
                 .p_raw=-2000000000.f,.i_raw=-2000000000.f,.d_raw=-2000000000.f,
-                .current_raw=INT16_MIN,.temperature_c=255,.flags=FR_RECORD_VALID};
+                .current_raw=INT16_MIN,.temperature_c=255,.flags=FR_RECORD_VALID,
+                .rx_count=UINT32_MAX,.rejected_count=UINT32_MAX,.raw_rpm=INT16_MIN,
+                .raw_current=INT16_MIN,.encoder=8191U,.direction=-1};
         FrictionRecorderPush(&scope_fixture,&rec,0U);
     }
     Send("scope 4294967293\n");

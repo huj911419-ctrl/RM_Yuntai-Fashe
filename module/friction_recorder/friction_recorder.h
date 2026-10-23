@@ -12,6 +12,10 @@ typedef struct
     uint32_t feedback_ms;
     int16_t current_raw;
     uint8_t temperature_c, flags;
+    uint32_t rx_count, rejected_count; /* Callback totals modulo 2^32, NOT bus loss counters. */
+    int16_t raw_rpm, raw_current; /* Latest unfiltered wire values in physical direction. */
+    uint16_t encoder;
+    int8_t direction;
 } FrictionRecordWheel_s;
 typedef struct
 {
@@ -37,7 +41,9 @@ typedef struct
 void FrictionRecorderInit(FrictionRecorder_s *recorder);
 /** At most one snapshot per ms, except an immediate fault edge. armed must only
  * be set after healthy startup. RX_CHANGED means a different ms timestamp,
- * NOT a count of received frames (multiple CAN frames can share that ms). */
+ * NOT a count of received frames (multiple CAN frames can share that ms).
+ * rx_count deltas count accepted callbacks; only the latest raw values survive
+ * between task snapshots. This is not a full-rate raw frame recorder. */
 void FrictionRecorderPush(FrictionRecorder_s *recorder, const FrictionRecordSample_s *sample, uint32_t trigger_fault);
 void FrictionRecorderFreeze(FrictionRecorder_s *recorder);
 bool FrictionRecorderRead(const FrictionRecorder_s *recorder, uint32_t sequence, FrictionRecordSample_s *sample);
