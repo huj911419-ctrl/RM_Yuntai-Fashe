@@ -37,3 +37,5 @@ GitHub 同步：首次阶段本地提交 bb336c4 已保存；HTTPS 推送因终�
 入口：[摩擦轮分析](../tools/friction/README.md)、[测速/关联接口](feeder/shot-observation.md)。本地完整回归记录：`build/offline-measurements-20261023/host-final/20261023T052957Z-4ab17c65/report.json`。
 
 尚未实现/确认：自动实机试验执行器、摩擦轮板端毫秒级记录、测速捕获 BSP、真实出弹的排空确认、裁判预算所有权及原始协议绑定、实机电机适配与物理标定。先各自验证、最后联合的约定继续有效。所有实物与比赛性能仍待验证。
+
+本阶段代码提交 `44a2c06`；[交付与量化报告](offline/measurements-20261023.md)及同名 JSON 已保存。再次尝试 GitHub 推送仍缺 HTTPS 凭据；本地提交成功不等于远端同步成功。
