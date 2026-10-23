@@ -1,5 +1,6 @@
 #include "../../application/bench_features.h"
 #include "friction.h"
+#include "friction_record.h"
 #include "friction_debug.h"
 #include "friction_profile_service.h"
 #include "dji_motor.h"
@@ -462,8 +463,52 @@ static void TestWithoutRtt(void)
     puts("PASS: RTT-disabled build cannot fall back to an unavailable command source");
 }
 
-int main(void)
+static void TestScope(bool manual)
 {
+    assert(FrictionInit());
+    FrictionRecordInfo_s info;
+    if (!BENCH_ENABLE_USB)
+    {
+        FrictionRecordInfo(&info); assert(!info.available && info.first==1U && info.next==1U);
+        assert(!FrictionRecordRequestFreeze());
+        return;
+    }
+    for (unsigned i=0;i<300U;++i) Tick(); /* Startup without feedback must not auto-freeze. */
+    FrictionRecordInfo(&info); assert(info.available && !info.armed && !info.frozen);
+    assert(FrictionSelectSource(FRICTION_SOURCE_RTT)==FRICTION_SUBMIT_ACCEPTED);
+    Friction_Command_s off={0},run={.enable_mask=7U,.target_rpm={300,300,300}};
+    FrictionSubmit(&off); FeedAll(); Tick();
+    FrictionRecordInfo(&info); assert(info.armed);
+    for (unsigned i=0;i<300U;++i) { FeedAll(); FrictionSubmit(&run); Tick(); }
+    FrictionRecordInfo(&info); assert(info.count==256U && !info.frozen);
+    FrictionRecordSample_s sample;
+    assert(FrictionRecordRead(info.next-1U,&sample));
+    assert(sample.enabled==7U && sample.source==FRICTION_SOURCE_RTT && sample.step_ms==1U);
+    if (manual)
+    {
+        unsigned before=sent;
+        assert(FrictionRecordRequestFreeze()); assert(sent==before && Status().enabled_mask==7U);
+        FrictionRecordInfo(&info); assert(info.pending && !info.frozen);
+        FeedAll(); FrictionSubmit(&run); Tick();
+        FrictionRecordInfo(&info); assert(info.frozen && info.manual && !info.pending && Status().enabled_mask==7U);
+    }
+    else
+    {
+        bus_off=1U; Tick(); bus_off=0U;
+        FrictionRecordInfo(&info); assert(info.trigger_fault & FRICTION_FAULT_DRIVER);
+        for (unsigned i=0;i<64U;++i) { FeedAll(); FrictionSubmit(&run); Tick(); }
+        FrictionRecordInfo(&info); assert(info.frozen && !info.manual && !Status().enabled_mask);
+    }
+    uint32_t next=info.next;
+    assert(FrictionInit()); /* Repeated init cannot erase evidence. */
+    FeedAll(); FrictionSubmit(&run); Tick(); FrictionRecordInfo(&info);
+    assert(info.next==next);
+    puts("PASS real FrictionTask recorder: startup arming, raw timestamps, one-way freeze, authorization unchanged");
+}
+int main(int argc,char **argv)
+{
+    if (argc==2 && (strcmp(argv[1],"--scope-fault")==0 || strcmp(argv[1],"--scope-manual")==0))
+    { TestScope(strcmp(argv[1],"--scope-manual")==0); return 0; }
     TestControlEdges();
 #ifdef TEST_UNCONFIGURED
     assert(!FrictionInit());

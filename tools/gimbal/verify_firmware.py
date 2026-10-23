@@ -30,6 +30,7 @@ def main():
         ('observe_raw_imu', 'gimbal_observe', '-DBENCH_ENABLE_ATTITUDE=0'),
         ('observe_vision_off', 'gimbal_observe', '-DBENCH_ENABLE_VISION=0'),
         ('controlled_pitch_off', 'gimbal_controlled', '-DBENCH_ENABLE_PITCH=0'),
+        ('friction_usb_off', 'friction_bench', '-DBENCH_ENABLE_USB=0'),
     ]
     report = {'hardware_validated': False, 'flash_executed': False,
               'compiler': subprocess.check_output([compiler, '--version'], text=True).splitlines()[0], 'builds': {}}
@@ -46,6 +47,12 @@ def main():
         symbols = subprocess.check_output([str(tool_dir / 'arm-none-eabi-nm'), str(elf)], text=True)
         assert not re.search(r'\b(?:FeederControlInit|FeederControlStep|FirePermissionInit|FirePermissionStep|VirtualFeederTick|ShotSpeedInit|ShotSpeedEdge|ShotTrackerInit|ShotTrackerReserve)\b', symbols), f'offline-only feeder/permission/measurement code linked into {name}'
         disassembly = subprocess.check_output([str(tool_dir / 'arm-none-eabi-objdump'), '-d', str(elf)], text=True)
+        if robot == 'friction_bench':
+            if name == 'friction_usb_off':
+                assert not re.search(r'\bFrictionRecorderPush\b', symbols)
+            else:
+                assert re.search(r'\bFrictionRecorderPush\b', symbols)
+                assert re.search(r'\bFrictionRecordCommand\b', symbols)
         if robot.startswith('gimbal_'):
             def body(symbol):
                 match = re.search(r'<'+symbol+r'>:\n(.*?)(?=\n\n|\Z)', disassembly, flags=re.S)

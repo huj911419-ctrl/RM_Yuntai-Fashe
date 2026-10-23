@@ -4,6 +4,7 @@
 #include "friction_usb_command.h"
 #include "friction_diagnostics.h"
 #include "friction.h"
+#include "friction_record.h"
 #include "board_status.h"
 #include "usb_console_port.h"
 #include "control_platform.h"
@@ -22,6 +23,10 @@ static uint32_t clock_ms = 1000U;
 static uint32_t session = 1U;
 static bool busy;
 static Friction_Telemetry_s snapshot;
+static FrictionRecorder_s scope_fixture;
+void FrictionRecordInfo(FrictionRecordInfo_s *info) { *info=scope_fixture.info; }
+bool FrictionRecordRead(uint32_t seq,FrictionRecordSample_s *s) { return FrictionRecorderRead(&scope_fixture,seq,s); }
+bool FrictionRecordRequestFreeze(void) { scope_fixture.info.pending=true; return true; }
 extern FrictionRemoteBenchStatus_s remote_observer_fixture;
 static unsigned submits, stops, tunes;
 static Friction_Command_s submitted;
@@ -235,6 +240,55 @@ int main(int argc, char **argv)
     snapshot = saved;
     remote_observer_fixture = saved_remote;
     assert(submits == 0U && stops == 0U && tunes == 0U); /* Presentation never authorizes control. */
+    FrictionRecorderInit(&scope_fixture);
+    for (unsigned n=0U;n<3U;++n)
+    {
+        FrictionRecordSample_s rec={.time_ms=100U+n,.sample_id=n+1U,.enabled=7U,.requested=7U,.online=7U,.step_ms=1U};
+        for (unsigned i=0U;i<3U;++i)
+            rec.wheel[i]=(FrictionRecordWheel_s){.feedback_ms=100U,.target_rpm=1000.f,.reference_rpm=1000.f,
+                .measured_rpm=999.125f,.output_raw=1234.f,.p_raw=1200.f,.i_raw=34.f,.flags=FR_RECORD_VALID};
+        FrictionRecorderPush(&scope_fixture,&rec,0U);
+    }
+    Send("scope freeze\n");
+    assert(strstr(output,"[scope_freeze] accepted=1 diagnostic_only=1") && scope_fixture.info.pending);
+    assert(submits==0U && stops==0U && tunes==0U);
+    FrictionRecorderFreeze(&scope_fixture); /* Simulate owner consuming the pending diagnostic request. */
+    Send("scope 1\n");
+    assert(strstr(output,"[scope_end] start=1 complete=1") && strstr(output,"rpm=999125"));
+    assert(strstr(output,"[fscope] seq=3 ")==NULL); /* Page is bounded to two snapshots. */
+    if (argc==3 && strcmp(argv[1],"--scope-sample")==0)
+    {
+        FILE *example=fopen(argv[2],"wb"); assert(example!=NULL);
+        fputs("# SIMULATED HOST FIXTURE: not hardware evidence.\n",example);
+        assert(fwrite(output,1U,used,example)==used);
+        Send("scope 3\n"); assert(fwrite(output,1U,used,example)==used);
+        assert(fclose(example)==0);
+    }
+    for (unsigned i=0U;i<4U;++i)
+    {
+        static const char *invalid[]={"scope 0\n","scope -1\n","scope 4294967296\n","scope reset\n"};
+        Send(invalid[i]); assert(strstr(output,"[ERR]")!=NULL);
+        assert(submits==0U && stops==0U && tunes==0U);
+    }
+    /* Worst-width integer lines must remain bounded and mark clipped floats. */
+    FrictionRecorderInit(&scope_fixture);
+    scope_fixture.info.first=scope_fixture.info.next=UINT32_MAX-2U;
+    for (unsigned n=0U;n<2U;++n)
+    {
+        FrictionRecordSample_s rec={.time_ms=UINT32_MAX-1U+n,.sample_id=UINT32_MAX,.revision=UINT32_MAX,
+            .command_generation=UINT32_MAX,.command_age_ms=UINT32_MAX,.step_ms=UINT32_MAX,
+            .fault=UINT32_MAX,.active_fault=UINT32_MAX,.source_epoch=UINT32_MAX};
+        for (unsigned i=0U;i<3U;++i)
+            rec.wheel[i]=(FrictionRecordWheel_s){.feedback_ms=UINT32_MAX,.target_rpm=-2000000.f,
+                .reference_rpm=-2000000.f,.measured_rpm=NAN,.output_raw=-2000000000.f,
+                .p_raw=-2000000000.f,.i_raw=-2000000000.f,.d_raw=-2000000000.f,
+                .current_raw=INT16_MIN,.temperature_c=255,.flags=FR_RECORD_VALID};
+        FrictionRecorderPush(&scope_fixture,&rec,0U);
+    }
+    Send("scope 4294967293\n");
+    assert(strstr(output,"[scope_end] start=4294967293 complete=1") && used<4000U);
+    assert(strstr(output,"rpm=0") && strstr(output,"flags=5"));
+    assert(submits==0U && stops==0U && tunes==0U);
     Send("log 2\n");
     Advance(20U);
     assert(strstr(output, "FRMETA,schema=1") != NULL);

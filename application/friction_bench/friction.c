@@ -1,6 +1,7 @@
 #include "../bench_features.h"
 #include "friction.h"
 #include "friction_config.h"
+#include "friction_record.h"
 #include "dji_speed_group.h"
 #include "control_platform.h"
 #include "runtime_events.h"
@@ -35,6 +36,44 @@ static Friction_Command_Source_e command_source =
      (BENCH_FRICTION_ACTIVE && BENCH_ENABLE_RTT_COMMAND ? FRICTION_SOURCE_RTT : FRICTION_SOURCE_NONE));
 static uint32_t source_epoch;
 static uint8_t source_requires_off;
+#if BENCH_ENABLE_USB && BENCH_FRICTION_ACTIVE
+static FrictionRecorder_s recorder;
+#endif
+
+void FrictionRecordInfo(FrictionRecordInfo_s *info)
+{
+    if (info == NULL) return;
+#if BENCH_ENABLE_USB && BENCH_FRICTION_ACTIVE
+    uint32_t lock = ControlPlatformEnter();
+    *info = recorder.info;
+    ControlPlatformExit(lock);
+#else
+    *info = (FrictionRecordInfo_s){.first=1U, .next=1U};
+#endif
+}
+bool FrictionRecordRead(uint32_t sequence, FrictionRecordSample_s *sample)
+{
+#if BENCH_ENABLE_USB && BENCH_FRICTION_ACTIVE
+    uint32_t lock = ControlPlatformEnter();
+    bool valid = FrictionRecorderRead(&recorder, sequence, sample);
+    ControlPlatformExit(lock);
+    return valid;
+#else
+    (void)sequence; (void)sample; return false;
+#endif
+}
+bool FrictionRecordRequestFreeze(void)
+{
+#if BENCH_ENABLE_USB && BENCH_FRICTION_ACTIVE
+    uint32_t lock = ControlPlatformEnter();
+    bool available = recorder.info.available;
+    if (available && !recorder.info.frozen) recorder.info.pending = true;
+    ControlPlatformExit(lock);
+    return available;
+#else
+    return false;
+#endif
+}
 
 uint8_t FrictionInit(void)
 {
@@ -43,6 +82,9 @@ uint8_t FrictionInit(void)
         return !BENCH_FRICTION_ACTIVE || initialized;
     }
     init_attempted = 1;
+#if BENCH_ENABLE_USB && BENCH_FRICTION_ACTIVE
+    FrictionRecorderInit(&recorder);
+#endif
     if (!BENCH_FRICTION_ACTIVE)
     {
         return 1; /* Disabled is not a configuration fault; no driver is registered. */
@@ -412,7 +454,8 @@ static void ApplyTuning(const Friction_Tuning_s *tuning)
 }
 
 static void PublishTelemetry(uint8_t applied_tuning, const Friction_Tuning_s *tuning,
-                              uint16_t tune_sequence, uint32_t sampled_generation)
+                              uint16_t tune_sequence, uint32_t sampled_generation,
+                              Friction_Command_Source_e sampled_source, uint32_t sampled_epoch)
 {
     /* Only this task writes telemetry. Build the sample before taking the short
      * publication lock; readers can only access it through the snapshot APIs. */
@@ -422,6 +465,8 @@ static void PublishTelemetry(uint8_t applied_tuning, const Friction_Tuning_s *tu
     sample.sample_ms = ControlPlatformNowMs();
     ++sample.sample_id;
     sample.command_generation = sampled_generation;
+    sample.command_source = sampled_source;
+    sample.source_epoch = sampled_epoch;
     if (applied_tuning)
     {
         sample.tuning = *tuning;
@@ -439,9 +484,36 @@ static void PublishTelemetry(uint8_t applied_tuning, const Friction_Tuning_s *tu
         sample.d[i] = output.d;
     }
 
+#if BENCH_ENABLE_USB && BENCH_FRICTION_ACTIVE
+    FrictionRecordSample_s record = {.time_ms=sample.sample_ms, .sample_id=sample.sample_id,
+        .revision=sample.tuning_revision, .command_generation=sampled_generation,
+        .command_age_ms=sample.status.command_age_ms, .step_ms=sample.status.step_ms,
+        .fault=sample.status.fault, .active_fault=sample.status.active_fault, .source_epoch=sampled_epoch,
+        .requested=sample.status.requested_mask, .enabled=sample.status.enabled_mask,
+        .online=sample.status.online_mask, .ready=sample.readiness.ready_mask,
+        .phase=(uint8_t)sample.readiness.phase, .source=(uint8_t)sampled_source, .rearm=sample.status.rearm_required};
+    for (unsigned i=0U; i<FRICTION_MOTOR_COUNT; ++i)
+    {
+        const Friction_Feedback_s *feedback=&sample.status.feedback[i];
+        record.wheel[i]=(FrictionRecordWheel_s){.target_rpm=sample.status.requested_rpm[i],
+            .reference_rpm=sample.status.reference_rpm[i], .measured_rpm=feedback->rpm,
+            .output_raw=sample.output[i], .p_raw=sample.p[i], .i_raw=sample.i[i], .d_raw=sample.d[i],
+            .feedback_ms=feedback->last_rx_ms, .current_raw=feedback->current_raw,
+            .temperature_c=feedback->temperature_c, .flags=feedback->valid?FR_RECORD_VALID:0U};
+        if ((record.enabled & (1U<<i)) && sample.tuning.motor[i].current_limit>0.0f &&
+            fabsf(sample.output[i])>=sample.tuning.motor[i].current_limit-1.0f)
+            record.wheel[i].flags|=FR_RECORD_SAT;
+    }
+#endif
     uint32_t lock = ControlPlatformEnter();
     published_status = sample.status;
     telemetry = sample;
+#if BENCH_ENABLE_USB && BENCH_FRICTION_ACTIVE
+    if (initialized && sample.status.fault==0U && (sample.status.online_mask & BENCH_FRICTION_MASK)==BENCH_FRICTION_MASK)
+        recorder.info.armed=true;
+    FrictionRecorderPush(&recorder, &record, sample.status.fault & ~FRICTION_FAULT_CONFIG);
+    if (recorder.info.pending) FrictionRecorderFreeze(&recorder);
+#endif
     if (applied_tuning)
     {
         tuning_pending = 0;
@@ -461,6 +533,8 @@ void FrictionTask(void)
     uint32_t submitted_ms;
     uint32_t fault = 0;
     uint32_t sampled_generation;
+    uint32_t sampled_epoch;
+    Friction_Command_Source_e sampled_source;
     uint8_t stopped;
     Friction_Tuning_s tuning;
     uint16_t tune_sequence;
@@ -477,6 +551,8 @@ void FrictionTask(void)
     command = pending_command;
     submitted_ms = command_ms;
     sampled_generation = generation;
+    sampled_epoch = source_epoch;
+    sampled_source = command_source;
     stopped = stop_pending;
     stop_pending = 0;
     if (stopped)
@@ -550,7 +626,7 @@ void FrictionTask(void)
         FrictionMonitorUpdate(&monitor, &control.status, ControlPlatformNowMs());
     }
 
-    PublishTelemetry(apply_tuning, &tuning, tune_sequence, sampled_generation);
+    PublishTelemetry(apply_tuning, &tuning, tune_sequence, sampled_generation, sampled_source, sampled_epoch);
     RuntimeEventsObserve(RUNTIME_FRICTION_FAULT, control.status.fault);
     RuntimeEventsObserve(RUNTIME_FRICTION_ENABLE, control.status.enabled_mask);
     RuntimeEventsObserve(RUNTIME_FRICTION_ONLINE, control.status.online_mask);

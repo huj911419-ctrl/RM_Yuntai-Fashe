@@ -34,4 +34,4 @@ ctest --test-dir build/host-tests -R friction_log_analyzer --output-on-failure
 python3 tools/offline/measurement_report.py --output build/measurement-example
 ```
 
-真实硬件接入后的原始 USB 采集继续使用现有只读工具。自动升速执行器、板端毫秒级摩擦轮记录器与实物光电捕获适配尚未实现，不能用本分析器代替这些能力。
+2026-10-23 补充：板端短时毫秒级**任务快照**及独立 scope 导出已实现，见 [记录器说明](../../docs/friction-scope.md)。它不是 IRQ 级原始 CAN 采样，不取代长时间 log 2。自动升速执行器、滤波前原始高速记录与实物光电捕获适配仍未实现。

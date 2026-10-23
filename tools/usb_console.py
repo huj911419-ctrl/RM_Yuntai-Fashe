@@ -26,6 +26,8 @@ def allowed_command(line: str, profile: str = "auto") -> bool:
         return profile in {"auto", "gimbal"}
     if line == "record" or re.fullmatch(r"record [1-9][0-9]{0,9}", line):
         return profile in {"auto", "gimbal"} and (line == "record" or int(line.split()[1]) <= 4294967295)
+    if line in {"scope", "scope freeze"} or re.fullmatch(r"scope [1-9][0-9]{0,9}", line):
+        return profile in {"auto", "friction"} and (line in {"scope", "scope freeze"} or int(line.split()[1]) <= 4294967295)
     if line in {"status detail", "log 1", "log 2"}:
         return profile in {"auto", "friction"}
     log_period = re.fullmatch(r"log period ([0-9]{2,4})", line)

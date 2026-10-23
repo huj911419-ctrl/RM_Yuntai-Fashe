@@ -1,5 +1,6 @@
 #include "../bench_features.h"
 #include "friction_usb_log.h"
+#include "friction_record_diagnostics.h"
 #include "friction_usb_command.h"
 #include "friction_log_stats.h"
 #include "friction_diagnostics.h"
@@ -390,8 +391,10 @@ static const char *ResultHint(FrictionUsbResult_e result)
 
 bool FrictionUsbConsoleCommand(TextConsole_s *console, const char *line, uint32_t now_ms)
 {
+    if (FrictionRecordCommand(console,line)) return true;
     if (strcmp(line, "help") == 0)
     {
+        TextConsolePrint(console, "[USB] scope; scope <sequence>; scope freeze (recorder only, no motor action; no reset until reboot)");
         TextConsolePrint(console, "[USB] off; set <mask> <rpm1> <rpm2> <rpm3>; pid <wheel> <kp> <ki> <kd> <limit>; ramp <rpm_s>");
         TextConsolePrint(console, "[USB] log 1=fault diagnostics; log 2=AI run CSV; log period 20..1000 ms; current mode=%u", log_mode);
         TextConsolePrint(console, "[阅读] log 1每5秒简报；status查一次；status detail查详细中文，status raw查原始字段。");

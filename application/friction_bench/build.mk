@@ -2,6 +2,8 @@
 C_DEFS += -DROBOT_FRICTION_BENCH
 C_SOURCES := $(filter-out application/% module/%,$(C_SOURCES))
 C_SOURCES += \
+    module/friction_recorder/friction_recorder.c \
+    application/friction_bench/friction_record_diagnostics.c \
     bsp/friction_remote_port/friction_remote_port.c \
     module/dbus_input/dbus_input.c \
     application/robot_cmd/friction_remote.c \
@@ -26,6 +28,7 @@ C_SOURCES += \
     application/friction_bench/friction_log_stats.c \
     application/friction_bench/friction_usb_log.c
 C_INCLUDES += -Ibsp/control_platform -Imodule/motor/dji_speed_group -Imodule/speed_ready -Imodule/vofa
+C_INCLUDES += -Imodule/friction_recorder
 C_INCLUDES += -Imodule/parameter_store -Iapplication/parameters
 C_INCLUDES += -Ibsp/friction_remote_port -Imodule/dbus_input -Iapplication/robot_cmd
 include application/diagnostics/build.mk

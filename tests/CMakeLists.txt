@@ -9,6 +9,7 @@ get_filename_component(REPO "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 # This library deliberately has NO vendor, HAL, CMSIS or RTOS include paths.
 # A hardware dependency in a portable component must fail this build.
 add_library(portable_control STATIC
+    ${REPO}/module/friction_recorder/friction_recorder.c
     ${REPO}/module/shot_measurement/shot_measurement.c
     ${REPO}/module/shot_tracker/shot_tracker.c
     ${REPO}/module/fire_permission/fire_permission.c
@@ -33,6 +34,7 @@ add_library(portable_control STATIC
 target_sources(portable_control PRIVATE ${REPO}/application/friction_bench/friction_log_stats.c)
 target_include_directories(portable_control PUBLIC ${REPO}/module/motor/dji_speed_group)
 target_include_directories(portable_control PUBLIC
+    ${REPO}/module/friction_recorder
     ${REPO}/module/shot_measurement
     ${REPO}/module/shot_tracker
     ${REPO}/module/fire_permission
@@ -152,6 +154,7 @@ add_test(NAME control_stress_seed_20260929 COMMAND control_stress 20260929)
 add_test(NAME control_stress_seed_4294967295 COMMAND control_stress 4294967295)
 control_test(text_console ${REPO}/tests/diagnostics/test_text_console.c)
 control_test(friction_log_stats ${REPO}/tests/diagnostics/test_friction_log_stats.c)
+control_test(friction_recorder ${REPO}/tests/friction_recorder/test_recorder.c)
 control_test(usb_console_port ${REPO}/tests/diagnostics/test_usb_console_port.c ${REPO}/bsp/usb_console_port/usb_console_port.c)
 target_include_directories(usb_console_port PRIVATE ${REPO}/tests/diagnostics/stubs ${REPO}/bsp/usb_console_port)
 control_test(diagnostics
@@ -163,6 +166,7 @@ target_include_directories(diagnostics PRIVATE
     ${REPO}/bsp/board_status ${REPO}/bsp/usb_console_port
     ${REPO}/bsp/control_platform ${REPO}/module/motor/dji_speed_group)
 control_test(friction_usb_log
+    ${REPO}/application/friction_bench/friction_record_diagnostics.c
     ${REPO}/tests/diagnostics/test_friction_usb_log.c
     ${REPO}/application/diagnostics/diagnostics.c
     ${REPO}/application/runtime/runtime_events.c
@@ -251,6 +255,7 @@ endforeach()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME friction_log_analyzer COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/friction_analysis/test_analyzer.py $<TARGET_FILE:friction_usb_log>)
+add_test(NAME friction_scope_tools COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/friction_recorder/test_scope.py $<TARGET_FILE:friction_usb_log>)
 add_test(NAME vision_offline_tool COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/vision/test_vision_tool.py $<TARGET_FILE:vision_replay>)
 add_test(NAME hardware_record_checker COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/recorder/test_profile.py)
 add_test(NAME recorder_tools COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/recorder/test_recording.py)
@@ -287,6 +292,10 @@ feature_test(switch_friction_remote_group_off friction_remote_application BENCH_
 feature_test(switch_friction_remote_usb_off friction_remote_application BENCH_ENABLE_USB=0)
 feature_test(switch_f1 friction_configured BENCH_ENABLE_F2=0 BENCH_ENABLE_F3=0)
 feature_test(switch_parameters_off friction_configured BENCH_ENABLE_PARAMETERS=0)
+feature_test(switch_friction_usb_off friction_configured BENCH_ENABLE_USB=0)
+add_test(NAME friction_scope_usb_off COMMAND switch_friction_usb_off --scope-manual)
+add_test(NAME friction_scope_fault COMMAND friction_configured --scope-fault)
+add_test(NAME friction_scope_manual COMMAND friction_configured --scope-manual)
 feature_test(switch_rtt_off friction_configured BENCH_ENABLE_RTT_COMMAND=0)
 feature_test(switch_commands_off friction_configured BENCH_ENABLE_RTT_COMMAND=0 BENCH_ENABLE_VOFA=0)
 feature_test(switch_f2 friction_configured BENCH_ENABLE_F1=0 BENCH_ENABLE_F3=0)

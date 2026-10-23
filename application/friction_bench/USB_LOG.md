@@ -146,6 +146,8 @@ AI 必须同时检查时间间隔、`FE` 的跳过/丢弃计数、`FS` 快照新
 
 ## PC 离线分析入口
 
+另有独立的短时高速任务记录 `scope` / `scope <sequence>` / `scope freeze`，见 [详细接口](../../docs/friction-scope.md)。冻结仅影响诊断缓冲，不会停机或清故障；普通 log 1/log 2 与原控制来源规则保持不变。
+
 `tools/friction/analyze_log.py` 已支持当前原始 CSV 日志的完整性检查、分段、误差/饱和/温度及采样间隔分析，输出 JSON 和 Markdown；详见 [工具说明](../../tools/friction/README.md)。输入是保存的文本文件，不打开串口或写入参数。无效段不插值；指标不能证明采样间隔内的真实峰值，也不自动给出实机验收通过。
 
 ## 可直接交给 AI 的分析要求
