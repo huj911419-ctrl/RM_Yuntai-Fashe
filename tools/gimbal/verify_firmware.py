@@ -44,7 +44,7 @@ def main():
         stem = build / f'Meta-Embedded-NG-{robot}'
         elf = ROOT / stem.with_suffix('.elf')
         symbols = subprocess.check_output([str(tool_dir / 'arm-none-eabi-nm'), str(elf)], text=True)
-        assert not re.search(r'\b(?:FeederControlInit|FeederControlStep|FirePermissionInit|FirePermissionStep|VirtualFeederTick)\b', symbols), f'offline-only feeder/permission code linked into {name}'
+        assert not re.search(r'\b(?:FeederControlInit|FeederControlStep|FirePermissionInit|FirePermissionStep|VirtualFeederTick|ShotSpeedInit|ShotSpeedEdge|ShotTrackerInit|ShotTrackerReserve)\b', symbols), f'offline-only feeder/permission/measurement code linked into {name}'
         disassembly = subprocess.check_output([str(tool_dir / 'arm-none-eabi-objdump'), '-d', str(elf)], text=True)
         if robot.startswith('gimbal_'):
             def body(symbol):

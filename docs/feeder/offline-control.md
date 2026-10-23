@@ -36,4 +36,6 @@ build/host-tests/feeder_simulation build/feeder-assumed-results.json
 
 裁判适配器尚未实现：`budget_indexes` 是保守分配的离散许可额度，不是热量原值；同 budget_id 的额度不可变化，新编号的预算必须扣除仍在途的预留。赛事热量、频率和弹速规则不写死，也没有把没有裁判系统解释为默认允许。策略默认不合法；真实联合前仍须设计预算所有权、发射确认和失效策略。
 
+2026-10-23 补充：独立双门测速与索引—出弹观察链已实现，见 [shot-observation.md](shot-observation.md)。目前只有合成光电事件与虚拟拨弹联测，未绑定实机传感器，也未形成自动退还热量额度的逻辑。
+
 硬件计划与待确认项见 [hardware-plan.md](hardware-plan.md)；所有当前数值只用于主机假设模型，未写入正式固件。

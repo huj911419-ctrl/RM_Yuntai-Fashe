@@ -64,4 +64,6 @@ Recent history follows Conventional Commits: `feat:`, `fix:`, `chore:`, `doc:`, 
 
 - `docs/offline/extensions-20261023.md` / `.json` 保存本轮交付、真实测试数据与未验证范围。`tools/offline/extension_report.py` 重跑假设模型并生成报告；不能把高频跟踪无故障说成精度达标。
 - 云台 `record` / `record <sequence>` 只读；首次健康输入后才允许故障自动冻结，不能用 USB 清故障/重授权。`BENCH_ENABLE_USB=0` 同时裁掉记录缓冲。
-- `module/feeder_control` 和 `module/fire_permission` 仍只供离线；单索引许可必须对应 SINGLE 和同一事务 ID，不能转成连续拨弹。实机裁判预算适配、出弹确认、电调/总线适配仍待开发与确认。
+- `module/feeder_control` 和 `module/fire_permission` 仍只供离线；单索引许可必须对应 SINGLE 和同一事务 ID，不能转成连续拨弹。实机裁判预算、电调/总线适配仍待开发与确认。
+- `module/shot_measurement` / `module/shot_tracker` 提供独立的双门测速与索引—光电通过关联，不进入正式固件；捕获时钟、传感器及迟到弹丸排空需实测。未确认出弹不能退款；数据恢复不能重新预留。契约见 `docs/feeder/shot-observation.md`。
+- `tools/friction/analyze_log.py` 只分析已保存的原始 USB 日志，不连接设备/发送命令；质量问题必须保留，采样触限比例不能当精确时长。`tools/offline/measurement_report.py` 重跑合成测量证据，`verify_portable_arm.py` 只生成离线模块 ARM 对象。

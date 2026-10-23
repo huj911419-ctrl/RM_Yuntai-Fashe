@@ -10,6 +10,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 PURE_DIRS = (
+    "module/shot_measurement", "module/shot_tracker",
     "module/fire_permission",
     "module/feeder_control",
     "module/control_recorder",

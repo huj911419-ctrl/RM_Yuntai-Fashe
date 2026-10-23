@@ -9,6 +9,8 @@ get_filename_component(REPO "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 # This library deliberately has NO vendor, HAL, CMSIS or RTOS include paths.
 # A hardware dependency in a portable component must fail this build.
 add_library(portable_control STATIC
+    ${REPO}/module/shot_measurement/shot_measurement.c
+    ${REPO}/module/shot_tracker/shot_tracker.c
     ${REPO}/module/fire_permission/fire_permission.c
     ${REPO}/module/feeder_control/feeder_control.c
     ${REPO}/module/control_recorder/control_recorder.c
@@ -31,6 +33,8 @@ add_library(portable_control STATIC
 target_sources(portable_control PRIVATE ${REPO}/application/friction_bench/friction_log_stats.c)
 target_include_directories(portable_control PUBLIC ${REPO}/module/motor/dji_speed_group)
 target_include_directories(portable_control PUBLIC
+    ${REPO}/module/shot_measurement
+    ${REPO}/module/shot_tracker
     ${REPO}/module/fire_permission
     ${REPO}/module/feeder_control
     ${REPO}/module/control_recorder
@@ -85,6 +89,10 @@ endfunction()
 
 control_test(fire_feeder_contract ${REPO}/tests/fire_permission/test_feeder_contract.c ${REPO}/tests/feeder/virtual_feeder.c)
 target_include_directories(fire_feeder_contract PRIVATE ${REPO}/tests/feeder)
+control_test(shot_measurement ${REPO}/tests/shot/test_measurement.c)
+control_test(shot_tracker ${REPO}/tests/shot/test_tracker.c)
+control_test(shot_observation_contract ${REPO}/tests/shot/test_contract.c ${REPO}/tests/feeder/virtual_feeder.c)
+target_include_directories(shot_observation_contract PRIVATE ${REPO}/tests/feeder)
 control_test(fire_permission ${REPO}/tests/fire_permission/test_permission.c)
 control_test(feeder_control ${REPO}/tests/feeder/test_feeder.c ${REPO}/tests/feeder/virtual_feeder.c)
 control_test(feeder_simulation ${REPO}/tests/feeder/run_feeder.c ${REPO}/tests/feeder/virtual_feeder.c)
@@ -242,6 +250,7 @@ foreach(name diagnostics friction_configured friction_unconfigured runtime_histo
 endforeach()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME friction_log_analyzer COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/friction_analysis/test_analyzer.py $<TARGET_FILE:friction_usb_log>)
 add_test(NAME vision_offline_tool COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/vision/test_vision_tool.py $<TARGET_FILE:vision_replay>)
 add_test(NAME hardware_record_checker COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/recorder/test_profile.py)
 add_test(NAME recorder_tools COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/recorder/test_recording.py)
