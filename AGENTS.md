@@ -48,7 +48,7 @@ The unified entry is `python3 tests/verify_offline.py`. Focused tests live under
 ## Commit & Pull Request Guidelines
 
 - 用户授权在当前开发分支持续进行离线开发；每个验证通过的完整阶段及时提交并推送 `origin` 当前分支。保留历史，不强推，不上传用户无关文件、构建目录或原始设备日志。推送失败必须如实记录，不能把本地提交称为 GitHub 已同步。
-- 项目长期约定以本文件及 `docs/development-status.md` 为可审查的仓库记忆；更新实施进度、验证证据和未确认项。当前新增范围是云台记录器/日志分析、配置检查、独立 M3508 拨弹算法与仿真、视觉离线工具及离线发射许可；拨弹和许可模块不接入实机任务，不新增正式固件应用。
+- 项目长期约定以本文件及 `docs/development-status.md` 为可审查的仓库记忆；更新实施进度、验证证据和未确认项。已实现的离线扩展包括云台记录器/日志分析、配置检查、独立 M3508 拨弹算法与仿真、视觉离线工具及离线发射许可；拨弹和许可模块不接入实机任务，不新增正式固件应用。
 
 Recent history follows Conventional Commits: `feat:`, `fix:`, `chore:`, `doc:`, and `feat!:` for breaking changes. Keep commits scoped and mention tuned parameters or affected modules when relevant, for example `fix: update gimbal PID`. Pull requests should describe the change, list build/hardware validation, link issues when available, and call out CubeMX regeneration, linker changes, protocol changes, or calibration updates.
 
@@ -59,3 +59,9 @@ Recent history follows Conventional Commits: `feat:`, `fix:`, `chore:`, `doc:`, 
 - Run `cmake -S tests -B build/host-tests`, build it and run `ctest --test-dir build/host-tests --output-on-failure` with a host toolchain. `tests/check_architecture.py` checks the maintained boundaries.
 - Run affected firmware builds after edits to manifests/platform adapters. A shared root Makefile change requires all three maintained firmware profiles to build; do not recreate retired variants.
 - `dual_gimbal_port` owns CAN1/UART5 in the dual application. `DjiSpeedGroupControl()` still flushes the legacy global DJI registry once per system motor task. Do not silently combine these into a multi-owner/shared-bus design.
+
+## 离线扩展维护入口
+
+- `docs/offline/extensions-20261023.md` / `.json` 保存本轮交付、真实测试数据与未验证范围。`tools/offline/extension_report.py` 重跑假设模型并生成报告；不能把高频跟踪无故障说成精度达标。
+- 云台 `record` / `record <sequence>` 只读；首次健康输入后才允许故障自动冻结，不能用 USB 清故障/重授权。`BENCH_ENABLE_USB=0` 同时裁掉记录缓冲。
+- `module/feeder_control` 和 `module/fire_permission` 仍只供离线；单索引许可必须对应 SINGLE 和同一事务 ID，不能转成连续拨弹。实机裁判预算适配、出弹确认、电调/总线适配仍待开发与确认。

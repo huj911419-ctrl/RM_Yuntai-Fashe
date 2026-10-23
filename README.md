@@ -248,3 +248,5 @@ See [`AGENTS.md`](AGENTS.md). Highlights:
 Released under the **MIT License**, Copyright (c) 2025 Meta-Team. See [`LICENSE`](LICENSE).
 
 Sincere thanks to the **Hunan University RoboMaster YueLu Team** for the open-source [`basic_framework`](https://github.com/HNUYueLuRM/basic_framework) (MIT, Copyright (c) 2022 NeoZng / Even), on which this project is built.
+
+离线开发工具、USB 故障记录、独立拨弹/许可核心及视觉回放的最新验证见 [2026-10-23 离线扩展报告](docs/offline/extensions-20261023.md)。假设模型与实物验收分开；云台/摩擦轮仍为独立应用。

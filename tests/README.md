@@ -103,3 +103,5 @@ CMake 会拒绝没有构建目标的 `tests/**/test_*.c`，避免清理清单时
 成功运行的临时构建已由脚本删除；报告目录可以单独删除，不影响固件。
 此前手动创建的 `build/host-tests/` 也仅用于主机验证。
 保留 `tests/` 源码作为后续维护的回归入口；只清理明确不再需要的构建产物和旧报告。
+
+离线扩展测试：`control_recorder`、`recorder_tools`、`hardware_record_checker`、`feeder_control`、`feeder_simulation`、`fire_permission`、`fire_feeder_contract`、`vision_offline_tool` 及 `dual_task_usb_off`。量化数据与复现命令见 [扩展交付报告](../docs/offline/extensions-20261023.md)。

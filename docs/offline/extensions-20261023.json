@@ -1,0 +1,1522 @@
+{
+  "date_local": "2026-10-23",
+  "timezone": "Asia/Shanghai",
+  "validated_software_commit": "a3a55ce69106e0f036ccd65adb1fef21460faa58",
+  "completion_levels": {
+    "requested_offline_software": "complete",
+    "host_tests": "passed",
+    "stm32_builds": "passed",
+    "hardware_validation": "pending",
+    "competition_performance": "unverified",
+    "github_push": "blocked_missing_git_credentials"
+  },
+  "host": {
+    "result": "PASS",
+    "started_utc": "2026-10-23T04:58:23.699533+00:00",
+    "sources": {
+      "sha256": "c69446dded975dbbe83d488432578fd3990d3eeb4bb12d5f66ba41e8ebe543a5",
+      "files": 295,
+      "scope": "application/module/bsp/tests C, H, mk, py and build manifests"
+    },
+    "build_directory": "/tmp/robomaster-verify-x3_lal6k",
+    "build_removed": true,
+    "steps": [
+      {
+        "name": "configure",
+        "command": [
+          "/usr/bin/cmake",
+          "-S",
+          "/home/hjj/Development/Embedded/fashejigou/tests",
+          "-B",
+          "/tmp/robomaster-verify-x3_lal6k",
+          "-DCMAKE_BUILD_TYPE=Debug"
+        ],
+        "log": "configure.log",
+        "returncode": 0,
+        "seconds": 0.365
+      },
+      {
+        "name": "build",
+        "command": [
+          "/usr/bin/cmake",
+          "--build",
+          "/tmp/robomaster-verify-x3_lal6k",
+          "--parallel",
+          "8"
+        ],
+        "log": "build.log",
+        "returncode": 0,
+        "seconds": 1.967
+      },
+      {
+        "name": "tests",
+        "command": [
+          "/usr/bin/ctest",
+          "--test-dir",
+          "/tmp/robomaster-verify-x3_lal6k",
+          "--output-on-failure",
+          "--timeout",
+          "30",
+          "--output-junit",
+          "/home/hjj/Development/Embedded/fashejigou/build/offline-extensions-20261023/host/20261023T045823Z-0553ec16/tests.xml"
+        ],
+        "log": "tests.log",
+        "returncode": 0,
+        "seconds": 16.603
+      }
+    ],
+    "tests": [
+      {
+        "name": "fire_feeder_contract",
+        "status": "passed"
+      },
+      {
+        "name": "fire_permission",
+        "status": "passed"
+      },
+      {
+        "name": "feeder_control",
+        "status": "passed"
+      },
+      {
+        "name": "feeder_simulation",
+        "status": "passed"
+      },
+      {
+        "name": "gimbal_servo",
+        "status": "passed"
+      },
+      {
+        "name": "control_recorder",
+        "status": "passed"
+      },
+      {
+        "name": "dual_gimbal",
+        "status": "passed"
+      },
+      {
+        "name": "dual_gimbal_inputs",
+        "status": "passed"
+      },
+      {
+        "name": "dm_mit",
+        "status": "passed"
+      },
+      {
+        "name": "dual_gimbal_simulation",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_gimbal_baseline",
+        "status": "passed"
+      },
+      {
+        "name": "dual_runtime_contracts",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fixed",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_step",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_ramp",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_reverse",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_manual",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_base",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_saturation",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_can",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_feedback_yaw",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_feedback_pitch",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_imu",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_imu_stale",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_remote",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_vision",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_task",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_nan",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_limit",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_motor_error",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_hot",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_vision_loss",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_vision_crc",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_fault_reference",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_gate_observe",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_gate_uncommissioned",
+        "status": "passed"
+      },
+      {
+        "name": "vofa",
+        "status": "passed"
+      },
+      {
+        "name": "control_authority",
+        "status": "passed"
+      },
+      {
+        "name": "parameter_store",
+        "status": "passed"
+      },
+      {
+        "name": "friction_profile",
+        "status": "passed"
+      },
+      {
+        "name": "profile_service",
+        "status": "passed"
+      },
+      {
+        "name": "runtime_history",
+        "status": "passed"
+      },
+      {
+        "name": "yaw_angle",
+        "status": "passed"
+      },
+      {
+        "name": "attitude",
+        "status": "passed"
+      },
+      {
+        "name": "bmi088_sensor",
+        "status": "passed"
+      },
+      {
+        "name": "imu_port",
+        "status": "passed"
+      },
+      {
+        "name": "control_stress",
+        "status": "passed",
+        "seed": 1
+      },
+      {
+        "name": "control_stress_seed_20260929",
+        "status": "passed",
+        "seed": 20260929
+      },
+      {
+        "name": "control_stress_seed_4294967295",
+        "status": "passed",
+        "seed": 4294967295
+      },
+      {
+        "name": "text_console",
+        "status": "passed"
+      },
+      {
+        "name": "friction_log_stats",
+        "status": "passed"
+      },
+      {
+        "name": "usb_console_port",
+        "status": "passed"
+      },
+      {
+        "name": "diagnostics",
+        "status": "passed"
+      },
+      {
+        "name": "friction_usb_log",
+        "status": "passed"
+      },
+      {
+        "name": "friction_usb_control",
+        "status": "passed"
+      },
+      {
+        "name": "friction_usb_startup_idle",
+        "status": "passed"
+      },
+      {
+        "name": "friction_usb_startup_wrap",
+        "status": "passed"
+      },
+      {
+        "name": "friction_usb_startup_offline",
+        "status": "passed"
+      },
+      {
+        "name": "friction_usb_syntax",
+        "status": "passed"
+      },
+      {
+        "name": "friction_remote",
+        "status": "passed"
+      },
+      {
+        "name": "friction_remote_application",
+        "status": "passed"
+      },
+      {
+        "name": "friction_remote_application_wrap",
+        "status": "passed"
+      },
+      {
+        "name": "friction_remote_port",
+        "status": "passed"
+      },
+      {
+        "name": "speed_ready",
+        "status": "passed"
+      },
+      {
+        "name": "pid_saturation",
+        "status": "passed"
+      },
+      {
+        "name": "friction_configured",
+        "status": "passed"
+      },
+      {
+        "name": "friction_unconfigured",
+        "status": "passed"
+      },
+      {
+        "name": "vision_offline_tool",
+        "status": "passed"
+      },
+      {
+        "name": "hardware_record_checker",
+        "status": "passed"
+      },
+      {
+        "name": "recorder_tools",
+        "status": "passed"
+      },
+      {
+        "name": "offline_report",
+        "status": "passed"
+      },
+      {
+        "name": "gimbal_metrics",
+        "status": "passed"
+      },
+      {
+        "name": "profile_client",
+        "status": "passed"
+      },
+      {
+        "name": "architecture_boundaries",
+        "status": "passed"
+      },
+      {
+        "name": "firmware_incremental_build",
+        "status": "passed"
+      },
+      {
+        "name": "switch_friction_remote_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_friction_usb_default",
+        "status": "passed"
+      },
+      {
+        "name": "switch_friction_remote_f2",
+        "status": "passed"
+      },
+      {
+        "name": "switch_friction_remote_group_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_friction_remote_usb_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_f1",
+        "status": "passed"
+      },
+      {
+        "name": "switch_parameters_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_rtt_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_commands_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_f2",
+        "status": "passed"
+      },
+      {
+        "name": "switch_f3",
+        "status": "passed"
+      },
+      {
+        "name": "switch_friction_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_wheels_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_friction_debug_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_disabled_reports",
+        "status": "passed"
+      },
+      {
+        "name": "switch_usb_off",
+        "status": "passed"
+      },
+      {
+        "name": "switch_usb_log_default2",
+        "status": "passed"
+      },
+      {
+        "name": "dual_task_integration",
+        "status": "passed"
+      },
+      {
+        "name": "dual_task_usb_off",
+        "status": "passed"
+      },
+      {
+        "name": "dual_hardware_profile",
+        "status": "passed"
+      },
+      {
+        "name": "dual_port_observe",
+        "status": "passed"
+      },
+      {
+        "name": "dual_port_observe_off",
+        "status": "passed"
+      },
+      {
+        "name": "dual_port_observe_locked",
+        "status": "passed"
+      },
+      {
+        "name": "dual_port_controlled",
+        "status": "passed"
+      },
+      {
+        "name": "dual_port_controlled_off",
+        "status": "passed"
+      },
+      {
+        "name": "dual_port_controlled_locked",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_metrics",
+        "status": "passed"
+      },
+      {
+        "name": "virtual_parameter_sweep",
+        "status": "passed"
+      },
+      {
+        "name": "dual_imu_application",
+        "status": "passed"
+      },
+      {
+        "name": "dual_imu_raw",
+        "status": "passed"
+      },
+      {
+        "name": "dual_imu_off",
+        "status": "passed"
+      },
+      {
+        "name": "dual_usb_diagnostics",
+        "status": "passed"
+      },
+      {
+        "name": "dual_usb_disabled_modules",
+        "status": "passed"
+      },
+      {
+        "name": "dual_usb_off",
+        "status": "passed"
+      },
+      {
+        "name": "usb_capture",
+        "status": "passed"
+      },
+      {
+        "name": "imu_reference_mount",
+        "status": "passed"
+      }
+    ]
+  },
+  "firmware": {
+    "hardware_validated": false,
+    "flash_executed": false,
+    "compiler": "arm-none-eabi-gcc (GNU Tools for STM32 14.3.rel1.20251027-0700) 14.3.1 20250623",
+    "builds": {
+      "gimbal_observe": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/gimbal_observe",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8"
+        ],
+        "text": 116516,
+        "data": 352,
+        "bss": 79336,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/gimbal_observe/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1357248,
+            "sha256": "a359fba6604c62d065c2b2cc8687edecb1641e46b76acb2766e93ad4e2c63018"
+          },
+          "build/gimbal_observe/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 328795,
+            "sha256": "eafac4bf3a5268a3e391fb27d92805977287b7f050147cb4c6020428bd48c4e6"
+          },
+          "build/gimbal_observe/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 116872,
+            "sha256": "6adcacb9f5f1d544b4a69748ebddcf0e4e6bcbe81b1d65f0cbcf3892a88f45ad"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "gimbal_controlled": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_controlled",
+          "BUILD_DIR=build/gimbal_controlled",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8"
+        ],
+        "text": 117060,
+        "data": 352,
+        "bss": 79336,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/gimbal_controlled/Meta-Embedded-NG-gimbal_controlled.elf": {
+            "bytes": 1359296,
+            "sha256": "7680d5ba5f08f1582411e0557cf738c4b54041bc03d35b43b92a8e3e17e82074"
+          },
+          "build/gimbal_controlled/Meta-Embedded-NG-gimbal_controlled.hex": {
+            "bytes": 330325,
+            "sha256": "0e9e7c4a21163eb96a5db8d1d50df61a4f0f43daf751b43bcf4c3aae27f2eabd"
+          },
+          "build/gimbal_controlled/Meta-Embedded-NG-gimbal_controlled.bin": {
+            "bytes": 117416,
+            "sha256": "511cb0cf86272274006aef28564c5784af239d88c5e88ca73217f40e84a82f7b"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "friction_bench": {
+        "command": [
+          "make",
+          "ROBOT=friction_bench",
+          "BUILD_DIR=build/friction_bench",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8"
+        ],
+        "text": 133652,
+        "data": 1512,
+        "bss": 52032,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/friction_bench/Meta-Embedded-NG-friction_bench.elf": {
+            "bytes": 1433172,
+            "sha256": "8d1f431fc2f05f506cec77efed47d5943ba9261676a2542fa654a80984b9002d"
+          },
+          "build/friction_bench/Meta-Embedded-NG-friction_bench.hex": {
+            "bytes": 380289,
+            "sha256": "7392bc39276d3f1a2635a642dd8956c58447d2dc990f3ad5c489fc1e5d24f5ed"
+          },
+          "build/friction_bench/Meta-Embedded-NG-friction_bench.bin": {
+            "bytes": 135168,
+            "sha256": "524e4c894da32f428747dbeec3e3c73302791f78fb61b4d79d32077de95b2a61"
+          }
+        },
+        "call_chain_checked": false
+      },
+      "observe_all_off": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/isolated/observe_all_off",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_YAW=0 -DBENCH_ENABLE_PITCH=0 -DBENCH_ENABLE_REMOTE=0 -DBENCH_ENABLE_VISION=0 -DBENCH_ENABLE_IMU=0 -DBENCH_ENABLE_USB=0"
+        ],
+        "text": 79308,
+        "data": 100,
+        "bss": 40384,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/observe_all_off/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1153404,
+            "sha256": "13c0c3fc8b028e1910548e876cf2cb999f4333f1e556b9346fcdf4113d7ad45e"
+          },
+          "build/isolated/observe_all_off/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 223455,
+            "sha256": "74adfeed43433debcb4c80e1ba42c65ca994789d419bdc1625b11e9704d351fc"
+          },
+          "build/isolated/observe_all_off/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 79412,
+            "sha256": "6506bc1261d1f2b1a4dc3f1aacda8eeb54ffbd2ce3dd8f2fa82deb47cbad038b"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "observe_remote_only": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/isolated/observe_remote_only",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_YAW=0 -DBENCH_ENABLE_PITCH=0 -DBENCH_ENABLE_IMU=0 -DBENCH_ENABLE_VISION=0"
+        ],
+        "text": 106148,
+        "data": 352,
+        "bss": 78952,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/observe_remote_only/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1298776,
+            "sha256": "461b9a18fc31fe128910c892e6a727661753911251d927101683ef4d389c5a0b"
+          },
+          "build/isolated/observe_remote_only/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 299635,
+            "sha256": "d384ce0b81b6b569d15cbe3ef519a5361b436962eb085ec1883b53841748029b"
+          },
+          "build/isolated/observe_remote_only/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 106504,
+            "sha256": "370a8f066c9487848e821953765e065a83be47f680afd796e998d352ee32f8a6"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "observe_raw_imu": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/isolated/observe_raw_imu",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_ATTITUDE=0"
+        ],
+        "text": 116540,
+        "data": 352,
+        "bss": 79336,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/observe_raw_imu/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1357264,
+            "sha256": "0f9e37d644f20f648bce94d2b587778844a017dc4118abe440f26a6d505f82da"
+          },
+          "build/isolated/observe_raw_imu/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 328869,
+            "sha256": "2b77b8fc9448d2aece749a1ea021536ef57b34ba1e2610e341dd15d23397d53f"
+          },
+          "build/isolated/observe_raw_imu/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 116896,
+            "sha256": "2b8e40dd9513c0c491d8ee8f2fa6d213930865e9462cd8932859aa87a35f030a"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "observe_vision_off": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/isolated/observe_vision_off",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_VISION=0"
+        ],
+        "text": 116428,
+        "data": 352,
+        "bss": 79336,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/observe_vision_off/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1356960,
+            "sha256": "3a27afaec04d375e600ffa11b6022be6b95bec97bf22a8d995b5b2553ce860bd"
+          },
+          "build/isolated/observe_vision_off/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 328541,
+            "sha256": "6a92f27ee193c86106c0f749d5fa35ea01a0c4d60e798a5e66f6382611975021"
+          },
+          "build/isolated/observe_vision_off/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 116784,
+            "sha256": "3196e83f0e9ddf36177dd814589b8c6c849fd0aec20ebc9036a57bf57da1cf0e"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "controlled_pitch_off": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_controlled",
+          "BUILD_DIR=build/isolated/controlled_pitch_off",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_PITCH=0"
+        ],
+        "text": 117100,
+        "data": 352,
+        "bss": 79336,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/controlled_pitch_off/Meta-Embedded-NG-gimbal_controlled.elf": {
+            "bytes": 1359356,
+            "sha256": "571a8ff1e83a6ae1f003a2e31be623c5d877edd602a5bbf052fbed900e4b7fb5"
+          },
+          "build/isolated/controlled_pitch_off/Meta-Embedded-NG-gimbal_controlled.hex": {
+            "bytes": 330444,
+            "sha256": "824822c161dfad8f29efa36889628c8af07f0223c889b630344eb5b29653e1d0"
+          },
+          "build/isolated/controlled_pitch_off/Meta-Embedded-NG-gimbal_controlled.bin": {
+            "bytes": 117456,
+            "sha256": "e3d6bf2c4995320ef617d1b40f1f22c8928cae962faec87f353cd7e38cf58869"
+          }
+        },
+        "call_chain_checked": true
+      }
+    }
+  },
+  "portable_arm": {
+    "standalone_objects_only": true,
+    "hardware_io": false,
+    "results": [
+      {
+        "module": "feeder_control",
+        "command": [
+          "arm-none-eabi-gcc",
+          "-std=c11",
+          "-mcpu=cortex-m7",
+          "-mthumb",
+          "-mfpu=fpv5-d16",
+          "-mfloat-abi=hard",
+          "-Wall",
+          "-Wextra",
+          "-Werror",
+          "-c",
+          "module/feeder_control/feeder_control.c",
+          "-Imodule/feeder_control",
+          "-o",
+          "build/offline-extensions-20261023/portable-arm/feeder_control.o"
+        ],
+        "returncode": 0,
+        "diagnostics": "",
+        "source_sha256": "6890d3592c85bfda51375b55ea66b5d9f4beca091fdb211e5184ba7695079d8f",
+        "object_sha256": "32f4574d5c40059c56356f59aae812e9d0662260e7d651e6c074a6f1237e5476"
+      },
+      {
+        "module": "fire_permission",
+        "command": [
+          "arm-none-eabi-gcc",
+          "-std=c11",
+          "-mcpu=cortex-m7",
+          "-mthumb",
+          "-mfpu=fpv5-d16",
+          "-mfloat-abi=hard",
+          "-Wall",
+          "-Wextra",
+          "-Werror",
+          "-c",
+          "module/fire_permission/fire_permission.c",
+          "-Imodule/fire_permission",
+          "-o",
+          "build/offline-extensions-20261023/portable-arm/fire_permission.o"
+        ],
+        "returncode": 0,
+        "diagnostics": "",
+        "source_sha256": "33fa798966da68349d81be7fa2b869b581b2794435c27bcc0f1f12925eea0671",
+        "object_sha256": "0b28d426600fa7cedd6d627e0b4024885ff661559a8df61108145889771d5467"
+      }
+    ]
+  },
+  "sanitizers": {
+    "passed": 6,
+    "total": 6,
+    "scope": [
+      "fire_feeder_contract",
+      "fire_permission",
+      "feeder_control",
+      "feeder_simulation",
+      "control_recorder",
+      "vision_offline_tool"
+    ],
+    "log": "/tmp/fashejigou-sanitizer-tests.log",
+    "hardware_io": false
+  },
+  "feeder": {
+    "assumed_model_not_motor_measurements": true,
+    "scenarios": [
+      {
+        "delay_noise_drop": 0,
+        "inertia_kg_m2": 0.015,
+        "load_nm": 0.0,
+        "continuous": 0,
+        "indexes": 1,
+        "first_index_ms": 600,
+        "active_rmse_rad": 0.375576,
+        "peak_error_rad": 0.785398,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 0,
+        "inertia_kg_m2": 0.015,
+        "load_nm": 0.0,
+        "continuous": 1,
+        "indexes": 9,
+        "first_index_ms": 600,
+        "active_rmse_rad": 0.373459,
+        "peak_error_rad": 0.785398,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 0,
+        "inertia_kg_m2": 0.03,
+        "load_nm": 0.0,
+        "continuous": 0,
+        "indexes": 1,
+        "first_index_ms": 910,
+        "active_rmse_rad": 0.327597,
+        "peak_error_rad": 0.785398,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 0,
+        "inertia_kg_m2": 0.03,
+        "load_nm": 0.0,
+        "continuous": 1,
+        "indexes": 6,
+        "first_index_ms": 910,
+        "active_rmse_rad": 0.337323,
+        "peak_error_rad": 0.787934,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 0,
+        "inertia_kg_m2": 0.015,
+        "load_nm": 0.02,
+        "continuous": 0,
+        "indexes": 1,
+        "first_index_ms": 594,
+        "active_rmse_rad": 0.379038,
+        "peak_error_rad": 0.785398,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 0,
+        "inertia_kg_m2": 0.015,
+        "load_nm": 0.02,
+        "continuous": 1,
+        "indexes": 9,
+        "first_index_ms": 594,
+        "active_rmse_rad": 0.373723,
+        "peak_error_rad": 0.785398,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 0,
+        "inertia_kg_m2": 0.03,
+        "load_nm": 0.02,
+        "continuous": 0,
+        "indexes": 1,
+        "first_index_ms": 912,
+        "active_rmse_rad": 0.32821,
+        "peak_error_rad": 0.785398,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 0,
+        "inertia_kg_m2": 0.03,
+        "load_nm": 0.02,
+        "continuous": 1,
+        "indexes": 6,
+        "first_index_ms": 912,
+        "active_rmse_rad": 0.337528,
+        "peak_error_rad": 0.788753,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 0,
+        "inertia_kg_m2": 0.015,
+        "load_nm": 0.04,
+        "continuous": 0,
+        "indexes": 1,
+        "first_index_ms": 588,
+        "active_rmse_rad": 0.382564,
+        "peak_error_rad": 0.785398,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 0,
+        "inertia_kg_m2": 0.015,
+        "load_nm": 0.04,
+        "continuous": 1,
+        "indexes": 10,
+        "first_index_ms": 588,
+        "active_rmse_rad": 0.374261,
+        "peak_error_rad": 0.785398,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 0,
+        "inertia_kg_m2": 0.03,
+        "load_nm": 0.04,
+        "continuous": 0,
+        "indexes": 1,
+        "first_index_ms": 916,
+        "active_rmse_rad": 0.328544,
+        "peak_error_rad": 0.785398,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 0,
+        "inertia_kg_m2": 0.03,
+        "load_nm": 0.04,
+        "continuous": 1,
+        "indexes": 6,
+        "first_index_ms": 916,
+        "active_rmse_rad": 0.337745,
+        "peak_error_rad": 0.789543,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 1,
+        "inertia_kg_m2": 0.015,
+        "load_nm": 0.0,
+        "continuous": 0,
+        "indexes": 1,
+        "first_index_ms": 594,
+        "active_rmse_rad": 0.371267,
+        "peak_error_rad": 0.785398,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 1,
+        "inertia_kg_m2": 0.015,
+        "load_nm": 0.0,
+        "continuous": 1,
+        "indexes": 10,
+        "first_index_ms": 594,
+        "active_rmse_rad": 0.37872,
+        "peak_error_rad": 0.785398,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 1,
+        "inertia_kg_m2": 0.03,
+        "load_nm": 0.0,
+        "continuous": 0,
+        "indexes": 1,
+        "first_index_ms": 918,
+        "active_rmse_rad": 0.323787,
+        "peak_error_rad": 0.785398,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 1,
+        "inertia_kg_m2": 0.03,
+        "load_nm": 0.0,
+        "continuous": 1,
+        "indexes": 6,
+        "first_index_ms": 918,
+        "active_rmse_rad": 0.334557,
+        "peak_error_rad": 0.786688,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 1,
+        "inertia_kg_m2": 0.015,
+        "load_nm": 0.02,
+        "continuous": 0,
+        "indexes": 1,
+        "first_index_ms": 590,
+        "active_rmse_rad": 0.374108,
+        "peak_error_rad": 0.785398,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 1,
+        "inertia_kg_m2": 0.015,
+        "load_nm": 0.02,
+        "continuous": 1,
+        "indexes": 10,
+        "first_index_ms": 590,
+        "active_rmse_rad": 0.377416,
+        "peak_error_rad": 0.785398,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 1,
+        "inertia_kg_m2": 0.03,
+        "load_nm": 0.02,
+        "continuous": 0,
+        "indexes": 1,
+        "first_index_ms": 918,
+        "active_rmse_rad": 0.32462,
+        "peak_error_rad": 0.785398,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 1,
+        "inertia_kg_m2": 0.03,
+        "load_nm": 0.02,
+        "continuous": 1,
+        "indexes": 6,
+        "first_index_ms": 918,
+        "active_rmse_rad": 0.334742,
+        "peak_error_rad": 0.787371,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 1,
+        "inertia_kg_m2": 0.015,
+        "load_nm": 0.04,
+        "continuous": 0,
+        "indexes": 1,
+        "first_index_ms": 578,
+        "active_rmse_rad": 0.37959,
+        "peak_error_rad": 0.785398,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 1,
+        "inertia_kg_m2": 0.015,
+        "load_nm": 0.04,
+        "continuous": 1,
+        "indexes": 10,
+        "first_index_ms": 578,
+        "active_rmse_rad": 0.379367,
+        "peak_error_rad": 0.785398,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 1,
+        "inertia_kg_m2": 0.03,
+        "load_nm": 0.04,
+        "continuous": 0,
+        "indexes": 1,
+        "first_index_ms": 918,
+        "active_rmse_rad": 0.325307,
+        "peak_error_rad": 0.785398,
+        "saturation_ratio": 0.0
+      },
+      {
+        "delay_noise_drop": 1,
+        "inertia_kg_m2": 0.03,
+        "load_nm": 0.04,
+        "continuous": 1,
+        "indexes": 6,
+        "first_index_ms": 918,
+        "active_rmse_rad": 0.334906,
+        "peak_error_rad": 0.788372,
+        "saturation_ratio": 0.0
+      }
+    ]
+  },
+  "vision": {
+    "fixed": {
+      "generator_options": {
+        "scenario": "fixed"
+      },
+      "result": {
+        "synthetic_model": true,
+        "hardware_io": false,
+        "input_frames": 401,
+        "wire_valid": 401,
+        "target_updates": 291,
+        "torque_frames": 4996,
+        "ran_both_axes": true,
+        "fault_first_ms": 0,
+        "final_fault": 0,
+        "restart_without_off": false,
+        "samples": 2251,
+        "last_wire": {
+          "sequence": 144,
+          "yaw_rad": 0.200000003,
+          "pitch_rad": 0.100000001,
+          "yaw_rate_rad_s": 0
+        },
+        "axes": [
+          {
+            "axis": 0,
+            "rmse_rad": 0.01664711,
+            "peak_error_rad": 0.08581448,
+            "saturation_ratio": 0.0
+          },
+          {
+            "axis": 1,
+            "rmse_rad": 0.00536464,
+            "peak_error_rad": 0.02966339,
+            "saturation_ratio": 0.0
+          }
+        ]
+      }
+    },
+    "ramp": {
+      "generator_options": {
+        "scenario": "ramp"
+      },
+      "result": {
+        "synthetic_model": true,
+        "hardware_io": false,
+        "input_frames": 401,
+        "wire_valid": 401,
+        "target_updates": 291,
+        "torque_frames": 4996,
+        "ran_both_axes": true,
+        "fault_first_ms": 0,
+        "final_fault": 0,
+        "restart_without_off": false,
+        "samples": 2251,
+        "last_wire": {
+          "sequence": 144,
+          "yaw_rad": 0.479999989,
+          "pitch_rad": 0.239999995,
+          "yaw_rate_rad_s": 0.100000001
+        },
+        "axes": [
+          {
+            "axis": 0,
+            "rmse_rad": 0.00139978,
+            "peak_error_rad": 0.00904858,
+            "saturation_ratio": 0.0
+          },
+          {
+            "axis": 1,
+            "rmse_rad": 0.00212216,
+            "peak_error_rad": 0.01654466,
+            "saturation_ratio": 0.0
+          }
+        ]
+      }
+    },
+    "sine": {
+      "generator_options": {
+        "scenario": "sine"
+      },
+      "result": {
+        "synthetic_model": true,
+        "hardware_io": false,
+        "input_frames": 401,
+        "wire_valid": 401,
+        "target_updates": 291,
+        "torque_frames": 4996,
+        "ran_both_axes": true,
+        "fault_first_ms": 0,
+        "final_fault": 0,
+        "restart_without_off": false,
+        "samples": 2251,
+        "last_wire": {
+          "sequence": 144,
+          "yaw_rad": 0.117557049,
+          "pitch_rad": 0.0587785244,
+          "yaw_rate_rad_s": -0.508320391
+        },
+        "axes": [
+          {
+            "axis": 0,
+            "rmse_rad": 0.02396641,
+            "peak_error_rad": 0.06168601,
+            "saturation_ratio": 0.0
+          },
+          {
+            "axis": 1,
+            "rmse_rad": 0.01368307,
+            "peak_error_rad": 0.03460025,
+            "saturation_ratio": 0.0
+          }
+        ]
+      }
+    },
+    "reverse": {
+      "generator_options": {
+        "scenario": "reverse"
+      },
+      "result": {
+        "synthetic_model": true,
+        "hardware_io": false,
+        "input_frames": 401,
+        "wire_valid": 401,
+        "target_updates": 291,
+        "torque_frames": 4996,
+        "ran_both_axes": true,
+        "fault_first_ms": 0,
+        "final_fault": 0,
+        "restart_without_off": false,
+        "samples": 2251,
+        "last_wire": {
+          "sequence": 144,
+          "yaw_rad": -0.119999997,
+          "pitch_rad": -0.0599999987,
+          "yaw_rate_rad_s": -0.150000006
+        },
+        "axes": [
+          {
+            "axis": 0,
+            "rmse_rad": 0.00654539,
+            "peak_error_rad": 0.02831404,
+            "saturation_ratio": 0.0
+          },
+          {
+            "axis": 1,
+            "rmse_rad": 0.00424815,
+            "peak_error_rad": 0.017922,
+            "saturation_ratio": 0.0
+          }
+        ]
+      }
+    },
+    "sine_delay40_drop5": {
+      "generator_options": {
+        "scenario": "sine",
+        "delay_ms": 40,
+        "drop_every": 5
+      },
+      "result": {
+        "synthetic_model": true,
+        "hardware_io": false,
+        "input_frames": 321,
+        "wire_valid": 321,
+        "target_updates": 234,
+        "torque_frames": 5036,
+        "ran_both_axes": true,
+        "fault_first_ms": 0,
+        "final_fault": 0,
+        "restart_without_off": false,
+        "samples": 2271,
+        "last_wire": {
+          "sequence": 144,
+          "yaw_rad": 0.117557049,
+          "pitch_rad": 0.0587785244,
+          "yaw_rate_rad_s": -0.508320391
+        },
+        "axes": [
+          {
+            "axis": 0,
+            "rmse_rad": 0.02544398,
+            "peak_error_rad": 0.06174627,
+            "saturation_ratio": 0.0
+          },
+          {
+            "axis": 1,
+            "rmse_rad": 0.01505459,
+            "peak_error_rad": 0.03893049,
+            "saturation_ratio": 0.0
+          }
+        ]
+      }
+    },
+    "sine_1_5hz": {
+      "generator_options": {
+        "scenario": "sine",
+        "frequency": 1.5
+      },
+      "result": {
+        "synthetic_model": true,
+        "hardware_io": false,
+        "input_frames": 401,
+        "wire_valid": 401,
+        "target_updates": 291,
+        "torque_frames": 4996,
+        "ran_both_axes": true,
+        "fault_first_ms": 0,
+        "final_fault": 0,
+        "restart_without_off": false,
+        "samples": 2251,
+        "last_wire": {
+          "sequence": 144,
+          "yaw_rad": 0.190211296,
+          "pitch_rad": 0.095105648,
+          "yaw_rate_rad_s": 0.582483292
+        },
+        "axes": [
+          {
+            "axis": 0,
+            "rmse_rad": 0.2800335,
+            "peak_error_rad": 0.48590976,
+            "saturation_ratio": 0.0
+          },
+          {
+            "axis": 1,
+            "rmse_rad": 0.19265948,
+            "peak_error_rad": 0.30813851,
+            "saturation_ratio": 0.0
+          }
+        ]
+      }
+    },
+    "target_loss": {
+      "generator_options": {
+        "scenario": "fixed",
+        "loss_from_ms": 4500,
+        "loss_to_ms": 5000
+      },
+      "result": {
+        "synthetic_model": true,
+        "hardware_io": false,
+        "input_frames": 401,
+        "wire_valid": 401,
+        "target_updates": 291,
+        "torque_frames": 1496,
+        "ran_both_axes": true,
+        "fault_first_ms": 4500,
+        "final_fault": 264,
+        "restart_without_off": false,
+        "samples": 500,
+        "last_wire": {
+          "sequence": 144,
+          "yaw_rad": 0.200000003,
+          "pitch_rad": 0.100000001,
+          "yaw_rate_rad_s": 0
+        },
+        "axes": [
+          {
+            "axis": 0,
+            "rmse_rad": 0.03516504,
+            "peak_error_rad": 0.08581448,
+            "saturation_ratio": 0.0
+          },
+          {
+            "axis": 1,
+            "rmse_rad": 0.01129903,
+            "peak_error_rad": 0.02966339,
+            "saturation_ratio": 0.0
+          }
+        ]
+      }
+    },
+    "crc_failure": {
+      "generator_options": {
+        "scenario": "fixed",
+        "corrupt_every": 200
+      },
+      "result": {
+        "synthetic_model": true,
+        "hardware_io": false,
+        "input_frames": 401,
+        "wire_valid": 399,
+        "target_updates": 289,
+        "torque_frames": 976,
+        "ran_both_axes": true,
+        "fault_first_ms": 3980,
+        "final_fault": 264,
+        "restart_without_off": false,
+        "samples": 240,
+        "last_wire": {
+          "sequence": 144,
+          "yaw_rad": 0.200000003,
+          "pitch_rad": 0.100000001,
+          "yaw_rate_rad_s": 0
+        },
+        "axes": [
+          {
+            "axis": 0,
+            "rmse_rad": 0.04822012,
+            "peak_error_rad": 0.08581448,
+            "saturation_ratio": 0.0
+          },
+          {
+            "axis": 1,
+            "rmse_rad": 0.01544531,
+            "peak_error_rad": 0.02966339,
+            "saturation_ratio": 0.0
+          }
+        ]
+      }
+    }
+  },
+  "profile_audit": {
+    "schema": 1,
+    "record_complete": false,
+    "missing": [
+      "physical_board_revision",
+      "imu_installation.rigidly_on_pitch_platform",
+      "imu_installation.installation_confirmed",
+      "imu_installation.reference_session_policy_confirmed",
+      "imu_installation.body_axis_mapping",
+      "axes.yaw.acceleration_rad_s2",
+      "axes.yaw.angle_kp_s",
+      "axes.yaw.can_bus",
+      "axes.yaw.confirmed_mode",
+      "axes.yaw.coulomb_friction_nm",
+      "axes.yaw.damping_nm_s_per_rad",
+      "axes.yaw.deceleration_rad_s2",
+      "axes.yaw.driver_current_limit_a",
+      "axes.yaw.driver_timeout_ms",
+      "axes.yaw.encoder_wrap_rad",
+      "axes.yaw.encoder_zero_rad",
+      "axes.yaw.esc_id",
+      "axes.yaw.feedback_cutoff_hz",
+      "axes.yaw.firmware",
+      "axes.yaw.integral_limit_nm",
+      "axes.yaw.joint_inertia_kg_m2",
+      "axes.yaw.master_id",
+      "axes.yaw.maximum_measured_rate_rad_s",
+      "axes.yaw.maximum_rate_rad_s",
+      "axes.yaw.maximum_temperature_c",
+      "axes.yaw.maximum_tracking_error_rad",
+      "axes.yaw.model_suffix",
+      "axes.yaw.motor_rad_per_joint_rad",
+      "axes.yaw.pmax_rad",
+      "axes.yaw.positive_direction",
+      "axes.yaw.rate_ki_nm",
+      "axes.yaw.rate_kp_nm_s",
+      "axes.yaw.safe_joint_torque_nm",
+      "axes.yaw.safe_motor_torque_nm",
+      "axes.yaw.tmax_nm",
+      "axes.yaw.unlimited_rotation_confirmed",
+      "axes.yaw.vmax_rad_s",
+      "axes.pitch.acceleration_rad_s2",
+      "axes.pitch.angle_kp_s",
+      "axes.pitch.can_bus",
+      "axes.pitch.confirmed_mode",
+      "axes.pitch.coulomb_friction_nm",
+      "axes.pitch.damping_nm_s_per_rad",
+      "axes.pitch.deceleration_rad_s2",
+      "axes.pitch.driver_current_limit_a",
+      "axes.pitch.driver_timeout_ms",
+      "axes.pitch.encoder_wrap_rad",
+      "axes.pitch.esc_id",
+      "axes.pitch.feedback_cutoff_hz",
+      "axes.pitch.firmware",
+      "axes.pitch.gravity_gain_nm",
+      "axes.pitch.gravity_limit_nm",
+      "axes.pitch.gravity_offset_rad",
+      "axes.pitch.horizontal_encoder_zero_rad",
+      "axes.pitch.integral_limit_nm",
+      "axes.pitch.joint_inertia_kg_m2",
+      "axes.pitch.master_id",
+      "axes.pitch.maximum_measured_rate_rad_s",
+      "axes.pitch.maximum_rate_rad_s",
+      "axes.pitch.maximum_temperature_c",
+      "axes.pitch.maximum_tracking_error_rad",
+      "axes.pitch.mechanical_max_rad",
+      "axes.pitch.mechanical_min_rad",
+      "axes.pitch.model_suffix",
+      "axes.pitch.motor_rad_per_joint_rad",
+      "axes.pitch.pmax_rad",
+      "axes.pitch.positive_direction",
+      "axes.pitch.rate_ki_nm",
+      "axes.pitch.rate_kp_nm_s",
+      "axes.pitch.safe_joint_torque_nm",
+      "axes.pitch.safe_motor_torque_nm",
+      "axes.pitch.soft_margin_rad",
+      "axes.pitch.tmax_nm",
+      "axes.pitch.vmax_rad_s",
+      "vision.physical_port",
+      "vision.angle_units",
+      "vision.rate_units",
+      "vision.baud_rate",
+      "vision.pin_binding",
+      "vision.relative_inertial_frame_agreed",
+      "vision.sequence_session_agreed"
+    ],
+    "invalid": [],
+    "output_authorized": false,
+    "firmware_modified": false,
+    "note": "Record consistency only; C initialization, physical confirmation and commissioning remain required. No firmware generation or output permission."
+  },
+  "performance_provenance": {
+    "utc": "2026-10-23T05:01:17.050817+00:00",
+    "hardware_io": false,
+    "assumed_models": true,
+    "feeder_cases": 24,
+    "vision_cases": 8,
+    "unconfirmed_fields": 81,
+    "host_executables": {
+      "/home/hjj/Development/Embedded/fashejigou/build/host-tests/vision_replay": "74e8ddc8b111980a37233372ba7ba6dbe3424e2703d471ead1c8036f737f6f29",
+      "/home/hjj/Development/Embedded/fashejigou/build/host-tests/feeder_simulation": "8507b0b85c6f78177134d15596dcb3721f9ea121a69e2307e78a1bd2ca78d227"
+    },
+    "software_head": "a3a55ce69106e0f036ccd65adb1fef21460faa58"
+  },
+  "tool_sha256": {
+    "tools/gimbal/capture_records.py": "78507865c47a6069560a6dabb76ebf10efddec1fd8dd7e17c37675b59876203d",
+    "tools/gimbal/recording.py": "8c7ab6b9255920f4109f10b718c2863ed43be3a96fb47a7d288dff9c4d81aaf7",
+    "tools/gimbal/check_profile.py": "634a55816e6bc7afb66c2fde9097363866c3c17876d36e06979a69090acac55c",
+    "tools/gimbal/verify_firmware.py": "2b4dc4ca2181ee02a87a635580a8d9d74d9cf76ede8b442b3f72a2a3576ea979",
+    "tools/vision/vision_tool.py": "d40ab65c276e0129ec501d06db48bc3e59c57041b97f716961561fdd4c51ba5b",
+    "tools/offline/extension_report.py": "ac35098e09476572783f0ae5d8bcd66918e826ae0764d04988c6d8a4bae0fc41"
+  },
+  "raw_evidence": "build/offline-extensions-20261023",
+  "hardware_io": false,
+  "flash_executed": false,
+  "limitations": [
+    "All physical dynamics are hypothetical.",
+    "1.5 Hz vision scenario has poor tracking; no performance acceptance claim.",
+    "No real feeder/ESC adapter or joint firmware entry.",
+    "Record statistics require valid running samples and a completed page; decimation is not control timing evidence."
+  ]
+}
