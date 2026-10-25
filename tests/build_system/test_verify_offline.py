@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location(
     "verify_offline", Path(__file__).resolve().parents[1] / "verify_offline.py")
@@ -13,6 +14,19 @@ SPEC.loader.exec_module(VERIFY)
 
 
 class OfflineReportTests(unittest.TestCase):
+    def test_analysis_tools_are_fingerprinted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "tools").mkdir()
+            tool = root / "tools" / "analysis.py"
+            tool.write_text("version = 1\n")
+            with patch.object(VERIFY, "REPO", root):
+                old = VERIFY.fingerprint()
+                tool.write_text("version = 2\n")
+                new = VERIFY.fingerprint()
+            self.assertEqual(old["files"], 1)
+            self.assertNotEqual(old["sha256"], new["sha256"])
+
     def parse(self, cases):
         return VERIFY.read_test_results(io.StringIO(f"<testsuite>{cases}</testsuite>"))
 

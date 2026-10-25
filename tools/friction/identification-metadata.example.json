@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "source": "hardware",
+  "time_unit": "s",
+  "rate_unit": "rad/s",
+  "command_unit": "raw",
+  "signal": "unfiltered",
+  "timing_verified": false,
+  "same_coordinate_frame": false,
+  "max_gap_s": null,
+  "friction_scale_rad_s": null
+}

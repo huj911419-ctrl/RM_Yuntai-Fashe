@@ -35,3 +35,7 @@ python3 tools/offline/measurement_report.py --output build/measurement-example
 ```
 
 2026-10-23 补充：板端短时毫秒级**任务快照**及独立 scope 导出已实现，见 [记录器说明](../../docs/friction-scope.md)。它不是 IRQ 级原始 CAN 采样，不取代长时间 log 2。自动升速执行器、滤波前原始高速记录与实物光电捕获适配仍未实现。
+
+## 离线试验与模型拟合
+
+`python3 tools/friction/run_virtual_trials.py --output build/my-virtual-trials` 运行正式控制代码的假设三轮模型，输出性能/故障报告和合成拟合数据；没有串口或电机 IO。`identify_model.py` 校验独立文件的时间/单位/激励，拟合动力学比值但不改参数。硬件元数据示例确认位默认 false。流程、指标和未验证范围见 [试验说明](../../docs/friction-trials.md)。

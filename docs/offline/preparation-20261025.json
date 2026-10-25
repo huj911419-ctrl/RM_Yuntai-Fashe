@@ -1,0 +1,2945 @@
+{
+  "date": "2026-10-25",
+  "hardware_io": false,
+  "flash_executed": false,
+  "competition_validated": false,
+  "host": {
+    "passed": 137,
+    "failed": 0,
+    "sources": {
+      "sha256": "448fbfb413fb277b3e86ed7c4d69b93817c323c74d90a04bbed42017080d1748",
+      "files": 342,
+      "scope": "application/module/bsp/tests/tools C, H, mk, py and build manifests"
+    },
+    "local_report": "build/offline-preparation-20261025/host-final/20261025T040801Z-8583d950/report.json"
+  },
+  "sanitizers": {
+    "passed": 15,
+    "failed": 0,
+    "log": "/tmp/fashejigou-preparation-san-tests-final.log"
+  },
+  "python_methods": {
+    "virtual_trials": 4,
+    "identification": 5
+  },
+  "budget_evidence": {
+    "repeated_snapshot_debt_checks": 10000,
+    "contract_snapshots": 401,
+    "reservations": 3,
+    "mechanical_indexes": 3,
+    "confirmed_shots": null,
+    "refunds": 0
+  },
+  "trial_evidence": {
+    "complete": true,
+    "hardware_io": false,
+    "measured_motor_parameters": false,
+    "cases": [
+      {
+        "assumed_model_not_measured": true,
+        "tuning": 0,
+        "inertia_factor": 1,
+        "scenario": 0,
+        "kp": 0.5,
+        "ki": 0.1,
+        "ramp_rpm_s": 500.0,
+        "trial_fault": 0,
+        "fault_ms": 0,
+        "controller_faults": 0,
+        "control_cycle_anomalies": 0,
+        "final_enabled": 0,
+        "stages": [
+          {
+            "stage": 0,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 40.137928,
+            "peak_rpm": 54.544588,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 1908,
+            "settling_ms": 2314
+          },
+          {
+            "stage": 0,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 41.044008,
+            "peak_rpm": 55.761247,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 1911,
+            "settling_ms": 2278
+          },
+          {
+            "stage": 0,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 41.963748,
+            "peak_rpm": 57.016985,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 1913,
+            "settling_ms": 2257
+          },
+          {
+            "stage": 1,
+            "wheel": 1,
+            "samples": 4500,
+            "rmse_rpm": 53.064636,
+            "peak_rpm": 60.458511,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 3719,
+            "settling_ms": 4000
+          },
+          {
+            "stage": 1,
+            "wheel": 2,
+            "samples": 4500,
+            "rmse_rpm": 53.840186,
+            "peak_rpm": 61.014118,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 3721,
+            "settling_ms": 4002
+          },
+          {
+            "stage": 1,
+            "wheel": 3,
+            "samples": 4500,
+            "rmse_rpm": 54.606909,
+            "peak_rpm": 61.527442,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 3722,
+            "settling_ms": 4003
+          },
+          {
+            "stage": 2,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 27.671013,
+            "peak_rpm": 39.582497,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 29.422189,
+            "peak_rpm": 41.010159,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 31.203291,
+            "peak_rpm": 42.418152,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": null,
+            "settling_ms": null
+          }
+        ]
+      },
+      {
+        "assumed_model_not_measured": true,
+        "tuning": 1,
+        "inertia_factor": 1,
+        "scenario": 0,
+        "kp": 0.8,
+        "ki": 0.3,
+        "ramp_rpm_s": 1000.0,
+        "trial_fault": 0,
+        "fault_ms": 0,
+        "controller_faults": 0,
+        "control_cycle_anomalies": 0,
+        "final_enabled": 0,
+        "stages": [
+          {
+            "stage": 0,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 27.04874,
+            "peak_rpm": 51.506965,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 950,
+            "settling_ms": 1050
+          },
+          {
+            "stage": 0,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 27.939877,
+            "peak_rpm": 53.506064,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 952,
+            "settling_ms": 1053
+          },
+          {
+            "stage": 0,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 28.806055,
+            "peak_rpm": 55.505495,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 953,
+            "settling_ms": 1056
+          },
+          {
+            "stage": 1,
+            "wheel": 1,
+            "samples": 4500,
+            "rmse_rpm": 30.637345,
+            "peak_rpm": 46.506833,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 1846,
+            "settling_ms": 1998
+          },
+          {
+            "stage": 1,
+            "wheel": 2,
+            "samples": 4500,
+            "rmse_rpm": 31.375136,
+            "peak_rpm": 47.515786,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 1847,
+            "settling_ms": 1998
+          },
+          {
+            "stage": 1,
+            "wheel": 3,
+            "samples": 4500,
+            "rmse_rpm": 32.310984,
+            "peak_rpm": 49.511594,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 1848,
+            "settling_ms": 1998
+          },
+          {
+            "stage": 2,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 32.507399,
+            "peak_rpm": 44.513514,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 1844,
+            "settling_ms": 2035
+          },
+          {
+            "stage": 2,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 33.93668,
+            "peak_rpm": 45.516437,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 1845,
+            "settling_ms": 2037
+          },
+          {
+            "stage": 2,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 35.482128,
+            "peak_rpm": 47.512527,
+            "overshoot_rpm": 0.514471,
+            "saturation_ratio": 0.0,
+            "response_ms": 1847,
+            "settling_ms": 2039
+          }
+        ]
+      },
+      {
+        "assumed_model_not_measured": true,
+        "tuning": 2,
+        "inertia_factor": 1,
+        "scenario": 0,
+        "kp": 1.2,
+        "ki": 0.6,
+        "ramp_rpm_s": 2000.0,
+        "trial_fault": 0,
+        "fault_ms": 0,
+        "controller_faults": 0,
+        "control_cycle_anomalies": 0,
+        "final_enabled": 0,
+        "stages": [
+          {
+            "stage": 0,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 22.707494,
+            "peak_rpm": 62.504872,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 480,
+            "settling_ms": 533
+          },
+          {
+            "stage": 0,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 23.573456,
+            "peak_rpm": 64.788181,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 481,
+            "settling_ms": 535
+          },
+          {
+            "stage": 0,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 24.509627,
+            "peak_rpm": 67.52053,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 482,
+            "settling_ms": 537
+          },
+          {
+            "stage": 1,
+            "wheel": 1,
+            "samples": 4500,
+            "rmse_rpm": 26.060826,
+            "peak_rpm": 57.51239,
+            "overshoot_rpm": 3.68177,
+            "saturation_ratio": 0.0,
+            "response_ms": 927,
+            "settling_ms": 999
+          },
+          {
+            "stage": 1,
+            "wheel": 2,
+            "samples": 4500,
+            "rmse_rpm": 27.084406,
+            "peak_rpm": 59.712987,
+            "overshoot_rpm": 5.182888,
+            "saturation_ratio": 0.0,
+            "response_ms": 927,
+            "settling_ms": 999
+          },
+          {
+            "stage": 1,
+            "wheel": 3,
+            "samples": 4500,
+            "rmse_rpm": 28.172952,
+            "peak_rpm": 62.516538,
+            "overshoot_rpm": 6.504061,
+            "saturation_ratio": 0.0,
+            "response_ms": 928,
+            "settling_ms": 999
+          },
+          {
+            "stage": 2,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 29.721441,
+            "peak_rpm": 57.591333,
+            "overshoot_rpm": 3.528301,
+            "saturation_ratio": 0.0,
+            "response_ms": 927,
+            "settling_ms": 1025
+          },
+          {
+            "stage": 2,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 31.06616,
+            "peak_rpm": 60.526787,
+            "overshoot_rpm": 4.52516,
+            "saturation_ratio": 0.0,
+            "response_ms": 928,
+            "settling_ms": 1026
+          },
+          {
+            "stage": 2,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 32.411972,
+            "peak_rpm": 63.522694,
+            "overshoot_rpm": 5.522759,
+            "saturation_ratio": 0.0,
+            "response_ms": 929,
+            "settling_ms": 1028
+          }
+        ]
+      },
+      {
+        "assumed_model_not_measured": true,
+        "tuning": 0,
+        "inertia_factor": 2,
+        "scenario": 0,
+        "kp": 0.5,
+        "ki": 0.1,
+        "ramp_rpm_s": 500.0,
+        "trial_fault": 0,
+        "fault_ms": 0,
+        "controller_faults": 0,
+        "control_cycle_anomalies": 0,
+        "final_enabled": 0,
+        "stages": [
+          {
+            "stage": 0,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 59.380131,
+            "peak_rpm": 81.337118,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 1958,
+            "settling_ms": 2255
+          },
+          {
+            "stage": 0,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 61.364164,
+            "peak_rpm": 84.501716,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 1963,
+            "settling_ms": 2261
+          },
+          {
+            "stage": 0,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 63.337149,
+            "peak_rpm": 87.504728,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 1968,
+            "settling_ms": 2268
+          },
+          {
+            "stage": 1,
+            "wheel": 1,
+            "samples": 4500,
+            "rmse_rpm": 69.136679,
+            "peak_rpm": 75.503291,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 3745,
+            "settling_ms": 4028
+          },
+          {
+            "stage": 1,
+            "wheel": 2,
+            "samples": 4500,
+            "rmse_rpm": 70.737376,
+            "peak_rpm": 77.627801,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 3748,
+            "settling_ms": 4031
+          },
+          {
+            "stage": 1,
+            "wheel": 3,
+            "samples": 4500,
+            "rmse_rpm": 72.356927,
+            "peak_rpm": 80.00533,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 3751,
+            "settling_ms": 4034
+          },
+          {
+            "stage": 2,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 65.644717,
+            "peak_rpm": 68.505887,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 69.68881,
+            "peak_rpm": 72.014446,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 73.708167,
+            "peak_rpm": 77.005906,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": null,
+            "settling_ms": null
+          }
+        ]
+      },
+      {
+        "assumed_model_not_measured": true,
+        "tuning": 1,
+        "inertia_factor": 2,
+        "scenario": 0,
+        "kp": 0.8,
+        "ki": 0.3,
+        "ramp_rpm_s": 1000.0,
+        "trial_fault": 0,
+        "fault_ms": 0,
+        "controller_faults": 0,
+        "control_cycle_anomalies": 0,
+        "final_enabled": 0,
+        "stages": [
+          {
+            "stage": 0,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 45.262665,
+            "peak_rpm": 90.505761,
+            "overshoot_rpm": 6.001958,
+            "saturation_ratio": 0.0,
+            "response_ms": 982,
+            "settling_ms": 1104
+          },
+          {
+            "stage": 0,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 47.11572,
+            "peak_rpm": 94.288422,
+            "overshoot_rpm": 7.490499,
+            "saturation_ratio": 0.0,
+            "response_ms": 985,
+            "settling_ms": 1109
+          },
+          {
+            "stage": 0,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 48.959866,
+            "peak_rpm": 97.939516,
+            "overshoot_rpm": 8.505025,
+            "saturation_ratio": 0.0,
+            "response_ms": 989,
+            "settling_ms": 1115
+          },
+          {
+            "stage": 1,
+            "wheel": 1,
+            "samples": 4500,
+            "rmse_rpm": 49.316204,
+            "peak_rpm": 80.377639,
+            "overshoot_rpm": 20.271916,
+            "saturation_ratio": 0.0,
+            "response_ms": 1866,
+            "settling_ms": 2005
+          },
+          {
+            "stage": 1,
+            "wheel": 2,
+            "samples": 4500,
+            "rmse_rpm": 51.306899,
+            "peak_rpm": 83.522863,
+            "overshoot_rpm": 22.505137,
+            "saturation_ratio": 0.0,
+            "response_ms": 1868,
+            "settling_ms": 2007
+          },
+          {
+            "stage": 1,
+            "wheel": 3,
+            "samples": 4500,
+            "rmse_rpm": 53.279212,
+            "peak_rpm": 86.774107,
+            "overshoot_rpm": 24.52519,
+            "saturation_ratio": 0.0,
+            "response_ms": 1870,
+            "settling_ms": 2009
+          },
+          {
+            "stage": 2,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 61.746348,
+            "peak_rpm": 91.400136,
+            "overshoot_rpm": 15.503444,
+            "saturation_ratio": 0.0,
+            "response_ms": 1872,
+            "settling_ms": 2075
+          },
+          {
+            "stage": 2,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 64.683347,
+            "peak_rpm": 95.975082,
+            "overshoot_rpm": 16.821793,
+            "saturation_ratio": 0.0,
+            "response_ms": 1875,
+            "settling_ms": 2079
+          },
+          {
+            "stage": 2,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 67.653382,
+            "peak_rpm": 100.637886,
+            "overshoot_rpm": 18.507239,
+            "saturation_ratio": 0.0,
+            "response_ms": 1878,
+            "settling_ms": 2083
+          }
+        ]
+      },
+      {
+        "assumed_model_not_measured": true,
+        "tuning": 2,
+        "inertia_factor": 2,
+        "scenario": 0,
+        "kp": 1.2,
+        "ki": 0.6,
+        "ramp_rpm_s": 2000.0,
+        "trial_fault": 0,
+        "fault_ms": 0,
+        "controller_faults": 0,
+        "control_cycle_anomalies": 0,
+        "final_enabled": 0,
+        "stages": [
+          {
+            "stage": 0,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 40.952519,
+            "peak_rpm": 114.813877,
+            "overshoot_rpm": 9.551239,
+            "saturation_ratio": 0.0,
+            "response_ms": 504,
+            "settling_ms": 578
+          },
+          {
+            "stage": 0,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 42.765148,
+            "peak_rpm": 119.954036,
+            "overshoot_rpm": 10.643559,
+            "saturation_ratio": 0.0,
+            "response_ms": 506,
+            "settling_ms": 582
+          },
+          {
+            "stage": 0,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 44.571769,
+            "peak_rpm": 125.089114,
+            "overshoot_rpm": 11.795257,
+            "saturation_ratio": 0.0,
+            "response_ms": 509,
+            "settling_ms": 587
+          },
+          {
+            "stage": 1,
+            "wheel": 1,
+            "samples": 4500,
+            "rmse_rpm": 47.742345,
+            "peak_rpm": 107.506964,
+            "overshoot_rpm": 25.904858,
+            "saturation_ratio": 0.0,
+            "response_ms": 945,
+            "settling_ms": 1016
+          },
+          {
+            "stage": 1,
+            "wheel": 2,
+            "samples": 4500,
+            "rmse_rpm": 49.940252,
+            "peak_rpm": 112.397048,
+            "overshoot_rpm": 28.115555,
+            "saturation_ratio": 0.0,
+            "response_ms": 947,
+            "settling_ms": 1018
+          },
+          {
+            "stage": 1,
+            "wheel": 3,
+            "samples": 4500,
+            "rmse_rpm": 52.145586,
+            "peak_rpm": 117.147095,
+            "overshoot_rpm": 30.347746,
+            "saturation_ratio": 0.0,
+            "response_ms": 948,
+            "settling_ms": 1020
+          },
+          {
+            "stage": 2,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 56.704715,
+            "peak_rpm": 114.50875,
+            "overshoot_rpm": 21.88852,
+            "saturation_ratio": 0.0,
+            "response_ms": 947,
+            "settling_ms": 1569
+          },
+          {
+            "stage": 2,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 59.404395,
+            "peak_rpm": 119.995418,
+            "overshoot_rpm": 23.600101,
+            "saturation_ratio": 0.0,
+            "response_ms": 949,
+            "settling_ms": 1732
+          },
+          {
+            "stage": 2,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 62.14111,
+            "peak_rpm": 125.520433,
+            "overshoot_rpm": 25.509662,
+            "saturation_ratio": 0.0,
+            "response_ms": 951,
+            "settling_ms": 1884
+          }
+        ]
+      },
+      {
+        "assumed_model_not_measured": true,
+        "tuning": 0,
+        "inertia_factor": 1,
+        "scenario": 8,
+        "kp": 0.5,
+        "ki": 0.1,
+        "ramp_rpm_s": 500.0,
+        "trial_fault": 0,
+        "fault_ms": 0,
+        "controller_faults": 0,
+        "control_cycle_anomalies": 0,
+        "final_enabled": 0,
+        "stages": [
+          {
+            "stage": 0,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 38.372968,
+            "peak_rpm": 52.865976,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 1905,
+            "settling_ms": 2328
+          },
+          {
+            "stage": 0,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 39.314734,
+            "peak_rpm": 54.213393,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 1905,
+            "settling_ms": 2359
+          },
+          {
+            "stage": 0,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 40.182386,
+            "peak_rpm": 54.924927,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 1907,
+            "settling_ms": 2238
+          },
+          {
+            "stage": 1,
+            "wheel": 1,
+            "samples": 4500,
+            "rmse_rpm": 51.968688,
+            "peak_rpm": 103.087399,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 3711,
+            "settling_ms": 3997
+          },
+          {
+            "stage": 1,
+            "wheel": 2,
+            "samples": 4500,
+            "rmse_rpm": 52.70564,
+            "peak_rpm": 101.773891,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 3716,
+            "settling_ms": 3997
+          },
+          {
+            "stage": 1,
+            "wheel": 3,
+            "samples": 4500,
+            "rmse_rpm": 53.463255,
+            "peak_rpm": 101.482279,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 3715,
+            "settling_ms": 3997
+          },
+          {
+            "stage": 2,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 25.781028,
+            "peak_rpm": 37.445336,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 27.542708,
+            "peak_rpm": 39.598244,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 29.286163,
+            "peak_rpm": 40.562125,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": null,
+            "settling_ms": null
+          }
+        ]
+      },
+      {
+        "assumed_model_not_measured": true,
+        "tuning": 1,
+        "inertia_factor": 1,
+        "scenario": 8,
+        "kp": 0.8,
+        "ki": 0.3,
+        "ramp_rpm_s": 1000.0,
+        "trial_fault": 0,
+        "fault_ms": 0,
+        "controller_faults": 0,
+        "control_cycle_anomalies": 0,
+        "final_enabled": 0,
+        "stages": [
+          {
+            "stage": 0,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 24.316057,
+            "peak_rpm": 47.035341,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 943,
+            "settling_ms": 1038
+          },
+          {
+            "stage": 0,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 25.317596,
+            "peak_rpm": 49.209445,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 947,
+            "settling_ms": 1039
+          },
+          {
+            "stage": 0,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 26.064481,
+            "peak_rpm": 51.354114,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 948,
+            "settling_ms": 1047
+          },
+          {
+            "stage": 1,
+            "wheel": 1,
+            "samples": 4500,
+            "rmse_rpm": 28.495116,
+            "peak_rpm": 79.783796,
+            "overshoot_rpm": 0.547203,
+            "saturation_ratio": 0.0,
+            "response_ms": 1838,
+            "settling_ms": 1998
+          },
+          {
+            "stage": 1,
+            "wheel": 2,
+            "samples": 4500,
+            "rmse_rpm": 29.28384,
+            "peak_rpm": 79.565281,
+            "overshoot_rpm": 1.041594,
+            "saturation_ratio": 0.0,
+            "response_ms": 1841,
+            "settling_ms": 1998
+          },
+          {
+            "stage": 1,
+            "wheel": 3,
+            "samples": 4500,
+            "rmse_rpm": 30.202572,
+            "peak_rpm": 79.572734,
+            "overshoot_rpm": 1.970087,
+            "saturation_ratio": 0.0,
+            "response_ms": 1841,
+            "settling_ms": 1998
+          },
+          {
+            "stage": 2,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 28.962234,
+            "peak_rpm": 40.707255,
+            "overshoot_rpm": 0.606613,
+            "saturation_ratio": 0.0,
+            "response_ms": 1840,
+            "settling_ms": 2024
+          },
+          {
+            "stage": 2,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 30.473632,
+            "peak_rpm": 42.120652,
+            "overshoot_rpm": 1.072826,
+            "saturation_ratio": 0.0,
+            "response_ms": 1840,
+            "settling_ms": 2029
+          },
+          {
+            "stage": 2,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 31.829369,
+            "peak_rpm": 43.957105,
+            "overshoot_rpm": 1.769831,
+            "saturation_ratio": 0.0,
+            "response_ms": 1841,
+            "settling_ms": 2032
+          }
+        ]
+      },
+      {
+        "assumed_model_not_measured": true,
+        "tuning": 2,
+        "inertia_factor": 1,
+        "scenario": 8,
+        "kp": 1.2,
+        "ki": 0.6,
+        "ramp_rpm_s": 2000.0,
+        "trial_fault": 0,
+        "fault_ms": 0,
+        "controller_faults": 0,
+        "control_cycle_anomalies": 0,
+        "final_enabled": 0,
+        "stages": [
+          {
+            "stage": 0,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 19.027984,
+            "peak_rpm": 52.352422,
+            "overshoot_rpm": 1.087606,
+            "saturation_ratio": 0.0,
+            "response_ms": 474,
+            "settling_ms": 520
+          },
+          {
+            "stage": 0,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 19.948012,
+            "peak_rpm": 56.229845,
+            "overshoot_rpm": 1.133105,
+            "saturation_ratio": 0.0,
+            "response_ms": 476,
+            "settling_ms": 525
+          },
+          {
+            "stage": 0,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 20.722184,
+            "peak_rpm": 58.043307,
+            "overshoot_rpm": 1.158082,
+            "saturation_ratio": 0.0,
+            "response_ms": 476,
+            "settling_ms": 525
+          },
+          {
+            "stage": 1,
+            "wheel": 1,
+            "samples": 4500,
+            "rmse_rpm": 22.71464,
+            "peak_rpm": 70.924237,
+            "overshoot_rpm": 6.842435,
+            "saturation_ratio": 0.0,
+            "response_ms": 932,
+            "settling_ms": 1004
+          },
+          {
+            "stage": 1,
+            "wheel": 2,
+            "samples": 4500,
+            "rmse_rpm": 23.622985,
+            "peak_rpm": 71.566388,
+            "overshoot_rpm": 7.5241,
+            "saturation_ratio": 0.0,
+            "response_ms": 931,
+            "settling_ms": 1004
+          },
+          {
+            "stage": 1,
+            "wheel": 3,
+            "samples": 4500,
+            "rmse_rpm": 24.776737,
+            "peak_rpm": 71.965253,
+            "overshoot_rpm": 8.147344,
+            "saturation_ratio": 0.0,
+            "response_ms": 933,
+            "settling_ms": 1004
+          },
+          {
+            "stage": 2,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 24.334442,
+            "peak_rpm": 48.097837,
+            "overshoot_rpm": 5.126794,
+            "saturation_ratio": 0.0,
+            "response_ms": 921,
+            "settling_ms": 1016
+          },
+          {
+            "stage": 2,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 25.76858,
+            "peak_rpm": 52.04324,
+            "overshoot_rpm": 5.569018,
+            "saturation_ratio": 0.0,
+            "response_ms": 922,
+            "settling_ms": 1016
+          },
+          {
+            "stage": 2,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 27.138471,
+            "peak_rpm": 54.993512,
+            "overshoot_rpm": 7.068381,
+            "saturation_ratio": 0.0,
+            "response_ms": 924,
+            "settling_ms": 1019
+          }
+        ]
+      },
+      {
+        "assumed_model_not_measured": true,
+        "tuning": 0,
+        "inertia_factor": 2,
+        "scenario": 8,
+        "kp": 0.5,
+        "ki": 0.1,
+        "ramp_rpm_s": 500.0,
+        "trial_fault": 0,
+        "fault_ms": 0,
+        "controller_faults": 0,
+        "control_cycle_anomalies": 0,
+        "final_enabled": 0,
+        "stages": [
+          {
+            "stage": 0,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 57.538596,
+            "peak_rpm": 79.408564,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 1954,
+            "settling_ms": 2246
+          },
+          {
+            "stage": 0,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 59.558471,
+            "peak_rpm": 82.283757,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 1958,
+            "settling_ms": 2241
+          },
+          {
+            "stage": 0,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 61.494723,
+            "peak_rpm": 85.471415,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 1962,
+            "settling_ms": 2254
+          },
+          {
+            "stage": 1,
+            "wheel": 1,
+            "samples": 4500,
+            "rmse_rpm": 67.790625,
+            "peak_rpm": 108.063635,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 3738,
+            "settling_ms": 4021
+          },
+          {
+            "stage": 1,
+            "wheel": 2,
+            "samples": 4500,
+            "rmse_rpm": 69.397165,
+            "peak_rpm": 108.225472,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 3742,
+            "settling_ms": 4023
+          },
+          {
+            "stage": 1,
+            "wheel": 3,
+            "samples": 4500,
+            "rmse_rpm": 71.021596,
+            "peak_rpm": 109.534378,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 3744,
+            "settling_ms": 4024
+          },
+          {
+            "stage": 2,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 63.759659,
+            "peak_rpm": 66.929611,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 67.73279,
+            "peak_rpm": 70.719379,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 71.676889,
+            "peak_rpm": 75.522226,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": null,
+            "settling_ms": null
+          }
+        ]
+      },
+      {
+        "assumed_model_not_measured": true,
+        "tuning": 1,
+        "inertia_factor": 2,
+        "scenario": 8,
+        "kp": 0.8,
+        "ki": 0.3,
+        "ramp_rpm_s": 1000.0,
+        "trial_fault": 0,
+        "fault_ms": 0,
+        "controller_faults": 0,
+        "control_cycle_anomalies": 0,
+        "final_enabled": 0,
+        "stages": [
+          {
+            "stage": 0,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 42.650936,
+            "peak_rpm": 86.111191,
+            "overshoot_rpm": 6.700639,
+            "saturation_ratio": 0.0,
+            "response_ms": 976,
+            "settling_ms": 1093
+          },
+          {
+            "stage": 0,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 44.64171,
+            "peak_rpm": 88.73222,
+            "overshoot_rpm": 8.186446,
+            "saturation_ratio": 0.0,
+            "response_ms": 980,
+            "settling_ms": 1095
+          },
+          {
+            "stage": 0,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 46.453058,
+            "peak_rpm": 93.822392,
+            "overshoot_rpm": 9.304416,
+            "saturation_ratio": 0.0,
+            "response_ms": 984,
+            "settling_ms": 1105
+          },
+          {
+            "stage": 1,
+            "wheel": 1,
+            "samples": 4500,
+            "rmse_rpm": 47.30829,
+            "peak_rpm": 98.695759,
+            "overshoot_rpm": 21.686941,
+            "saturation_ratio": 0.0,
+            "response_ms": 1859,
+            "settling_ms": 1998
+          },
+          {
+            "stage": 1,
+            "wheel": 2,
+            "samples": 4500,
+            "rmse_rpm": 49.291548,
+            "peak_rpm": 99.584738,
+            "overshoot_rpm": 24.455592,
+            "saturation_ratio": 0.0,
+            "response_ms": 1862,
+            "settling_ms": 2000
+          },
+          {
+            "stage": 1,
+            "wheel": 3,
+            "samples": 4500,
+            "rmse_rpm": 51.345336,
+            "peak_rpm": 101.67347,
+            "overshoot_rpm": 26.100621,
+            "saturation_ratio": 0.0,
+            "response_ms": 1863,
+            "settling_ms": 2003
+          },
+          {
+            "stage": 2,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 58.17079,
+            "peak_rpm": 87.641219,
+            "overshoot_rpm": 16.252973,
+            "saturation_ratio": 0.0,
+            "response_ms": 1868,
+            "settling_ms": 2064
+          },
+          {
+            "stage": 2,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 61.187677,
+            "peak_rpm": 91.351073,
+            "overshoot_rpm": 17.564278,
+            "saturation_ratio": 0.0,
+            "response_ms": 1870,
+            "settling_ms": 2070
+          },
+          {
+            "stage": 2,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 64.104547,
+            "peak_rpm": 96.548397,
+            "overshoot_rpm": 18.656993,
+            "saturation_ratio": 0.0,
+            "response_ms": 1872,
+            "settling_ms": 2075
+          }
+        ]
+      },
+      {
+        "assumed_model_not_measured": true,
+        "tuning": 2,
+        "inertia_factor": 2,
+        "scenario": 8,
+        "kp": 1.2,
+        "ki": 0.6,
+        "ramp_rpm_s": 2000.0,
+        "trial_fault": 0,
+        "fault_ms": 0,
+        "controller_faults": 0,
+        "control_cycle_anomalies": 0,
+        "final_enabled": 0,
+        "stages": [
+          {
+            "stage": 0,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 37.535628,
+            "peak_rpm": 104.154947,
+            "overshoot_rpm": 10.470729,
+            "saturation_ratio": 0.0,
+            "response_ms": 498,
+            "settling_ms": 564
+          },
+          {
+            "stage": 0,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 39.426856,
+            "peak_rpm": 111.145464,
+            "overshoot_rpm": 11.619287,
+            "saturation_ratio": 0.0,
+            "response_ms": 501,
+            "settling_ms": 572
+          },
+          {
+            "stage": 0,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 41.107541,
+            "peak_rpm": 116.120688,
+            "overshoot_rpm": 13.1747,
+            "saturation_ratio": 0.0,
+            "response_ms": 503,
+            "settling_ms": 575
+          },
+          {
+            "stage": 1,
+            "wheel": 1,
+            "samples": 4500,
+            "rmse_rpm": 44.386778,
+            "peak_rpm": 102.801921,
+            "overshoot_rpm": 27.521101,
+            "saturation_ratio": 0.0,
+            "response_ms": 948,
+            "settling_ms": 1020
+          },
+          {
+            "stage": 1,
+            "wheel": 2,
+            "samples": 4500,
+            "rmse_rpm": 46.530633,
+            "peak_rpm": 104.726909,
+            "overshoot_rpm": 30.716403,
+            "saturation_ratio": 0.0,
+            "response_ms": 949,
+            "settling_ms": 1022
+          },
+          {
+            "stage": 1,
+            "wheel": 3,
+            "samples": 4500,
+            "rmse_rpm": 48.816448,
+            "peak_rpm": 107.48775,
+            "overshoot_rpm": 32.030194,
+            "saturation_ratio": 0.0,
+            "response_ms": 951,
+            "settling_ms": 1023
+          },
+          {
+            "stage": 2,
+            "wheel": 1,
+            "samples": 3500,
+            "rmse_rpm": 51.618889,
+            "peak_rpm": 104.639688,
+            "overshoot_rpm": 23.270472,
+            "saturation_ratio": 0.0,
+            "response_ms": 941,
+            "settling_ms": 1622
+          },
+          {
+            "stage": 2,
+            "wheel": 2,
+            "samples": 3500,
+            "rmse_rpm": 54.423089,
+            "peak_rpm": 110.60077,
+            "overshoot_rpm": 24.071681,
+            "saturation_ratio": 0.0,
+            "response_ms": 944,
+            "settling_ms": 1804
+          },
+          {
+            "stage": 2,
+            "wheel": 3,
+            "samples": 3500,
+            "rmse_rpm": 57.152592,
+            "peak_rpm": 117.13952,
+            "overshoot_rpm": 25.60778,
+            "saturation_ratio": 0.0,
+            "response_ms": 947,
+            "settling_ms": 1934
+          }
+        ]
+      }
+    ],
+    "comparisons": [
+      {
+        "tuning": 0,
+        "inertia_factor": 1,
+        "disturbed": false,
+        "tracking_rmse_rpm": 43.72180339632662,
+        "peak_rpm": 61.527442,
+        "overshoot_rpm": 0.0,
+        "saturation_sample_ratio": 0.0,
+        "initial_wheel1_response_ms": 1908,
+        "initial_wheel1_settling_ms": 2314
+      },
+      {
+        "tuning": 1,
+        "inertia_factor": 1,
+        "disturbed": false,
+        "tracking_rmse_rpm": 31.24696052178612,
+        "peak_rpm": 55.505495,
+        "overshoot_rpm": 0.514471,
+        "saturation_sample_ratio": 0.0,
+        "initial_wheel1_response_ms": 950,
+        "initial_wheel1_settling_ms": 1050
+      },
+      {
+        "tuning": 2,
+        "inertia_factor": 1,
+        "disturbed": false,
+        "tracking_rmse_rpm": 27.414025231997872,
+        "peak_rpm": 67.52053,
+        "overshoot_rpm": 6.504061,
+        "saturation_sample_ratio": 0.0,
+        "initial_wheel1_response_ms": 480,
+        "initial_wheel1_settling_ms": 533
+      },
+      {
+        "tuning": 0,
+        "inertia_factor": 2,
+        "disturbed": false,
+        "tracking_rmse_rpm": 67.72549996025325,
+        "peak_rpm": 87.504728,
+        "overshoot_rpm": 0.0,
+        "saturation_sample_ratio": 0.0,
+        "initial_wheel1_response_ms": 1958,
+        "initial_wheel1_settling_ms": 2255
+      },
+      {
+        "tuning": 1,
+        "inertia_factor": 2,
+        "disturbed": false,
+        "tracking_rmse_rpm": 54.61363769727991,
+        "peak_rpm": 100.637886,
+        "overshoot_rpm": 24.52519,
+        "saturation_sample_ratio": 0.0,
+        "initial_wheel1_response_ms": 982,
+        "initial_wheel1_settling_ms": 1104
+      },
+      {
+        "tuning": 2,
+        "inertia_factor": 2,
+        "disturbed": false,
+        "tracking_rmse_rpm": 51.09266057431443,
+        "peak_rpm": 125.520433,
+        "overshoot_rpm": 30.347746,
+        "saturation_sample_ratio": 0.0,
+        "initial_wheel1_response_ms": 504,
+        "initial_wheel1_settling_ms": 578
+      },
+      {
+        "tuning": 0,
+        "inertia_factor": 1,
+        "disturbed": true,
+        "tracking_rmse_rpm": 42.29441810118502,
+        "peak_rpm": 103.087399,
+        "overshoot_rpm": 0.0,
+        "saturation_sample_ratio": 0.0,
+        "initial_wheel1_response_ms": 1905,
+        "initial_wheel1_settling_ms": 2328
+      },
+      {
+        "tuning": 1,
+        "inertia_factor": 1,
+        "disturbed": true,
+        "tracking_rmse_rpm": 28.508982967339403,
+        "peak_rpm": 79.783796,
+        "overshoot_rpm": 1.970087,
+        "saturation_sample_ratio": 0.0,
+        "initial_wheel1_response_ms": 943,
+        "initial_wheel1_settling_ms": 1038
+      },
+      {
+        "tuning": 2,
+        "inertia_factor": 1,
+        "disturbed": true,
+        "tracking_rmse_rpm": 23.30190217164466,
+        "peak_rpm": 71.965253,
+        "overshoot_rpm": 8.147344,
+        "saturation_sample_ratio": 0.0,
+        "initial_wheel1_response_ms": 474,
+        "initial_wheel1_settling_ms": 520
+      },
+      {
+        "tuning": 0,
+        "inertia_factor": 2,
+        "disturbed": true,
+        "tracking_rmse_rpm": 66.06004611673514,
+        "peak_rpm": 109.534378,
+        "overshoot_rpm": 0.0,
+        "saturation_sample_ratio": 0.0,
+        "initial_wheel1_response_ms": 1954,
+        "initial_wheel1_settling_ms": 2246
+      },
+      {
+        "tuning": 1,
+        "inertia_factor": 2,
+        "disturbed": true,
+        "tracking_rmse_rpm": 51.94561374176132,
+        "peak_rpm": 101.67347,
+        "overshoot_rpm": 26.100621,
+        "saturation_sample_ratio": 0.0,
+        "initial_wheel1_response_ms": 976,
+        "initial_wheel1_settling_ms": 1093
+      },
+      {
+        "tuning": 2,
+        "inertia_factor": 2,
+        "disturbed": true,
+        "tracking_rmse_rpm": 47.16409877275878,
+        "peak_rpm": 117.13952,
+        "overshoot_rpm": 32.030194,
+        "saturation_sample_ratio": 0.0,
+        "initial_wheel1_response_ms": 498,
+        "initial_wheel1_settling_ms": 564
+      }
+    ],
+    "faults": {
+      "feedback_loss": {
+        "assumed_model_not_measured": true,
+        "tuning": 1,
+        "inertia_factor": 1,
+        "scenario": 1,
+        "kp": 0.8,
+        "ki": 0.3,
+        "ramp_rpm_s": 1000.0,
+        "trial_fault": 4,
+        "fault_ms": 1525,
+        "controller_faults": 0,
+        "control_cycle_anomalies": 0,
+        "final_enabled": 0,
+        "stages": [
+          {
+            "stage": 0,
+            "wheel": 1,
+            "samples": 1425,
+            "rmse_rpm": 42.071044,
+            "peak_rpm": 51.506965,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 950,
+            "settling_ms": 1050
+          },
+          {
+            "stage": 0,
+            "wheel": 2,
+            "samples": 1425,
+            "rmse_rpm": 43.535558,
+            "peak_rpm": 53.506064,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 952,
+            "settling_ms": 1053
+          },
+          {
+            "stage": 0,
+            "wheel": 3,
+            "samples": 1425,
+            "rmse_rpm": 44.952329,
+            "peak_rpm": 55.505495,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 953,
+            "settling_ms": 1056
+          },
+          {
+            "stage": 1,
+            "wheel": 1,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 1,
+            "wheel": 2,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 1,
+            "wheel": 3,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 1,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 2,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 3,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          }
+        ]
+      },
+      "can_enqueue_failure": {
+        "assumed_model_not_measured": true,
+        "tuning": 1,
+        "inertia_factor": 1,
+        "scenario": 2,
+        "kp": 0.8,
+        "ki": 0.3,
+        "ramp_rpm_s": 1000.0,
+        "trial_fault": 16,
+        "fault_ms": 1501,
+        "controller_faults": 32,
+        "control_cycle_anomalies": 0,
+        "final_enabled": 0,
+        "stages": [
+          {
+            "stage": 0,
+            "wheel": 1,
+            "samples": 1400,
+            "rmse_rpm": 42.43693,
+            "peak_rpm": 51.506965,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 950,
+            "settling_ms": 1050
+          },
+          {
+            "stage": 0,
+            "wheel": 2,
+            "samples": 1400,
+            "rmse_rpm": 43.916239,
+            "peak_rpm": 53.506064,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 952,
+            "settling_ms": 1053
+          },
+          {
+            "stage": 0,
+            "wheel": 3,
+            "samples": 1400,
+            "rmse_rpm": 45.347879,
+            "peak_rpm": 55.505495,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 953,
+            "settling_ms": 1056
+          },
+          {
+            "stage": 1,
+            "wheel": 1,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 1,
+            "wheel": 2,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 1,
+            "wheel": 3,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 1,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 2,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 3,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          }
+        ]
+      },
+      "overtemperature": {
+        "assumed_model_not_measured": true,
+        "tuning": 1,
+        "inertia_factor": 1,
+        "scenario": 3,
+        "kp": 0.8,
+        "ki": 0.3,
+        "ramp_rpm_s": 1000.0,
+        "trial_fault": 24,
+        "fault_ms": 1501,
+        "controller_faults": 8,
+        "control_cycle_anomalies": 0,
+        "final_enabled": 0,
+        "stages": [
+          {
+            "stage": 0,
+            "wheel": 1,
+            "samples": 1400,
+            "rmse_rpm": 42.43693,
+            "peak_rpm": 51.506965,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 950,
+            "settling_ms": 1050
+          },
+          {
+            "stage": 0,
+            "wheel": 2,
+            "samples": 1400,
+            "rmse_rpm": 43.916239,
+            "peak_rpm": 53.506064,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 952,
+            "settling_ms": 1053
+          },
+          {
+            "stage": 0,
+            "wheel": 3,
+            "samples": 1400,
+            "rmse_rpm": 45.347879,
+            "peak_rpm": 55.505495,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 953,
+            "settling_ms": 1056
+          },
+          {
+            "stage": 1,
+            "wheel": 1,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 1,
+            "wheel": 2,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 1,
+            "wheel": 3,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 1,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 2,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 3,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          }
+        ]
+      },
+      "task_gap": {
+        "assumed_model_not_measured": true,
+        "tuning": 1,
+        "inertia_factor": 1,
+        "scenario": 4,
+        "kp": 0.8,
+        "ki": 0.3,
+        "ramp_rpm_s": 1000.0,
+        "trial_fault": 32,
+        "fault_ms": 1510,
+        "controller_faults": 0,
+        "control_cycle_anomalies": 1,
+        "final_enabled": 0,
+        "stages": [
+          {
+            "stage": 0,
+            "wheel": 1,
+            "samples": 1400,
+            "rmse_rpm": 42.43693,
+            "peak_rpm": 51.506965,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 950,
+            "settling_ms": 1050
+          },
+          {
+            "stage": 0,
+            "wheel": 2,
+            "samples": 1400,
+            "rmse_rpm": 43.916239,
+            "peak_rpm": 53.506064,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 952,
+            "settling_ms": 1053
+          },
+          {
+            "stage": 0,
+            "wheel": 3,
+            "samples": 1400,
+            "rmse_rpm": 45.347879,
+            "peak_rpm": 55.505495,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 953,
+            "settling_ms": 1056
+          },
+          {
+            "stage": 1,
+            "wheel": 1,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 1,
+            "wheel": 2,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 1,
+            "wheel": 3,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 1,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 2,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 3,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          }
+        ]
+      },
+      "lease_loss": {
+        "assumed_model_not_measured": true,
+        "tuning": 1,
+        "inertia_factor": 1,
+        "scenario": 5,
+        "kp": 0.8,
+        "ki": 0.3,
+        "ramp_rpm_s": 1000.0,
+        "trial_fault": 2,
+        "fault_ms": 1500,
+        "controller_faults": 0,
+        "control_cycle_anomalies": 0,
+        "final_enabled": 0,
+        "stages": [
+          {
+            "stage": 0,
+            "wheel": 1,
+            "samples": 1400,
+            "rmse_rpm": 42.43693,
+            "peak_rpm": 51.506965,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 950,
+            "settling_ms": 1050
+          },
+          {
+            "stage": 0,
+            "wheel": 2,
+            "samples": 1400,
+            "rmse_rpm": 43.916239,
+            "peak_rpm": 53.506064,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 952,
+            "settling_ms": 1053
+          },
+          {
+            "stage": 0,
+            "wheel": 3,
+            "samples": 1400,
+            "rmse_rpm": 45.347879,
+            "peak_rpm": 55.505495,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 953,
+            "settling_ms": 1056
+          },
+          {
+            "stage": 1,
+            "wheel": 1,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 1,
+            "wheel": 2,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 1,
+            "wheel": 3,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 1,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 2,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 3,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          }
+        ]
+      },
+      "abort": {
+        "assumed_model_not_measured": true,
+        "tuning": 1,
+        "inertia_factor": 1,
+        "scenario": 6,
+        "kp": 0.8,
+        "ki": 0.3,
+        "ramp_rpm_s": 1000.0,
+        "trial_fault": 64,
+        "fault_ms": 1500,
+        "controller_faults": 0,
+        "control_cycle_anomalies": 0,
+        "final_enabled": 0,
+        "stages": [
+          {
+            "stage": 0,
+            "wheel": 1,
+            "samples": 1400,
+            "rmse_rpm": 42.43693,
+            "peak_rpm": 51.506965,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 950,
+            "settling_ms": 1050
+          },
+          {
+            "stage": 0,
+            "wheel": 2,
+            "samples": 1400,
+            "rmse_rpm": 43.916239,
+            "peak_rpm": 53.506064,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 952,
+            "settling_ms": 1053
+          },
+          {
+            "stage": 0,
+            "wheel": 3,
+            "samples": 1400,
+            "rmse_rpm": 45.347879,
+            "peak_rpm": 55.505495,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 953,
+            "settling_ms": 1056
+          },
+          {
+            "stage": 1,
+            "wheel": 1,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 1,
+            "wheel": 2,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 1,
+            "wheel": 3,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 1,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 2,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 3,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          }
+        ]
+      },
+      "numeric_feedback": {
+        "assumed_model_not_measured": true,
+        "tuning": 1,
+        "inertia_factor": 1,
+        "scenario": 7,
+        "kp": 0.8,
+        "ki": 0.3,
+        "ramp_rpm_s": 1000.0,
+        "trial_fault": 4,
+        "fault_ms": 1500,
+        "controller_faults": 0,
+        "control_cycle_anomalies": 0,
+        "final_enabled": 0,
+        "stages": [
+          {
+            "stage": 0,
+            "wheel": 1,
+            "samples": 1400,
+            "rmse_rpm": 42.43693,
+            "peak_rpm": 51.506965,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 950,
+            "settling_ms": 1050
+          },
+          {
+            "stage": 0,
+            "wheel": 2,
+            "samples": 1400,
+            "rmse_rpm": 43.916239,
+            "peak_rpm": 53.506064,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 952,
+            "settling_ms": 1053
+          },
+          {
+            "stage": 0,
+            "wheel": 3,
+            "samples": 1400,
+            "rmse_rpm": 45.347879,
+            "peak_rpm": 55.505495,
+            "overshoot_rpm": 0.0,
+            "saturation_ratio": 0.0,
+            "response_ms": 953,
+            "settling_ms": 1056
+          },
+          {
+            "stage": 1,
+            "wheel": 1,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 1,
+            "wheel": 2,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 1,
+            "wheel": 3,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 1,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 2,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          },
+          {
+            "stage": 2,
+            "wheel": 3,
+            "samples": 0,
+            "rmse_rpm": null,
+            "peak_rpm": null,
+            "overshoot_rpm": null,
+            "saturation_ratio": null,
+            "response_ms": null,
+            "settling_ms": null
+          }
+        ]
+      }
+    },
+    "saturation_stress": {
+      "assumed_model_not_measured": true,
+      "tuning": 2,
+      "inertia_factor": 2,
+      "scenario": 9,
+      "kp": 1.2,
+      "ki": 0.6,
+      "ramp_rpm_s": 2000.0,
+      "trial_fault": 0,
+      "fault_ms": 0,
+      "controller_faults": 0,
+      "control_cycle_anomalies": 0,
+      "final_enabled": 0,
+      "stages": [
+        {
+          "stage": 0,
+          "wheel": 1,
+          "samples": 3500,
+          "rmse_rpm": 949.817101,
+          "peak_rpm": 998.515367,
+          "overshoot_rpm": 0.0,
+          "saturation_ratio": 0.971143,
+          "response_ms": null,
+          "settling_ms": null
+        },
+        {
+          "stage": 0,
+          "wheel": 2,
+          "samples": 3500,
+          "rmse_rpm": 949.817197,
+          "peak_rpm": 998.515367,
+          "overshoot_rpm": 0.0,
+          "saturation_ratio": 0.971143,
+          "response_ms": null,
+          "settling_ms": null
+        },
+        {
+          "stage": 0,
+          "wheel": 3,
+          "samples": 3500,
+          "rmse_rpm": 949.817264,
+          "peak_rpm": 998.515367,
+          "overshoot_rpm": 0.0,
+          "saturation_ratio": 0.971143,
+          "response_ms": null,
+          "settling_ms": null
+        },
+        {
+          "stage": 1,
+          "wheel": 1,
+          "samples": 4500,
+          "rmse_rpm": 2820.568309,
+          "peak_rpm": 2998.515367,
+          "overshoot_rpm": 0.0,
+          "saturation_ratio": 1.0,
+          "response_ms": null,
+          "settling_ms": null
+        },
+        {
+          "stage": 1,
+          "wheel": 2,
+          "samples": 4500,
+          "rmse_rpm": 2820.568309,
+          "peak_rpm": 2998.515367,
+          "overshoot_rpm": 0.0,
+          "saturation_ratio": 1.0,
+          "response_ms": null,
+          "settling_ms": null
+        },
+        {
+          "stage": 1,
+          "wheel": 3,
+          "samples": 4500,
+          "rmse_rpm": 2820.568309,
+          "peak_rpm": 2998.515367,
+          "overshoot_rpm": 0.0,
+          "saturation_ratio": 1.0,
+          "response_ms": null,
+          "settling_ms": null
+        },
+        {
+          "stage": 2,
+          "wheel": 1,
+          "samples": 3500,
+          "rmse_rpm": 1395.50124,
+          "peak_rpm": 2996.515367,
+          "overshoot_rpm": 998.515367,
+          "saturation_ratio": 1.0,
+          "response_ms": 0,
+          "settling_ms": null
+        },
+        {
+          "stage": 2,
+          "wheel": 2,
+          "samples": 3500,
+          "rmse_rpm": 1395.50124,
+          "peak_rpm": 2996.515367,
+          "overshoot_rpm": 998.515367,
+          "saturation_ratio": 1.0,
+          "response_ms": 0,
+          "settling_ms": null
+        },
+        {
+          "stage": 2,
+          "wheel": 3,
+          "samples": 3500,
+          "rmse_rpm": 1395.50124,
+          "peak_rpm": 2996.515367,
+          "overshoot_rpm": 998.515367,
+          "saturation_ratio": 1.0,
+          "response_ms": 0,
+          "settling_ms": null
+        }
+      ]
+    },
+    "synthetic_model_fit": {
+      "schema": 1,
+      "source": "synthetic",
+      "hardware_validated": false,
+      "automatic_parameter_apply": false,
+      "samples": 11351,
+      "train_windows": 396,
+      "validation_windows": 171,
+      "unused_tail_intervals": 10,
+      "a_rad_s2_per_raw": 0.5000000001954499,
+      "b_per_s": 0.4000000001020648,
+      "c_rad_s2": 20.00000004331808,
+      "train_delta_rate_rmse_rad_s": 4.290202726246586e-08,
+      "validation_delta_rate_rmse_rad_s": 4.023741663887862e-08,
+      "normalized_min_pivot": 0.13660166948510818,
+      "issues": [],
+      "note": "Local integrated rate-change fit with command held over each interval. Not free-run prediction, calibration, gain tuning or competition acceptance. a=torque_per_raw/J, b=damping/J, c=friction/J; cannot identify these physical values separately without independent measurements."
+    },
+    "executable_sha256": "d861976fa91912182a8a2237ddef3f4f868fc8514b7548704596aa068e2424ee",
+    "model": {
+      "assumed": true,
+      "inertia_kg_m2": ".0002 * factor * (1 + .05 * wheel_index)",
+      "damping_Nm_s_per_rad": 8e-05,
+      "coulomb_Nm": 0.004,
+      "torque_Nm_per_raw": 0.0001,
+      "command_limit_raw": 1500,
+      "assumed_drive_watchdog_ms": 20,
+      "disturbed": "5 ms sensor delay, every 7th feedback dropped, deterministic 1.5 RPM noise, .02 Nm 100 ms load pulse"
+    },
+    "note": "Profiles vary Kp, Ki AND ramp together; do not attribute differences to a single parameter. No gains are applied to hardware."
+  },
+  "firmware": {
+    "hardware_validated": false,
+    "flash_executed": false,
+    "compiler": "arm-none-eabi-gcc (GNU Tools for STM32 14.3.rel1.20251027-0700) 14.3.1 20250623",
+    "builds": {
+      "gimbal_observe": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/gimbal_observe",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8"
+        ],
+        "text": 116516,
+        "data": 352,
+        "bss": 79336,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/gimbal_observe/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1357248,
+            "sha256": "a359fba6604c62d065c2b2cc8687edecb1641e46b76acb2766e93ad4e2c63018"
+          },
+          "build/gimbal_observe/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 328795,
+            "sha256": "eafac4bf3a5268a3e391fb27d92805977287b7f050147cb4c6020428bd48c4e6"
+          },
+          "build/gimbal_observe/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 116872,
+            "sha256": "6adcacb9f5f1d544b4a69748ebddcf0e4e6bcbe81b1d65f0cbcf3892a88f45ad"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "gimbal_controlled": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_controlled",
+          "BUILD_DIR=build/gimbal_controlled",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8"
+        ],
+        "text": 117060,
+        "data": 352,
+        "bss": 79336,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/gimbal_controlled/Meta-Embedded-NG-gimbal_controlled.elf": {
+            "bytes": 1359296,
+            "sha256": "7680d5ba5f08f1582411e0557cf738c4b54041bc03d35b43b92a8e3e17e82074"
+          },
+          "build/gimbal_controlled/Meta-Embedded-NG-gimbal_controlled.hex": {
+            "bytes": 330325,
+            "sha256": "0e9e7c4a21163eb96a5db8d1d50df61a4f0f43daf751b43bcf4c3aae27f2eabd"
+          },
+          "build/gimbal_controlled/Meta-Embedded-NG-gimbal_controlled.bin": {
+            "bytes": 117416,
+            "sha256": "511cb0cf86272274006aef28564c5784af239d88c5e88ca73217f40e84a82f7b"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "friction_bench": {
+        "command": [
+          "make",
+          "ROBOT=friction_bench",
+          "BUILD_DIR=build/friction_bench",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8"
+        ],
+        "text": 137364,
+        "data": 1512,
+        "bss": 104400,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/friction_bench/Meta-Embedded-NG-friction_bench.elf": {
+            "bytes": 1455060,
+            "sha256": "d5e3007a89b03675c1b4d00401083ef63d31b12b66230e6d1c83d0f0f61171c4"
+          },
+          "build/friction_bench/Meta-Embedded-NG-friction_bench.hex": {
+            "bytes": 390729,
+            "sha256": "3cdfca842fe926ece05995c1ff79d3e68e149a4e76a089f18411b5edf9be2652"
+          },
+          "build/friction_bench/Meta-Embedded-NG-friction_bench.bin": {
+            "bytes": 138880,
+            "sha256": "190b985fa6e00cea84b08c06c497caa67c80a63eaec2d947fbde42febbcefb03"
+          }
+        },
+        "call_chain_checked": false
+      },
+      "observe_all_off": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/isolated/observe_all_off",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_YAW=0 -DBENCH_ENABLE_PITCH=0 -DBENCH_ENABLE_REMOTE=0 -DBENCH_ENABLE_VISION=0 -DBENCH_ENABLE_IMU=0 -DBENCH_ENABLE_USB=0"
+        ],
+        "text": 79308,
+        "data": 100,
+        "bss": 40384,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/observe_all_off/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1153404,
+            "sha256": "13c0c3fc8b028e1910548e876cf2cb999f4333f1e556b9346fcdf4113d7ad45e"
+          },
+          "build/isolated/observe_all_off/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 223455,
+            "sha256": "74adfeed43433debcb4c80e1ba42c65ca994789d419bdc1625b11e9704d351fc"
+          },
+          "build/isolated/observe_all_off/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 79412,
+            "sha256": "6506bc1261d1f2b1a4dc3f1aacda8eeb54ffbd2ce3dd8f2fa82deb47cbad038b"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "observe_remote_only": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/isolated/observe_remote_only",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_YAW=0 -DBENCH_ENABLE_PITCH=0 -DBENCH_ENABLE_IMU=0 -DBENCH_ENABLE_VISION=0"
+        ],
+        "text": 106148,
+        "data": 352,
+        "bss": 78952,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/observe_remote_only/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1298776,
+            "sha256": "461b9a18fc31fe128910c892e6a727661753911251d927101683ef4d389c5a0b"
+          },
+          "build/isolated/observe_remote_only/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 299635,
+            "sha256": "d384ce0b81b6b569d15cbe3ef519a5361b436962eb085ec1883b53841748029b"
+          },
+          "build/isolated/observe_remote_only/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 106504,
+            "sha256": "370a8f066c9487848e821953765e065a83be47f680afd796e998d352ee32f8a6"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "observe_raw_imu": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/isolated/observe_raw_imu",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_ATTITUDE=0"
+        ],
+        "text": 116540,
+        "data": 352,
+        "bss": 79336,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/observe_raw_imu/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1357264,
+            "sha256": "0f9e37d644f20f648bce94d2b587778844a017dc4118abe440f26a6d505f82da"
+          },
+          "build/isolated/observe_raw_imu/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 328869,
+            "sha256": "2b77b8fc9448d2aece749a1ea021536ef57b34ba1e2610e341dd15d23397d53f"
+          },
+          "build/isolated/observe_raw_imu/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 116896,
+            "sha256": "2b8e40dd9513c0c491d8ee8f2fa6d213930865e9462cd8932859aa87a35f030a"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "observe_vision_off": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_observe",
+          "BUILD_DIR=build/isolated/observe_vision_off",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_VISION=0"
+        ],
+        "text": 116428,
+        "data": 352,
+        "bss": 79336,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/observe_vision_off/Meta-Embedded-NG-gimbal_observe.elf": {
+            "bytes": 1356960,
+            "sha256": "3a27afaec04d375e600ffa11b6022be6b95bec97bf22a8d995b5b2553ce860bd"
+          },
+          "build/isolated/observe_vision_off/Meta-Embedded-NG-gimbal_observe.hex": {
+            "bytes": 328541,
+            "sha256": "6a92f27ee193c86106c0f749d5fa35ea01a0c4d60e798a5e66f6382611975021"
+          },
+          "build/isolated/observe_vision_off/Meta-Embedded-NG-gimbal_observe.bin": {
+            "bytes": 116784,
+            "sha256": "3196e83f0e9ddf36177dd814589b8c6c849fd0aec20ebc9036a57bf57da1cf0e"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "controlled_pitch_off": {
+        "command": [
+          "make",
+          "ROBOT=gimbal_controlled",
+          "BUILD_DIR=build/isolated/controlled_pitch_off",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_PITCH=0"
+        ],
+        "text": 117100,
+        "data": 352,
+        "bss": 79336,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/controlled_pitch_off/Meta-Embedded-NG-gimbal_controlled.elf": {
+            "bytes": 1359356,
+            "sha256": "571a8ff1e83a6ae1f003a2e31be623c5d877edd602a5bbf052fbed900e4b7fb5"
+          },
+          "build/isolated/controlled_pitch_off/Meta-Embedded-NG-gimbal_controlled.hex": {
+            "bytes": 330444,
+            "sha256": "824822c161dfad8f29efa36889628c8af07f0223c889b630344eb5b29653e1d0"
+          },
+          "build/isolated/controlled_pitch_off/Meta-Embedded-NG-gimbal_controlled.bin": {
+            "bytes": 117456,
+            "sha256": "e3d6bf2c4995320ef617d1b40f1f22c8928cae962faec87f353cd7e38cf58869"
+          }
+        },
+        "call_chain_checked": true
+      },
+      "friction_usb_off": {
+        "command": [
+          "make",
+          "ROBOT=friction_bench",
+          "BUILD_DIR=build/isolated/friction_usb_off",
+          "GCC_PATH=/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin",
+          "-j8",
+          "BENCH_DEFINES=-DBENCH_ENABLE_USB=0"
+        ],
+        "text": 74756,
+        "data": 888,
+        "bss": 33952,
+        "warnings_this_build": [],
+        "artifacts": {
+          "build/isolated/friction_usb_off/Meta-Embedded-NG-friction_bench.elf": {
+            "bytes": 1178652,
+            "sha256": "fdb1001d976b645349aa824da3ac7183428be353b09f41db2a649a7b846e7558"
+          },
+          "build/isolated/friction_usb_off/Meta-Embedded-NG-friction_bench.hex": {
+            "bytes": 212872,
+            "sha256": "3cecd44a1a96f136f9fc05715e49e6cc936707b395b450e202dff17cda262171"
+          },
+          "build/isolated/friction_usb_off/Meta-Embedded-NG-friction_bench.bin": {
+            "bytes": 75648,
+            "sha256": "c69acc456dc5041368e1a30bcb7d5a7b9a270e04a535b727c6ab34b07443857a"
+          }
+        },
+        "call_chain_checked": false
+      }
+    }
+  },
+  "portable_arm": {
+    "hardware_io": false,
+    "linked_to_firmware": false,
+    "compiler": "arm-none-eabi-gcc (GNU Tools for STM32 14.3.rel1.20251027-0700) 14.3.1 20250623",
+    "objects": {
+      "bench_trial": {
+        "command": [
+          "/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin/arm-none-eabi-gcc",
+          "-mcpu=cortex-m7",
+          "-mthumb",
+          "-mfpu=fpv5-d16",
+          "-mfloat-abi=hard",
+          "-std=c11",
+          "-O2",
+          "-Wall",
+          "-Wextra",
+          "-Werror",
+          "-pedantic",
+          "-I/home/hjj/Development/Embedded/fashejigou/module/shot_measurement",
+          "-c",
+          "/home/hjj/Development/Embedded/fashejigou/module/bench_trial/bench_trial.c",
+          "-o",
+          "build/offline-preparation-20261025/portable-arm/bench_trial.o"
+        ],
+        "bytes": 2128,
+        "sha256": "ffa574dfea64e319a6fb4edd31e5ffd8f196b77a85b1a57c9d8af7a10da297db",
+        "source_sha256": "1cc4b0390cb862bb7aca0ef2582a62364a151fc3a944346138cdd5385b765c17"
+      },
+      "fire_budget": {
+        "command": [
+          "/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin/arm-none-eabi-gcc",
+          "-mcpu=cortex-m7",
+          "-mthumb",
+          "-mfpu=fpv5-d16",
+          "-mfloat-abi=hard",
+          "-std=c11",
+          "-O2",
+          "-Wall",
+          "-Wextra",
+          "-Werror",
+          "-pedantic",
+          "-I/home/hjj/Development/Embedded/fashejigou/module/shot_measurement",
+          "-c",
+          "/home/hjj/Development/Embedded/fashejigou/module/fire_budget/fire_budget.c",
+          "-o",
+          "build/offline-preparation-20261025/portable-arm/fire_budget.o"
+        ],
+        "bytes": 1856,
+        "sha256": "20b6c11c8aa66208d6bd40f3694773014d0829508bb2ce699ed48ca32d91a173",
+        "source_sha256": "df3110febce3b91809cbf9b4c9d280a61de837aa9a2238a7c19ca237dfbc7e52"
+      },
+      "feeder_control": {
+        "command": [
+          "/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin/arm-none-eabi-gcc",
+          "-mcpu=cortex-m7",
+          "-mthumb",
+          "-mfpu=fpv5-d16",
+          "-mfloat-abi=hard",
+          "-std=c11",
+          "-O2",
+          "-Wall",
+          "-Wextra",
+          "-Werror",
+          "-pedantic",
+          "-I/home/hjj/Development/Embedded/fashejigou/module/shot_measurement",
+          "-c",
+          "/home/hjj/Development/Embedded/fashejigou/module/feeder_control/feeder_control.c",
+          "-o",
+          "build/offline-preparation-20261025/portable-arm/feeder_control.o"
+        ],
+        "bytes": 3420,
+        "sha256": "f7619a06b816d22a91eaf70f9f158ed688b7567170a17dcabd273d7d2d997bbf",
+        "source_sha256": "6890d3592c85bfda51375b55ea66b5d9f4beca091fdb211e5184ba7695079d8f"
+      },
+      "fire_permission": {
+        "command": [
+          "/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin/arm-none-eabi-gcc",
+          "-mcpu=cortex-m7",
+          "-mthumb",
+          "-mfpu=fpv5-d16",
+          "-mfloat-abi=hard",
+          "-std=c11",
+          "-O2",
+          "-Wall",
+          "-Wextra",
+          "-Werror",
+          "-pedantic",
+          "-I/home/hjj/Development/Embedded/fashejigou/module/shot_measurement",
+          "-c",
+          "/home/hjj/Development/Embedded/fashejigou/module/fire_permission/fire_permission.c",
+          "-o",
+          "build/offline-preparation-20261025/portable-arm/fire_permission.o"
+        ],
+        "bytes": 1724,
+        "sha256": "57329963939fe64d42040658657c67bb8a1d2c43f1c201989f7299683d8790f1",
+        "source_sha256": "33fa798966da68349d81be7fa2b869b581b2794435c27bcc0f1f12925eea0671"
+      },
+      "shot_measurement": {
+        "command": [
+          "/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin/arm-none-eabi-gcc",
+          "-mcpu=cortex-m7",
+          "-mthumb",
+          "-mfpu=fpv5-d16",
+          "-mfloat-abi=hard",
+          "-std=c11",
+          "-O2",
+          "-Wall",
+          "-Wextra",
+          "-Werror",
+          "-pedantic",
+          "-I/home/hjj/Development/Embedded/fashejigou/module/shot_measurement",
+          "-c",
+          "/home/hjj/Development/Embedded/fashejigou/module/shot_measurement/shot_measurement.c",
+          "-o",
+          "build/offline-preparation-20261025/portable-arm/shot_measurement.o"
+        ],
+        "bytes": 2524,
+        "sha256": "bffe10a0fe5e94c3df5f3e3a69b9590b8ba997a4ae97cd4387d7aece2f357f31",
+        "source_sha256": "80976ca86b90a57bb043af3846e656247bdd489d0cc8b778cc8d581be35746d6"
+      },
+      "shot_tracker": {
+        "command": [
+          "/home/hjj/.local/share/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin/arm-none-eabi-gcc",
+          "-mcpu=cortex-m7",
+          "-mthumb",
+          "-mfpu=fpv5-d16",
+          "-mfloat-abi=hard",
+          "-std=c11",
+          "-O2",
+          "-Wall",
+          "-Wextra",
+          "-Werror",
+          "-pedantic",
+          "-I/home/hjj/Development/Embedded/fashejigou/module/shot_measurement",
+          "-c",
+          "/home/hjj/Development/Embedded/fashejigou/module/shot_tracker/shot_tracker.c",
+          "-o",
+          "build/offline-preparation-20261025/portable-arm/shot_tracker.o"
+        ],
+        "bytes": 3076,
+        "sha256": "af06544b3230a929a7ce73e62383f2e1a95b7b29eae48ca2a02711bc27065733",
+        "source_sha256": "7e5f776de61dd2db8f64934b1cebfbebfab69ba3ec682949cb1839e685507035"
+      }
+    }
+  },
+  "evidence_sha256": {
+    "build/offline-preparation-20261025/verified-trials/report.json": "be29f6f7794f0f3b6785b06aa6918b231dc3af1ce90d590a219fbaec36127c1f",
+    "build/offline-preparation-20261025/verified-trials/report.md": "b421ae904dd154d6339e129c382eafe5db46f16b5a615d85355f4d31bf2f7bbb",
+    "build/offline-preparation-20261025/verified-trials/model-fit.json": "c3c3c5458d640b635d9fb51ddf6f2a09f442b1e51779da0698c37c8681efbe35",
+    "build/offline-preparation-20261025/verified-trials/nominal-trace.csv": "6f1bb0c9c8136ee5f18cac3fd2bb412004358be5459756460bd65e72a8bff2f4",
+    "build/offline-preparation-20261025/verified-trials/model-input.csv": "4662d283375e99312d456d8bb58bc7f95b0e721052a0db71f3a7021f5d14d99f",
+    "build/offline-preparation-20261025/verified-trials/model-metadata.json": "5ea9caf072aab0ad2efb144ffd5ebffb30de94de7d23f35bfcaa57492b60a304"
+  },
+  "commands": [
+    "cmake -S tests -B build/host-tests",
+    "cmake --build build/host-tests -j8",
+    "ctest --test-dir build/host-tests --output-on-failure",
+    "python3 tests/verify_offline.py --jobs 8 --output build/my-preparation-checks/host",
+    "python3 tools/friction/run_virtual_trials.py --output build/my-preparation-checks/trials",
+    "python3 tools/friction/identify_model.py build/my-preparation-checks/trials/model-input.csv --metadata build/my-preparation-checks/trials/model-metadata.json --output build/my-preparation-checks/trials/model-fit-repeat.json",
+    "python3 tools/gimbal/verify_firmware.py --jobs 8 --output build/my-preparation-checks/arm",
+    "python3 tools/offline/verify_portable_arm.py --output build/my-preparation-checks/portable-arm",
+    "cmake -S tests -B build/my-preparation-checks/sanitized -DCMAKE_C_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie' -DCMAKE_EXE_LINKER_FLAGS='-fsanitize=address,undefined -no-pie'",
+    "cmake --build build/my-preparation-checks/sanitized --target bench_trial fire_budget fire_budget_contract friction_virtual -j8",
+    "ctest --test-dir build/my-preparation-checks/sanitized --output-on-failure -R '^(bench_trial|fire_budget|fire_budget_contract|friction_virtual_[0-9]|friction_virtual_tools|friction_model_identification)$'"
+  ],
+  "pending": [
+    "real hardware trial adapter and physical stop behavior",
+    "physical motor/IMU calibration",
+    "full-rate IRQ raw capture with verified timestamps",
+    "referee wire protocol, rule conversion, causal settlement and persistence",
+    "optical BSP, late-passage draining and real feeder adapter",
+    "hardware timing, dynamic stack high water, USB throughput and match performance"
+  ]
+}

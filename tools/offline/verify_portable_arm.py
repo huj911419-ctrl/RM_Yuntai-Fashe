@@ -8,7 +8,7 @@ import shutil
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
-MODULES = ("feeder_control", "fire_permission", "shot_measurement", "shot_tracker")
+MODULES = ("bench_trial", "fire_budget", "feeder_control", "fire_permission", "shot_measurement", "shot_tracker")
 
 
 def main():

@@ -9,6 +9,8 @@ get_filename_component(REPO "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 # This library deliberately has NO vendor, HAL, CMSIS or RTOS include paths.
 # A hardware dependency in a portable component must fail this build.
 add_library(portable_control STATIC
+    ${REPO}/module/bench_trial/bench_trial.c
+    ${REPO}/module/fire_budget/fire_budget.c
     ${REPO}/module/friction_recorder/friction_recorder.c
     ${REPO}/module/shot_measurement/shot_measurement.c
     ${REPO}/module/shot_tracker/shot_tracker.c
@@ -34,6 +36,7 @@ add_library(portable_control STATIC
 target_sources(portable_control PRIVATE ${REPO}/application/friction_bench/friction_log_stats.c)
 target_include_directories(portable_control PUBLIC ${REPO}/module/motor/dji_speed_group)
 target_include_directories(portable_control PUBLIC
+    ${REPO}/module/bench_trial ${REPO}/module/fire_budget
     ${REPO}/module/friction_recorder
     ${REPO}/module/shot_measurement
     ${REPO}/module/shot_tracker
@@ -88,6 +91,11 @@ function(control_test name)
     target_compile_options(${name} PRIVATE -Wall -Wextra -Werror -pedantic -UNDEBUG)
     add_test(NAME ${name} COMMAND ${name})
 endfunction()
+
+control_test(bench_trial ${REPO}/tests/bench_trial/test_trial.c)
+control_test(fire_budget ${REPO}/tests/fire_budget/test_budget.c)
+control_test(fire_budget_contract ${REPO}/tests/fire_budget/test_contract.c ${REPO}/tests/feeder/virtual_feeder.c)
+target_include_directories(fire_budget_contract PRIVATE ${REPO}/tests/feeder)
 
 control_test(fire_feeder_contract ${REPO}/tests/fire_permission/test_feeder_contract.c ${REPO}/tests/feeder/virtual_feeder.c)
 target_include_directories(fire_feeder_contract PRIVATE ${REPO}/tests/feeder)
@@ -254,7 +262,24 @@ foreach(name diagnostics friction_configured friction_unconfigured runtime_histo
     target_include_directories(${name} PRIVATE ${REPO}/application/runtime ${REPO}/bsp/control_platform)
 endforeach()
 
+# Separate virtual process: reuses the real FrictionTask / driver / PID sources.
+get_target_property(FRICTION_VIRTUAL_SOURCES friction_configured SOURCES)
+list(FILTER FRICTION_VIRTUAL_SOURCES EXCLUDE REGEX "tests/friction_bench/test_friction.c$")
+get_target_property(FRICTION_VIRTUAL_INCLUDES friction_configured INCLUDE_DIRECTORIES)
+get_target_property(FRICTION_VIRTUAL_OPTIONS friction_configured COMPILE_OPTIONS)
+add_executable(friction_virtual ${FRICTION_VIRTUAL_SOURCES}
+    ${REPO}/tests/virtual_friction/virtual_friction.c ${REPO}/tests/virtual_friction/run_virtual_friction.c)
+target_include_directories(friction_virtual PRIVATE ${FRICTION_VIRTUAL_INCLUDES} ${REPO}/tests/virtual_friction)
+target_compile_options(friction_virtual PRIVATE ${FRICTION_VIRTUAL_OPTIONS})
+target_link_libraries(friction_virtual PRIVATE portable_control)
+foreach(scenario RANGE 0 9)
+    add_test(NAME friction_virtual_${scenario} COMMAND friction_virtual 1 1 ${scenario})
+endforeach()
+
+
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME friction_model_identification COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/virtual_friction/test_identification.py $<TARGET_FILE:friction_virtual>)
+add_test(NAME friction_virtual_tools COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/virtual_friction/test_tools.py $<TARGET_FILE:friction_virtual>)
 add_test(NAME friction_log_analyzer COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/friction_analysis/test_analyzer.py $<TARGET_FILE:friction_usb_log>)
 add_test(NAME friction_scope_tools COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/friction_recorder/test_scope.py $<TARGET_FILE:friction_usb_log> $<TARGET_FILE:friction_configured>)
 add_test(NAME friction_rx_feedback COMMAND friction_configured --rx-feedback)

@@ -39,3 +39,5 @@ build/host-tests/feeder_simulation build/feeder-assumed-results.json
 2026-10-23 补充：独立双门测速与索引—出弹观察链已实现，见 [shot-observation.md](shot-observation.md)。目前只有合成光电事件与虚拟拨弹联测，未绑定实机传感器，也未形成自动退还热量额度的逻辑。
 
 硬件计划与待确认项见 [hardware-plan.md](hardware-plan.md)；所有当前数值只用于主机假设模型，未写入正式固件。
+
+2026-10-25 补充：保守预算账本核心及许可/虚拟拨弹组合测试已完成，见 [budget-ledger.md](budget-ledger.md)。原始裁判协议、赛事规则换算、结算依据与跨复位持久化仍未接入，不得把离线账本当成已完成的实机裁判系统。

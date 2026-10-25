@@ -70,3 +70,6 @@ Recent history follows Conventional Commits: `feat:`, `fix:`, `chore:`, `doc:`, 
 - 摩擦轮 `scope` 使用 `module/friction_recorder`，正式 FrictionTask 拥有 256 条任务快照、故障后 64 条冻结；USB 关闭时裁掉 52,280 B 缓冲（schema=2）。`scope freeze` 只排队诊断冻结，不能停机、续租、重授权或清故障。`tools/friction/capture_scope.py` 默认只导出已冻结窗口，只有显式 --freeze 才请求冻结；不得把反馈时间戳变化当原始 CAN 帧数，详见 `docs/friction-scope.md`。
 
 - 摩擦轮 scope schema=2 保存同一次反馈读取中的滤波前 RPM/电流、编码器、方向及有效/拒收回调累计数；PC 兼容 schema=1。计数是模 2^32 的驱动回调数，不是 CAN 总线丢帧计数；中间帧值不逐帧保存。异常长度/编码器值不刷新在线时间，恢复仍需显式 OFF。验证见 `docs/offline/friction-rx-20261024.md`。
+
+- `module/bench_trial` / `module/fire_budget` 是离线有界试验和保守预留核心，不进入正式固件；试验完成/故障需新的健康 OFF 后再授权，账本 OFF/通信恢复不能退款或清在途预留。裁判规则、结算水位因果依据和持久化均未绑定实机，见 `docs/feeder/budget-ledger.md`。
+- `tests/virtual_friction` 使用真实 FrictionTask/DJI PID/CAN 编解码，电机动力学和看门狗全部为假设值。`tools/friction/run_virtual_trials.py` 批量对比，`identify_model.py` 只读文件拟合模型比值，不自动调参；详见 `docs/friction-trials.md`。不能把无软件故障、模型拟合误差小或触限有界当成比赛性能通过。
