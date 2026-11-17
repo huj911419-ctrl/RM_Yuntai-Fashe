@@ -62,6 +62,8 @@ Recent history follows Conventional Commits: `feat:`, `fix:`, `chore:`, `doc:`, 
 
 ## 离线扩展维护入口
 
+- WaveLab 项目入口为 `tools/wavelab/start.sh`，复用电脑既有工具、不覆盖其源码；说明见 `docs/wavelab.md` 和 `docs/wavelab-autotune.md`。USB `param` 只提交 RAM 整组参数：摩擦轮 13 项、云台六增益，由各自任务应用并读回确认。查询/写入均不得使能、清故障或放宽硬件门槛；云台修改后要求新的健康回中 OFF。`tools/wavelab/autotune.py` 只运行明确标记的假设模型，不打开串口或把仿真推荐自动写到设备。以后实机搜索须另行实现有界试验契约，不能把本阶段界面/主机测试当作实机自动调参已完成。
+
 - `docs/offline/extensions-20261023.md` / `.json` 保存本轮交付、真实测试数据与未验证范围。`tools/offline/extension_report.py` 重跑假设模型并生成报告；不能把高频跟踪无故障说成精度达标。
 - 云台 `record` / `record <sequence>` 只读；首次健康输入后才允许故障自动冻结，不能用 USB 清故障/重授权。`BENCH_ENABLE_USB=0` 同时裁掉记录缓冲。
 - `module/feeder_control` 和 `module/fire_permission` 仍只供离线；单索引许可必须对应 SINGLE 和同一事务 ID，不能转成连续拨弹。实机裁判预算、电调/总线适配仍待开发与确认。

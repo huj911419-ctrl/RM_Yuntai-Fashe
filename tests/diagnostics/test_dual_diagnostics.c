@@ -27,6 +27,11 @@ static char output[32768], input[128];
 static size_t used, pending;
 static bool busy;
 
+bool GimbalParameterRead(float values[6],uint32_t *revision,bool *pending)
+{ memset(values,0,6U*sizeof(float)); *revision=0; *pending=false; return BENCH_ENABLE_USB && BENCH_ENABLE_PARAMETERS; }
+const char *GimbalParameterAdmission(uint32_t stamp) { (void)stamp; return "BUSY"; }
+const char *GimbalParameterQueue(const float values[6],uint32_t token,uint32_t revision,uint32_t stamp)
+{ (void)values; (void)token; (void)revision; (void)stamp; return "BUSY"; }
 void GimbalGetStatus(DualRuntimeStatus_s *out)
 {
     *out = fixture;

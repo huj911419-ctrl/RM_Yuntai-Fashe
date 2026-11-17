@@ -205,8 +205,33 @@ static void StopAndReference(void)
     }
 }
 
+static void TuningContracts(void)
+{
+    DualRuntime_s r;DualRuntimeConfig_s c=VirtualRuntimeConfig();unsigned calls=0;
+    c.output_enabled=false;c.installation_confirmed=false;c.control.hardware_confirmed=false;
+    assert(!DualRuntimeInit(&r,&c,FailSecond,&calls,0));
+    r.status.cycles=1;r.status.control.sample_ms=100;
+    r.status.remote=(DualGimbalRequest_s){.valid=true,.centered=true,.mode=DUAL_GIMBAL_OFF,.received_ms=100};
+    r.control.status.fault|=DUAL_FAULT_TRANSPORT;
+    uint32_t faults=r.control.status.fault;
+    float gains[6]={2,0.1f,0.01f,3,0.2f,0};
+    assert(DualRuntimeApplyGains(&r,gains,100));
+    assert(r.control.status.fault==faults && !r.status.configuration_valid && !r.status.output_gate && !r.control.configured);
+    assert(!r.config.installation_confirmed && !r.config.control.hardware_confirmed && !r.config.output_enabled);
+    assert(r.control.status.needs_off && r.tuning_needs_off && calls==0);
+    gains[0]=NAN;assert(!DualRuntimeApplyGains(&r,gains,100));gains[0]=2;
+    r.status.output_gate=true;assert(!DualRuntimeApplyGains(&r,gains,100));
+    r.status.output_gate=false;r.status.remote.mode=DUAL_GIMBAL_MANUAL;assert(!DualRuntimeApplyGains(&r,gains,100));
+    r.status.remote.mode=DUAL_GIMBAL_OFF;assert(!DualRuntimeApplyGains(&r,gains,1000));
+    r.remote.decoder.input=(DbusInput_s){.valid=true,.s1=2,.s2=2,.received_ms=99,.sequence=1};
+    DualRuntimeStep(&r,102);assert(calls==0 && !r.status.output_gate && r.tuning_needs_off);
+    r.remote.decoder.input.received_ms=103;r.remote.decoder.input.sequence=2;
+    DualRuntimeStep(&r,104);assert(!r.tuning_needs_off && !r.status.output_gate && calls==0);
+}
+
 int main(void)
 {
+    TuningContracts();
     DriverContracts();
     CompositionContracts();
     StopAndReference();

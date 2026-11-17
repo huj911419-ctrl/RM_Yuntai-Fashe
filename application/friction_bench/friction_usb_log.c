@@ -12,6 +12,7 @@
 #include "board_status.h"
 #include "friction_remote_bench.h"
 #include "friction_remote_config.h"
+#include "friction_parameters.h"
 #include <limits.h>
 #include <math.h>
 #include <string.h>
@@ -391,9 +392,11 @@ static const char *ResultHint(FrictionUsbResult_e result)
 
 bool FrictionUsbConsoleCommand(TextConsole_s *console, const char *line, uint32_t now_ms)
 {
+    if (FrictionParameterCommand(console,line,now_ms)) return true;
     if (FrictionRecordCommand(console,line)) return true;
     if (strcmp(line, "help") == 0)
     {
+        TextConsolePrint(console, "[USB] param info/read/begin/field/commit/state/abort: whole profile, stopped RAM transactions");
         TextConsolePrint(console, "[USB] scope; scope <sequence>; scope freeze (recorder only, no motor action; no reset until reboot)");
         TextConsolePrint(console, "[USB] off; set <mask> <rpm1> <rpm2> <rpm3>; pid <wheel> <kp> <ki> <kd> <limit>; ramp <rpm_s>");
         TextConsolePrint(console, "[USB] log 1=fault diagnostics; log 2=AI run CSV; log period 20..1000 ms; current mode=%u", log_mode);

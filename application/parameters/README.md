@@ -20,7 +20,7 @@
 - **QUEUED → APPLIED**：从排队到电机任务已应用，改变的是 RAM。确认 APPLIED 后，电脑再次导出并核对全量参数。
 - **掉电保存**：需要实际 Flash 地址、擦除区域、驱动及启动加载策略。当前未绑定，`get ... 109` 返回 0，USB 也显示 `storage=UNBOUND`。本次没有自动保存、自动加载或改变 linker 分区。
 
-调试串口仍留空，由用户后续指定。USB CDC 继续只读输出诊断，不能向它发送这里的二进制调参协议。详细命令见 [电脑工具说明](../../tools/FRICTION_PROFILES.md)。
+当前 UART10 适配的 `read=NULL`，仅用于 VOFA 波形发送，不能通过它导入这里的参数包。USB CDC 已提供独立的 `param` 整组事务，推荐通过 [WaveLab 项目参数页](../../docs/wavelab.md) 操作；该接口复用摩擦轮邮箱，云台另有六增益邮箱。下面的旧 VOFA 协议与 USB ASCII 协议不能混发。旧文件/协议说明见 [电脑工具说明](../../tools/FRICTION_PROFILES.md)。
 
 ## 当前导入规则
 

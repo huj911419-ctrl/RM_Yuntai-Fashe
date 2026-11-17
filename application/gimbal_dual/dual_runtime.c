@@ -193,13 +193,19 @@ static void Submit(DualRuntime_s *r, const DmMitFrame_s frames[2], uint8_t mask,
     }
 }
 
+static bool TuningOffFresh(const DualRuntime_s *r)
+{
+    uint32_t age = r->status.remote.received_ms - r->tuning_applied_ms;
+    return r->remote.decoder.input.sequence != r->tuning_off_sequence && age != 0U && age < 0x80000000U;
+}
+
 void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
 {
     ++r->status.cycles;
     LoopStatsObserve(&r->status.timing, now, r->config.control.max_step_ms);
     uint8_t previously_enabled = r->control.status.enabled_mask;
     r->status.remote = DualRemoteTake(&r->remote, now);
-    if (CenteredOff(r, now))
+    if (CenteredOff(r, now) && (!r->tuning_needs_off || TuningOffFresh(r)))
     {
         if (r->vision.loss_latched && r->config.vision.reference_id == r->feedback.reference_id)
         {
@@ -212,7 +218,18 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
     }
     MotorFeedback(r, now);
     r->status.vision = GimbalVisionSnapshot(&r->vision, now);
-    (void)DualGimbalStep(&r->control, &r->status.remote, &r->status.vision, &r->feedback, now);
+    if (r->tuning_needs_off && CenteredOff(r, now) && TuningOffFresh(r))
+        r->tuning_needs_off = false;
+    if (r->tuning_needs_off)
+    {
+        DualGimbalInhibit(&r->control, 0U);
+        r->control.last_ms = now;
+        r->control.status.sample_ms = now;
+    }
+    else
+    {
+        (void)DualGimbalStep(&r->control, &r->status.remote, &r->status.vision, &r->feedback, now);
+    }
     uint8_t enabled = r->control.status.enabled_mask;
     if (enabled && (r->status.motor_running_mask & enabled) != enabled)
     {
@@ -264,4 +281,57 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
         r->status.motor_seen[i] = r->drive[i].have_feedback;
         r->status.mode_confirmed[i] = r->drive[i].mode_confirmed;
     }
+}
+
+bool DualRuntimeGainsValid(const float gains[6])
+{
+    if (gains == NULL)
+        return false;
+    for (unsigned i = 0; i < 6U; ++i)
+        if (!isfinite(gains[i]) || gains[i] > 10000.0f || (i % 3U == 2U ? gains[i] < 0.0f : gains[i] <= 0.0f))
+            return false;
+    return true;
+}
+bool DualRuntimeTuningStopped(const DualRuntimeStatus_s *s, uint32_t now)
+{
+    if (s == NULL || s->cycles == 0U || now - s->control.sample_ms > s->configuration.control.max_step_ms ||
+        !s->remote.valid || !s->remote.centered || s->remote.mode != DUAL_GIMBAL_OFF ||
+        now - s->remote.received_ms > s->configuration.control.remote_timeout_ms ||
+        s->control.enabled_mask != 0U || s->motor_on_mask != 0U || s->motor_running_mask != 0U)
+        return false;
+    for (unsigned i = 0; i < 2U; ++i)
+        if (s->remote.rate_rad_s[i] != 0.0f)
+            return false;
+    if (s->output_gate)
+    {
+        if (!s->motors_confirmed_off)
+            return false;
+        for (unsigned i = 0; i < 2U; ++i)
+            if (!s->motor_seen[i] || s->motor[i].on || s->drive_fault[i] ||
+                s->drive_state[i] != DM_MIT_READY ||
+                now - s->motor[i].received_ms > s->configuration.drive[i].feedback_timeout_ms)
+                return false;
+    }
+    return true;
+}
+bool DualRuntimeApplyGains(DualRuntime_s *r, const float gains[6], uint32_t now)
+{
+    if (r == NULL || !DualRuntimeGainsValid(gains) || !DualRuntimeTuningStopped(&r->status, now))
+        return false;
+    for (unsigned i = 0; i < 2U; ++i)
+    {
+        GimbalServoConfig_s *c = &r->control.config.axis[i].servo;
+        c->angle_kp_s = gains[i * 3U];
+        c->rate_kp_nm_s = gains[i * 3U + 1U];
+        c->rate_ki_nm = gains[i * 3U + 2U];
+        r->control.servo[i].config = *c;
+        r->config.control.axis[i].servo = *c;
+        r->status.configuration.control.axis[i].servo = *c;
+    }
+    DualGimbalInhibit(&r->control, 0U);
+    r->tuning_needs_off = true;
+    r->tuning_off_sequence = r->remote.decoder.input.sequence;
+    r->tuning_applied_ms = now;
+    r->status.control = r->control.status;
+    return true;
 }

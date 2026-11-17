@@ -5,9 +5,15 @@
 #include "control_platform.h"
 #include "runtime_events.h"
 #include "bench_features.h"
+#include <string.h>
 
 static DualRuntime_s runtime;
 static DualRuntimeStatus_s published;
+static float pending_gains[6];
+static bool gains_pending;
+static uint32_t gains_revision;
+static uint32_t gains_base;
+static bool application_initialized;
 #if BENCH_ENABLE_USB
 static ControlRecorder_s recorder;
 static bool recorder_armed;
@@ -28,6 +34,7 @@ bool GimbalInit(uint32_t now)
         DualRuntimeTransportFault(&runtime, DUAL_PORT_CAN);
     }
     runtime.status.control = runtime.control.status;
+    application_initialized = true;
     published = runtime.status; /* Before scheduler/USB startup; no control sample claimed. */
     /* A valid observation application can run while deliberately uncommissioned. */
     return port;
@@ -64,11 +71,24 @@ void GimbalTask(void)
     }
     TransportFaults();
     DualRuntimeStep(&runtime, ControlPlatformNowMs());
+    /* Queue publication and consumption are short; all control changes stay here. */
+    bool gains_applied = false;
+    uint32_t gain_lock = ControlPlatformEnter();
+    bool gains_consumed = gains_pending;
+    if (gains_consumed)
+    {
+        if (gains_base == gains_revision && gains_revision != UINT32_MAX &&
+            DualRuntimeApplyGains(&runtime, pending_gains, ControlPlatformNowMs()))
+            gains_applied = true;
+    }
+    ControlPlatformExit(gain_lock);
 #if BENCH_ENABLE_USB
     ControlRecordSample_s sample = {.time_ms = runtime.status.control.sample_ms,
-        .reference_id = runtime.feedback.reference_id, .fault = runtime.status.control.fault,
-        .mode = (uint8_t)runtime.status.control.mode, .enabled_mask = runtime.status.control.enabled_mask,
-        .running_mask = runtime.status.motor_running_mask};
+                                    .reference_id = runtime.feedback.reference_id,
+                                    .fault = runtime.status.control.fault,
+                                    .mode = (uint8_t)runtime.status.control.mode,
+                                    .enabled_mask = runtime.status.control.enabled_mask,
+                                    .running_mask = runtime.status.motor_running_mask};
     if (runtime.status.attitude_valid_for_control &&
         sample.time_ms - runtime.feedback.attitude_ms <= runtime.config.control.imu_timeout_ms)
         sample.flags |= CONTROL_RECORD_VALID;
@@ -86,6 +106,12 @@ void GimbalTask(void)
 #endif
     uint32_t lock = ControlPlatformEnter();
     published = runtime.status;
+    if (gains_consumed)
+    {
+        if (gains_applied)
+            ++gains_revision;
+        gains_pending = false;
+    }
 #if BENCH_ENABLE_USB
     /* Boot calibration/missing input must not consume the one-shot fault ring.
      * Arming is diagnostic only; it never changes actuator authorization. */
@@ -137,4 +163,51 @@ void GimbalGetStatus(DualRuntimeStatus_s *out)
         *out = published;
         ControlPlatformExit(lock);
     }
+}
+
+bool GimbalParameterRead(float values[6], uint32_t *revision, bool *pending)
+{
+    uint32_t lock = ControlPlatformEnter();
+    for (unsigned i = 0; i < 2U; ++i)
+    {
+        const GimbalServoConfig_s *c = &published.configuration.control.axis[i].servo;
+        values[i * 3U] = c->angle_kp_s;
+        values[i * 3U + 1U] = c->rate_kp_nm_s;
+        values[i * 3U + 2U] = c->rate_ki_nm;
+    }
+    *revision = gains_revision;
+    *pending = gains_pending;
+    bool available = application_initialized && BENCH_ENABLE_USB && BENCH_ENABLE_PARAMETERS;
+    ControlPlatformExit(lock);
+    return available;
+}
+const char *GimbalParameterAdmission(uint32_t now)
+{
+    uint32_t lock = ControlPlatformEnter();
+    const char *result = !application_initialized || !BENCH_ENABLE_USB || !BENCH_ENABLE_PARAMETERS
+                             ? "UNAVAILABLE"
+                         : gains_pending || !DualRuntimeTuningStopped(&published, now) ? "BUSY"
+                                                                                       : NULL;
+    ControlPlatformExit(lock);
+    return result;
+}
+const char *GimbalParameterQueue(const float values[6], uint32_t token, uint32_t revision, uint32_t now)
+{
+    (void)token;
+    if (!DualRuntimeGainsValid(values))
+        return "RANGE";
+    uint32_t lock = ControlPlatformEnter();
+    const char *result = !application_initialized || !BENCH_ENABLE_USB || !BENCH_ENABLE_PARAMETERS
+                             ? "UNAVAILABLE"
+                         : gains_pending || !DualRuntimeTuningStopped(&published, now) ? "BUSY"
+                         : revision != gains_revision || gains_revision == UINT32_MAX  ? "REVISION"
+                                                                                       : NULL;
+    if (result == NULL)
+    {
+        memcpy(pending_gains, values, sizeof(pending_gains));
+        gains_base = revision;
+        gains_pending = true;
+    }
+    ControlPlatformExit(lock);
+    return result;
 }

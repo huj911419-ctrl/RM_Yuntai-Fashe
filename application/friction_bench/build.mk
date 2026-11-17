@@ -32,3 +32,5 @@ C_INCLUDES += -Imodule/friction_recorder
 C_INCLUDES += -Imodule/parameter_store -Iapplication/parameters
 C_INCLUDES += -Ibsp/friction_remote_port -Imodule/dbus_input -Iapplication/robot_cmd
 include application/diagnostics/build.mk
+
+C_SOURCES += application/friction_bench/friction_parameters.c

@@ -17,6 +17,7 @@
 [板载姿态反馈](application/gimbal_dual/gimbal_imu.h) ·
 [三摩擦轮](application/friction_bench/README.md) ·
 [USB 硬件诊断](application/diagnostics/README.md) ·
+[WaveLab 参数与离线调参](docs/wavelab.md) ·
 [运行事件与控制周期](application/runtime/README.md) ·
 [结构与控制路线](docs/architecture/control-system.md) ·
 [主机测试](tests/README.md) ·

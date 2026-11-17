@@ -58,7 +58,7 @@ USB 的模块报告区分 DISABLED、未绑定、未配置、没有数据和过�
 没有主动发送端时，CAN 观察可能没有帧；观察固件不会主动查询电机或替其他设备确认接收。
 关闭 IMU/姿态不能运行旧的遥控速度模式；完整已标定配置中的遥控单轴选择，与编译关闭某轴是两种操作。
 视觉 UART 保持未绑定，必须在初始化前通过 `DualPortBindVisionUart()` 绑定已确认接口，不能占用 UART5 或诊断 CDC。
-USB 云台命令均只读，不使能、清故障或修改标定。[USB 排障与采集](../gimbal/usb-troubleshooting.md)列出了完整操作流程。
+USB 云台诊断查询保持只读，不使能、清故障或修改标定。另有独立 `param` 事务，只在停用态修改六个 RAM 控制增益，受 `BENCH_ENABLE_PARAMETERS` 控制，详见 [WaveLab 参数工作台](../wavelab.md)。[USB 排障与采集](../gimbal/usb-troubleshooting.md)列出了诊断流程。
 
 例如构建仅 IMU 原始采集版本：
 

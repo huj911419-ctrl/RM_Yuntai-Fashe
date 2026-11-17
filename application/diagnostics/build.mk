@@ -14,3 +14,6 @@ C_SOURCES += \
     application/diagnostics/diagnostics_task.c
 C_INCLUDES += -Imodule/text_console -Ibsp/usb_console_port -Ibsp/board_status -Iapplication/diagnostics
 C_INCLUDES += -Imodule/loop_stats -Imodule/event_history -Iapplication/runtime
+
+C_SOURCES += module/parameter_link/parameter_link.c
+C_INCLUDES += -Imodule/parameter_link

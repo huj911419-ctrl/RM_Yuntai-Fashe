@@ -9,6 +9,7 @@ get_filename_component(REPO "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 # This library deliberately has NO vendor, HAL, CMSIS or RTOS include paths.
 # A hardware dependency in a portable component must fail this build.
 add_library(portable_control STATIC
+    ${REPO}/module/parameter_link/parameter_link.c
     ${REPO}/module/bench_trial/bench_trial.c
     ${REPO}/module/fire_budget/fire_budget.c
     ${REPO}/module/friction_recorder/friction_recorder.c
@@ -36,6 +37,7 @@ add_library(portable_control STATIC
 target_sources(portable_control PRIVATE ${REPO}/application/friction_bench/friction_log_stats.c)
 target_include_directories(portable_control PUBLIC ${REPO}/module/motor/dji_speed_group)
 target_include_directories(portable_control PUBLIC
+    ${REPO}/module/parameter_link
     ${REPO}/module/bench_trial ${REPO}/module/fire_budget
     ${REPO}/module/friction_recorder
     ${REPO}/module/shot_measurement
@@ -174,6 +176,7 @@ target_include_directories(diagnostics PRIVATE
     ${REPO}/bsp/board_status ${REPO}/bsp/usb_console_port
     ${REPO}/bsp/control_platform ${REPO}/module/motor/dji_speed_group)
 control_test(friction_usb_log
+    ${REPO}/application/friction_bench/friction_parameters.c
     ${REPO}/application/friction_bench/friction_record_diagnostics.c
     ${REPO}/tests/diagnostics/test_friction_usb_log.c
     ${REPO}/application/diagnostics/diagnostics.c
@@ -187,6 +190,7 @@ target_include_directories(friction_usb_log PRIVATE
     ${REPO}/bsp/board_status ${REPO}/bsp/usb_console_port
     ${REPO}/bsp/control_platform ${REPO}/module/motor/dji_speed_group)
 control_test(friction_usb_control
+    ${REPO}/application/friction_bench/friction_parameters.c
     ${REPO}/tests/friction_bench/test_usb_control.c
     ${REPO}/application/friction_bench/friction.c
     ${REPO}/application/friction_bench/friction_usb_command.c
@@ -197,6 +201,7 @@ add_test(NAME friction_usb_startup_idle COMMAND friction_usb_control --idle)
 add_test(NAME friction_usb_startup_wrap COMMAND friction_usb_control --wrap)
 add_test(NAME friction_usb_startup_offline COMMAND friction_usb_control --offline)
 add_test(NAME friction_usb_syntax COMMAND friction_usb_control --syntax)
+add_test(NAME friction_usb_parameters COMMAND friction_usb_control --parameters)
 control_test(friction_remote ${REPO}/tests/friction_remote/test_remote.c)
 control_test(friction_remote_application ${REPO}/tests/friction_remote/test_application.c
     ${REPO}/application/friction_bench/friction.c
@@ -319,6 +324,8 @@ feature_test(switch_friction_remote_group_off friction_remote_application BENCH_
 feature_test(switch_friction_remote_usb_off friction_remote_application BENCH_ENABLE_USB=0)
 feature_test(switch_f1 friction_configured BENCH_ENABLE_F2=0 BENCH_ENABLE_F3=0)
 feature_test(switch_parameters_off friction_configured BENCH_ENABLE_PARAMETERS=0)
+feature_test(switch_friction_parameters_disabled friction_usb_control BENCH_ENABLE_PARAMETERS=0)
+add_test(NAME friction_parameter_disabled COMMAND switch_friction_parameters_disabled --parameters-disabled)
 feature_test(switch_friction_usb_off friction_configured BENCH_ENABLE_USB=0)
 add_test(NAME friction_scope_usb_off COMMAND switch_friction_usb_off --scope-manual)
 add_test(NAME friction_scope_fault COMMAND friction_configured --scope-fault)
@@ -337,11 +344,13 @@ feature_test(switch_usb_off diagnostics TEST_MODULE_SWITCHES BENCH_ENABLE_USB=0 
 feature_test(switch_usb_log_default2 friction_usb_log BENCH_FRICTION_USB_LOG_MODE=2)
 
 control_test(dual_task_integration ${REPO}/tests/virtual_gimbal/test_task.c
+    ${REPO}/application/gimbal_dual/gimbal_parameters.c
     ${REPO}/application/gimbal_dual/gimbal.c ${REPO}/tests/virtual_gimbal/virtual_hardware.c
     ${REPO}/tests/imu/fake_bmi088.c)
 target_include_directories(dual_task_integration PRIVATE ${REPO}/application ${REPO}/application/gimbal_dual ${REPO}/application/runtime ${REPO}/bsp/control_platform
     ${REPO}/bsp/dual_gimbal_port ${REPO}/tests/imu)
 feature_test(dual_task_usb_off dual_task_integration BENCH_ENABLE_USB=0)
+feature_test(dual_task_parameters_off dual_task_integration BENCH_ENABLE_PARAMETERS=0)
 control_test(dual_hardware_profile ${REPO}/tests/virtual_gimbal/test_hardware_profile.c
     ${REPO}/application/gimbal_dual/hardware_config.c)
 target_include_directories(dual_hardware_profile PRIVATE ${REPO}/application ${REPO}/application/gimbal_dual)
@@ -368,6 +377,7 @@ feature_test(dual_imu_raw dual_imu_application BENCH_ENABLE_ATTITUDE=0)
 feature_test(dual_imu_off dual_imu_application BENCH_ENABLE_IMU=0)
 
 control_test(dual_usb_diagnostics ${REPO}/tests/diagnostics/test_dual_diagnostics.c
+    ${REPO}/application/gimbal_dual/gimbal_parameters.c
     ${REPO}/application/gimbal_dual/record_diagnostics.c
     ${REPO}/application/gimbal_dual/dual_diagnostics.c ${REPO}/application/gimbal_dual/hardware_config.c
     ${REPO}/application/diagnostics/diagnostics.c ${REPO}/application/runtime/runtime_events.c)
@@ -383,6 +393,19 @@ add_test(NAME usb_capture COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/diagnostic
 
 control_test(imu_reference_mount ${REPO}/tests/imu/test_reference_mount.c)
 target_include_directories(imu_reference_mount PRIVATE ${REPO}/application/gimbal_dual)
+
+control_test(parameter_link ${REPO}/tests/parameter_link/test_parameter_link.c)
+add_executable(parameter_link_fixture ${REPO}/tests/parameter_link/fixture.c)
+target_link_libraries(parameter_link_fixture PRIVATE portable_control)
+add_executable(tuning_runner ${REPO}/tests/wavelab/tuning_runner.c ${REPO}/module/algorithm/controller.c)
+target_include_directories(tuning_runner PRIVATE ${REPO}/tests/friction_bench/stubs ${REPO}/module/algorithm)
+target_link_libraries(tuning_runner PRIVATE portable_control)
+target_compile_options(tuning_runner PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+add_test(NAME wavelab_autotune COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/wavelab/test_autotune.py $<TARGET_FILE:tuning_runner>)
+add_test(NAME wavelab_parameters COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/wavelab/test_parameters.py)
+add_test(NAME wavelab_c_protocol COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/wavelab/test_c_protocol.py $<TARGET_FILE:parameter_link_fixture>)
+add_test(NAME wavelab_export COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/wavelab/test_export.py)
+set_tests_properties(wavelab_export PROPERTIES ENVIRONMENT "FRICTION_FORMATTER=$<TARGET_FILE:friction_usb_log>")
 
 # Catch orphaned C test fixtures when editing the manifest. Do not auto-register
 # them: their dependencies, feature variants and CTest commands remain explicit.

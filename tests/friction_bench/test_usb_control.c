@@ -1,6 +1,8 @@
 #include "friction.h"
 #include "../../application/bench_features.h"
 #include "friction_usb_command.h"
+#include "friction_parameters.h"
+#include "parameter_link.h"
 #include "control_platform.h"
 #include "runtime_events.h"
 #include <assert.h>
@@ -134,6 +136,41 @@ static void TestCommandSyntax(void)
     puts("PASS: malformed USB numbers cannot queue control/tuning or renew a lease; valid numeric syntax retained");
 }
 
+static TextConsole_s parameter_console;
+static void Param(const char *line,const char *expected)
+{
+    parameter_console.tx_count=0; parameter_console.tx_head=0; parameter_console.session=1;
+    assert(FrictionParameterCommand(&parameter_console,line,clock_ms));
+    char text[2048]; assert(parameter_console.tx_count<sizeof(text));
+    memcpy(text,parameter_console.tx,parameter_console.tx_count);text[parameter_console.tx_count]=0;
+    if(!strstr(text,expected)) fprintf(stderr,"%s: expected %s, got %s",line,expected,text);
+    assert(strstr(text,expected));
+}
+static void TestParameters(void)
+{
+    const float values[13]={300,1,2,0,1500,1,2,0,1500,1,2,0,1500};
+    char line[80];uint32_t before=Snapshot().tuning_revision;
+    Tick();Param("param info","profile=friction count=13");Param("param read","PARAM END");
+    snprintf(line,sizeof(line),"param begin 123 %lu %08lx",(unsigned long)before,(unsigned long)ParameterLinkChecksum(values,13));
+    Param(line,"STAGING");
+    for(unsigned i=0;i<13;++i) { uint32_t bits;memcpy(&bits,&values[i],4);
+        snprintf(line,sizeof(line),"param field 123 %u %08lx",i,(unsigned long)bits);Param(line,"result=OK"); }
+    Param("param commit 123","QUEUED");
+    assert(Snapshot().tuning_revision==before && Snapshot().profile_pending_now);
+    assert(FrictionUsbExecute("set 7 500 500 500",clock_ms)==FRICTION_USB_BUSY);
+    Param("param state 123","QUEUED");Tick();
+    Param("param state 123","APPLIED");
+    assert(Snapshot().tuning_revision==before+1 && !Snapshot().profile_pending_now);
+    assert(Snapshot().status.enabled_mask==0 && applied[0].kp==1 && applied[2].ki==2);
+    Param("param read","bits=43960000");
+    assert(FrictionUsbExecute("set 7 500 500 500",clock_ms)==FRICTION_USB_QUEUED);Tick();
+    snprintf(line,sizeof(line),"param begin 124 %lu %08lx",(unsigned long)Snapshot().tuning_revision,(unsigned long)ParameterLinkChecksum(values,13));
+    Param(line,"BUSY");assert(Snapshot().status.enabled_mask==7);
+    assert(FrictionUsbExecute("off",clock_ms)==FRICTION_USB_QUEUED);Tick();
+    Param(line,"STAGING");Param("param abort 124","ABORTED");
+    puts("PASS production USB profile parser -> real FrictionTask whole-profile mailbox -> exact readback, running rejection");
+}
+
 int main(int argc, char **argv)
 {
     bool idle_start = argc == 2 && strcmp(argv[1], "--idle") == 0;
@@ -156,6 +193,11 @@ int main(int argc, char **argv)
     assert(Snapshot().command_source == FRICTION_SOURCE_USB);
     assert(Snapshot().status.enabled_mask == 0U && !enabled[0] && !enabled[1] && !enabled[2]);
     assert(!Snapshot().status.fault && !Snapshot().status.rearm_required);
+    if (argc == 2 && strcmp(argv[1], "--parameters-disabled") == 0) {
+        Tick(); Param("param info","writable=0");Param("param read","UNAVAILABLE");
+        Param("param begin 1 0 00000000","UNAVAILABLE");return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "--parameters") == 0) { TestParameters(); return 0; }
     if (argc == 2 && strcmp(argv[1], "--syntax") == 0)
     {
         Tick();

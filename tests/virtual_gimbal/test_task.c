@@ -1,5 +1,8 @@
 /* Executes the REAL STM32 GimbalTask with queued mock board IO and real plant. */
 #include "gimbal.h"
+#include "gimbal_parameters.h"
+#include "parameter_link.h"
+#include <stdio.h>
 #include "bench_features.h"
 #include "gimbal_imu.h"
 #include "dual_gimbal_port.h"
@@ -127,6 +130,50 @@ static void Receive(void *context, const VirtualEvent_s *e)
     }
 }
 
+#if BENCH_ENABLE_USB && BENCH_ENABLE_PARAMETERS
+static TextConsole_s parameters;
+static void Param(const char *command,const char *expected)
+{
+    parameters.tx_count=0;parameters.tx_head=0;parameters.session=1;
+    assert(GimbalParameterCommand(&parameters,command,v.now_ms));
+    char text[2048];assert(parameters.tx_count<sizeof(text));
+    memcpy(text,parameters.tx,parameters.tx_count);text[parameters.tx_count]=0;
+    if(!strstr(text,expected)) fprintf(stderr,"%s: expected %s, got %s",command,expected,text);
+    assert(strstr(text,expected));
+}
+static void TestParameters(void)
+{
+    /* Recover through genuine new remote OFF frames and real mock driver feedback. */
+    for(unsigned n=0;n<300U;++n) {
+        if(n%10U==0U) VirtualRemote(&v,2U,2U,0,0);
+        VirtualTick(&v);if(v.now_ms%2U==0U) GimbalTask();
+    }
+    DualRuntimeStatus_s before;GimbalGetStatus(&before);
+    assert(DualRuntimeTuningStopped(&before,v.now_ms));
+    float values[6];uint32_t revision;bool pending;
+    assert(GimbalParameterRead(values,&revision,&pending));assert(!pending&&revision==0);
+    values[0]*=0.9f; values[4]*=0.9f;
+    char line[80];snprintf(line,sizeof(line),"param begin 51 0 %08lx",(unsigned long)ParameterLinkChecksum(values,6));
+    Param("param info","profile=gimbal count=6");Param(line,"STAGING");
+    for(unsigned i=0;i<6U;++i) {uint32_t bits;memcpy(&bits,&values[i],4);
+        snprintf(line,sizeof(line),"param field 51 %u %08lx",i,(unsigned long)bits);Param(line,"result=OK");}
+    Param("param commit 51","QUEUED");Param("param state 51","QUEUED");
+    VirtualTick(&v);VirtualTick(&v);GimbalTask();Param("param state 51","APPLIED");
+    DualRuntimeStatus_s after;GimbalGetStatus(&after);
+    assert(after.control.needs_off && !after.control.enabled_mask && !after.motor_on_mask);
+    assert(after.configuration.control.axis[0].servo.angle_kp_s==values[0]);
+    assert(after.output_gate==before.output_gate && after.configuration_valid==before.configuration_valid);
+    assert(memcmp(after.configuration.drive,before.configuration.drive,sizeof(before.configuration.drive))==0);
+    VirtualTick(&v);VirtualTick(&v);GimbalTask();GimbalGetStatus(&after);
+    assert(after.control.needs_off); /* Cached OFF cannot authorize the new gains. */
+    for(unsigned n=0;n<30U;++n) {if(n%10U==0U) VirtualRemote(&v,1U,2U,0,0);VirtualTick(&v);if(v.now_ms%2U==0U)GimbalTask();}
+    GimbalGetStatus(&after);assert(after.control.needs_off && !after.control.enabled_mask);
+    for(unsigned n=0;n<100U;++n) {if(n%10U==0U)VirtualRemote(&v,n<50U?2U:1U,2U,0,0);VirtualTick(&v);if(v.now_ms%2U==0U)GimbalTask();}
+    GimbalGetStatus(&after);assert(after.control.enabled_mask==3U);
+    snprintf(line,sizeof(line),"param begin 52 1 %08lx",(unsigned long)ParameterLinkChecksum(values,6));Param(line,"BUSY");
+}
+#endif
+
 int main(void)
 {
     DualRuntimeConfig_s c = VirtualRuntimeConfig();
@@ -188,6 +235,12 @@ int main(void)
     assert(info.frozen);
 #else
     assert(info.count == 0U && !info.triggered);
+#endif
+#if BENCH_ENABLE_USB && BENCH_ENABLE_PARAMETERS
+    TestParameters();
+#else
+    float gains[6]; uint32_t revision; bool pending;
+    assert(!GimbalParameterRead(gains,&revision,&pending));
 #endif
     return 0;
 }

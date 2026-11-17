@@ -23,3 +23,5 @@ C_INCLUDES += \
     -Imodule/dm_mit -Imodule/dm_mit_drive -Imodule/gimbal_servo -Imodule/gimbal_trajectory \
     -Imodule/master_machine -Imodule/referee
 include application/diagnostics/build.mk
+
+C_SOURCES += application/gimbal_dual/gimbal_parameters.c

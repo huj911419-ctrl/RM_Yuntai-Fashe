@@ -52,11 +52,12 @@ python tools/usb_console.py --profile gimbal --port COM7 --log logs/gimbal/board
 | `period 5000` | 状态报告周期改为5秒，允许200～10000 ms；摩擦轮默认5000 ms，云台默认1000 ms |
 | `log 1` / `log 2` | 仅摩擦轮：故障报告 / AI 运行日志，不改变电机运行状态 |
 | `log period 20` | 仅摩擦轮：运行日志周期 20～1000 ms，默认 20 ms |
+| `param info/read/begin/field/commit/state/abort` | 独立 RAM 参数事务，停用态整组提交并读回；摩擦轮 13 项、云台六增益。使用 [WaveLab 工作台](../../docs/wavelab.md)，不改变使能或标定许可 |
 
 周期设置仅存在 RAM，不写 Flash；重新开串口保留设置，板卡复位恢复默认。重新枚举或 DTR 改变会开始一个新诊断会话并重新输出横幅。
 DTR 不作为发送必需条件，兼容不置 DTR 的串口助手。部分终端只关窗口、不通知设备；此时用 `version` 查询。
 CR、LF、CRLF 均可结束命令。最长 79 个可打印 ASCII 字符；非法字节、过长输入、接收丢失或半条命令停顿超过 2 秒，丢弃至下一换行。
-本接口使用文本，不能和 VOFA JustFloat 二进制帧混在同一个 CDC 字节流。原有 VOFA 保持独立传输适配接口，串口仍由用户指定。
+本接口使用文本，不能和 VOFA JustFloat 二进制帧混在同一个 CDC 字节流。原有 VOFA 使用独立 UART10 发送适配，当前不接收调参命令。
 
 ## 如何判断硬件通不通
 

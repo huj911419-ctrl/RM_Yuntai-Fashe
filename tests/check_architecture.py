@@ -10,6 +10,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 PURE_DIRS = (
+    "module/parameter_link",
     "module/bench_trial", "module/fire_budget",
     "module/friction_recorder",
     "module/shot_measurement", "module/shot_tracker",
@@ -42,6 +43,8 @@ PURE_FILES = (
     "application/friction_bench/friction_log_stats.h",
 )
 ADAPTER_FREE_BUSINESS = (
+    "application/friction_bench/friction_parameters.c",
+    "application/gimbal_dual/gimbal_parameters.c",
     "application/friction_bench/friction_record_diagnostics.c",
     "application/friction_bench/friction_record.h",
     "application/gimbal_dual/gimbal.c",

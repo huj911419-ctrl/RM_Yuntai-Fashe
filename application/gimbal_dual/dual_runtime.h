@@ -69,6 +69,9 @@ typedef struct
     void *context;
     bool input_attitude_valid;
     bool transport_stop_pending;
+    bool tuning_needs_off;
+    uint32_t tuning_off_sequence;
+    uint32_t tuning_applied_ms;
 } DualRuntime_s;
 
 /** Init copies all config, never sends. No simulation parameters live here.
@@ -87,4 +90,10 @@ void DualRuntimeStep(DualRuntime_s *runtime, uint32_t now_ms);
 /** OFF-only explicit visual contract/reference-session change. It does not
  * reset the IMU or encoder reference, or clear controller/drive faults. */
 bool DualRuntimeVisionSession(DualRuntime_s *runtime, const GimbalVisionConfig_s *config, uint32_t now_ms);
+/** RAM gain update only. Six values: Yaw/Pitch angle P, rate P, rate I.
+ * Numeric software cap 10000 is not an approved physical tuning range.
+ * Does not change hardware flags, limits, faults, output gate or driver state. */
+bool DualRuntimeGainsValid(const float gains[6]);
+bool DualRuntimeTuningStopped(const DualRuntimeStatus_s *status, uint32_t now_ms);
+bool DualRuntimeApplyGains(DualRuntime_s *runtime, const float gains[6], uint32_t now_ms);
 #endif

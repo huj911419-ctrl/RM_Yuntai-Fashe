@@ -60,6 +60,14 @@ Friction_Tune_Result_e FrictionQueueTuning(const Friction_Tuning_s *value, uint1
     queued = *value;
     return tune_result;
 }
+uint8_t FrictionTuningAvailable(void) { return snapshot.initialized; }
+Friction_Tune_Result_e FrictionProfileAdmission(void)
+{ return snapshot.status.enabled_mask || snapshot.pending_mask_now || snapshot.tuning_pending_now ? FRICTION_TUNE_BUSY : FRICTION_TUNE_QUEUED; }
+Friction_Tune_Result_e FrictionQueueProfile(const Friction_Tuning_s *value,uint16_t seq,uint32_t base)
+{
+    if(base!=snapshot.tuning_revision || FrictionProfileAdmission()!=FRICTION_TUNE_QUEUED) return FRICTION_TUNE_BUSY;
+    return FrictionQueueTuning(value,seq,snapshot.applied_sequence);
+}
 void BoardStatusRead(BoardStatus_s *value)
 {
     memset(value, 0, sizeof(*value));
