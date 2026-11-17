@@ -100,3 +100,5 @@ GitHub 同步：首次阶段本地提交 bb336c4 已保存；HTTPS 推送因终�
 | UI | 离屏启动/截图检查通过，未打开串口 |
 
 最终 ARM `text/data/bss` 字节数：friction_bench `140212/1512/104504`，gimbal_observe `120420/352/79488`，gimbal_controlled `120972/352/79488`。本机日志：`/tmp/wavelab-final-ctest.log`、`/tmp/wavelab-arm-{friction,observe,controlled}.log`；截图 `build/wavelab-ui/parameter-page.png`。本阶段未烧录、未使能、未进行实机响应或发射验证。
+
+代码提交 `67b8447` 已保存在当前 `codex/gimbal-dual-control` 分支。沿用仓库历史 `AI Assistant <assistant@localhost>` 作为单次命令身份，未修改全局 Git 配置。普通推送 `origin HEAD` 因缺少 GitHub HTTPS 凭据失败（`could not read Username`），本阶段尚未同步 GitHub；没有强推。
