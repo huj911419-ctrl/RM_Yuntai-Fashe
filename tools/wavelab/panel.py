@@ -133,7 +133,6 @@ class ProjectPanel(W.QWidget):
         self.capture_button.clicked.connect(self.capture_record)
         self.open_button.clicked.connect(self.open_session)
         self.profile_changed()
-        self.set_sessions([])
 
     def kind(self):
         return self.profile.currentData()
@@ -150,6 +149,7 @@ class ProjectPanel(W.QWidget):
         self.populate()
 
     def profile_changed(self, *_):
+        self.set_sessions([])
         self.plan_path = None
         self.default_plan()
         self.invalidate()
@@ -185,8 +185,10 @@ class ProjectPanel(W.QWidget):
         except Exception as error:
             self.failed(str(error))
 
-    def start_job(self, action, done):
+    def start_job(self, action, done, *, replaces_sessions=False):
         if self.busy(): return
+        if replaces_sessions:
+            self.set_sessions([])
         for widget in self.controls: widget.setEnabled(False)
         self.table.setEnabled(False)
         self.job = Job(action, self)
@@ -347,7 +349,7 @@ class ProjectPanel(W.QWidget):
             self.log.appendPlainText("离线搜索完成：" + str(report.get("selection_reason", "请查看报告")) +
                                      "；报告：" + str(folder / "report.json"))
             self.set_sessions([Path(path) for path in report["wave_sessions"]])
-        self.start_job(action, done)
+        self.start_job(action, done, replaces_sessions=True)
 
     def import_record(self):
         from .export_session import export_session
@@ -361,7 +363,7 @@ class ProjectPanel(W.QWidget):
             paths = export_session(profile, Path(source), folder, synthetic)
             emit(f"导出 {len(paths)} 个有效连续段；原文与排除原因：{folder}")
             return paths
-        self.start_job(action, self.set_sessions)
+        self.start_job(action, self.set_sessions, replaces_sessions=True)
 
     def capture_record(self):
         port, profile = self.port.currentText().strip(), self.kind()
@@ -397,7 +399,7 @@ class ProjectPanel(W.QWidget):
                 raise
             finally:
                 save_json(folder / "capture.json", result)
-        self.start_job(action, self.set_sessions)
+        self.start_job(action, self.set_sessions, replaces_sessions=True)
 
     def set_sessions(self, paths):
         self.manifests = list(paths)

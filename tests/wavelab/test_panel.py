@@ -70,9 +70,29 @@ class PanelTest(unittest.TestCase):
         with patch("serial.Serial", side_effect=AssertionError("unexpected device IO")):
             self.assertEqual(self.panel.table.rowCount(), 13)
             self.assertFalse(self.panel.apply_button.isEnabled())
+            self.panel.set_sessions([Path(self.temp.name) / 'previous' / 'manifest.json'])
             self.panel.profile.setCurrentIndex(1)
             self.assertEqual(self.panel.table.rowCount(), 6)
+            self.assertEqual(self.panel.sessions.count(), 0)
+            self.assertFalse(self.panel.open_button.isEnabled())
             self.assertFalse(self.panel.apply_button.isEnabled())
+
+    def test_cancel_preserves_sessions_but_failed_import_clears_them(self):
+        old = Path(self.temp.name) / 'previous' / 'manifest.json'
+        self.panel.set_sessions([old])
+        with patch.object(W.QFileDialog, 'getOpenFileName', return_value=('', '')):
+            self.panel.import_button.click()
+        self.assertEqual(self.panel.manifests, [old])
+        missing = Path(self.temp.name) / 'missing.txt'
+        with patch.object(W.QFileDialog, 'getOpenFileName', return_value=(str(missing), '')), \
+                patch.object(W.QInputDialog, 'getItem', return_value=('合成/仿真记录', True)):
+            self.panel.import_button.click()
+            self.finish()
+        self.assertIn('失败', self.panel.log.toPlainText())
+        self.assertEqual(self.panel.sessions.count(), 0)
+        self.assertFalse(self.panel.open_button.isEnabled())
+        self.panel.open_button.click()
+        self.assertIsNone(self.window.loaded)
 
     def test_read_edit_apply_and_port_invalidates_baseline(self):
         device = Device(); self.read_device(device)
