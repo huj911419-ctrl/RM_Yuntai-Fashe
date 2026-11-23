@@ -13,7 +13,7 @@
 **[简体中文](#简体中文) | [English](#english)**
 
 当前独立控制扩展：
-[双轴 DM4310 开发与验证](docs/gimbal/README.md) ·
+[双轴云台开发与验证](docs/gimbal/README.md) ·
 [板载姿态反馈](application/gimbal_dual/gimbal_imu.h) ·
 [三摩擦轮](application/friction_bench/README.md) ·
 [USB 硬件诊断](application/diagnostics/README.md) ·
@@ -118,7 +118,7 @@ make -f Makefile.gimbal -j8 GCC_PATH=/path/to/arm-toolchain/bin
 
 - **应用在构建时选择**：支持 `ROBOT=friction_bench|gimbal_observe|gimbal_controlled`，编译对应入口；两个双轴版本共用 `application/gimbal_dual/`。
 - 独立应用的模块开关在 `application/bench_features.h`，双轴硬件标定入口在 `application/gimbal_dual/hardware_config.c`。
-- 仅维护上述三种正式构建。新增功能通过现有应用和可复用子系统组合；[M3508 拨弹盘](docs/feeder/hardware-plan.md) 当前只记录硬件计划，最后再与云台/摩擦轮联合。
+- 仅维护上述三种正式构建。云台电机型号暂定；[拨弹盘](docs/feeder/hardware-plan.md)已改用 4310，目前只独立验证控制逻辑，未接入正式固件。
 - 当前 BMI088 使用 `module/bmi088_sensor`、`module/imu_pipeline`、`module/attitude`；配置见 `application/gimbal_dual/gimbal_imu_config.h`，轴向仍需按 [安装研究](docs/gimbal/imu-mount-reference.md) 实物确认。
 
 ### 代码规范与贡献
@@ -231,7 +231,7 @@ Changes to build flags or tool paths automatically rebuild affected outputs; lin
 
 - **Select an application at build time** with `ROBOT=friction_bench|gimbal_observe|gimbal_controlled`; the two dual-axis profiles share `application/gimbal_dual/`, while other entries live in `application/<robot>/`.
 - Bench feature switches live in `application/bench_features.h`; actual gimbal commissioning is deliberately disabled until hardware is verified.
-- Maintain only these three firmware profiles. Compose new functionality through existing application and portable subsystem interfaces; the [M3508 feeder](docs/feeder/hardware-plan.md) remains a hardware plan for later independent validation.
+- Maintain only these three firmware profiles. The gimbal motor choice is provisional. The [feeder](docs/feeder/hardware-plan.md) now specifies a 4310; its control logic is tested offline and is not part of the production firmware.
 - The active BMI088 pipeline uses `bmi088_sensor`, `imu_pipeline` and `attitude`. Configuration lives in `application/gimbal_dual/gimbal_imu_config.h`; mounting still needs physical confirmation.
 
 ### Conventions & Contributing

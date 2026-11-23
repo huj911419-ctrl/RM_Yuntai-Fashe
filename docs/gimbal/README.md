@@ -1,4 +1,6 @@
-# 双 DM4310 云台：运行集成与离线验证
+# 双轴云台：运行集成与离线验证
+
+云台电机尚未定型。下文的 DM4310 指现有软件参考；本文记录的是控制逻辑和离线验证，不是最终硬件选型。
 
 更新：2026-10-21。正式目录 `/home/hjj/Development/Embedded/fashejigou`，分支 `codex/gimbal-dual-control`。
 

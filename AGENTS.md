@@ -2,16 +2,16 @@
 
 ## 当前项目目标与约束
 
-本仓库正式应用只保留：**双轴 DM4310 云台**（安全观察和待标定控制）以及**三摩擦轮控制**。不再建立与维护废弃的旧机器人应用、专属命令或构建目标。通用硬件驱动和可复用算法可以保留，不允许再次把废弃应用默认编进新固件。
+本仓库正式应用只保留：**双轴云台**（电机型号暂定，安全观察和待标定控制）以及**三摩擦轮控制**。开发、评审和讲解先关注控制逻辑：输入、状态转换、反馈和故障退出；电机选型单独记录，不从型号推断控制参数或验证结论。不再建立与维护废弃的旧机器人应用、专属命令或构建目标。通用硬件驱动和可复用算法可以保留，不允许再次把废弃应用默认编进新固件。
 
-- 主控目标为 DM-MC02 / STM32H723VGT6、BMI088；两轴 DM4310 计划共用 CAN1，UART5 用于 DBUS。电机精确后缀、固件、CAN ID、传动比、限位、转矩和 IMU 安装方向均须实物确认；目前用户没有实物。
+- 主控目标为 DM-MC02 / STM32H723VGT6、BMI088；现有云台软件以 DM4310 为参考，两轴计划共用 CAN1，UART5 用于 DBUS。云台电机尚未定型；电机精确后缀、固件、CAN ID、传动比、限位、转矩和 IMU 安装方向均须实物确认；目前用户没有实物。
 - 本阶段只进行主机测试、虚拟电机仿真和 ARM 编译；不烧录、不使能实机、不猜测硬件配置。配置未完成时默认拒绝输出。
 - `make -f Makefile.gimbal` 构建 `gimbal_observe`：CAN TX 编译禁止。`make -f Makefile.gimbal-control` 构建 `gimbal_controlled`：未标定配置同样禁止输出。`make` / `make -f Makefile.friction` 构建 `friction_bench`。这三类是唯一正式构建应用。
 - `application/gimbal_dual/GimbalTask` 组织 `DualRuntimeStep → DualGimbalStep`；`module/gimbal_servo` 计算角度 P/速度 PI、运动前馈及 Pitch 重力补偿；`module/dm_mit` / `module/dm_mit_drive` 实现电机协议和安全状态机。`bsp/dual_gimbal_port` 独占该应用的 CAN1/UART5 及待绑定视觉 UART。
 - BMI088 使用 SPI2 的独立 IMU 任务和 `module/imu_pipeline`；六轴 IMU 的 Yaw 会漂移，不能当绝对航向。实际 Pitch 姿态来源取决于传感器安装，必须验证。
 - 用户计划按 `/home/hjj/Development/Embedded/damiao_pure - 副本` 的云台 IMU 方式安装，板卡随 Pitch 平台运动。参考工程 Pitch=X、Roll=Y，与本项目 Roll=X、Pitch=Y 不同；研究见 `docs/gimbal/imu-mount-reference.md`。候选轴映射不等于实物确认，不得照搬其 GM6020 参数或直接开启安装/输出许可。
 - 三摩擦轮由 `application/friction_bench` 独立组织三个 DJI 电机速度 PI、遥控、参数与诊断；不能把速度就绪等同发射许可。
-- 用户已选择 DJI M3508 作为后续拨弹盘电机。该机构已有独立主机控制/虚拟负载与离线许可核心，见 `docs/feeder/offline-control.md`；硬件计划见 `docs/feeder/hardware-plan.md`；电调、减速箱、总传动比、CAN/ID 和方向尚未确认。不得套用摩擦轮去减速箱直驱参数，也不因选型而新增正式构建目标或默认启动拨弹。各机构先独立验证，最后再联合。
+- 用户于 2026-11-24 将拨弹盘电机从 DJI M3508 改为 **4310**；“4310”是用户给出的型号信息，厂商、具体版本和接口尚未确认。该机构已有独立主机控制/虚拟负载与离线许可核心，见 `docs/feeder/offline-control.md`；硬件计划见 `docs/feeder/hardware-plan.md`。不得套用旧选型或摩擦轮参数，也不因选型而新增正式构建目标或默认启动拨弹。各机构先独立验证，最后再联合。
 - 云台和摩擦轮先独立开发、编译、调试和记录 USB 日志，最后再联合；用户未明确启动联合阶段前，不合并运行入口、控制命令或总线所有权。原生 USB CDC 用于分项排障和留证，云台查询不能使能、清故障、标定或绕过输出门槛。
 - `application/` 负责业务/任务；`module/` 负责算法/协议；`bsp/` 负责硬件适配；`Core/`、`Drivers/`、`Middlewares/` 是 STM32 基础环境。算法和协议核心不得依赖 HAL 或具体 UART/CAN 实例。
 - 控制循环由单一任务拥有；IRQ 只收集有时间戳的输入；状态只读快照。命令超时、限位、热故障、传输错误等必须失能并要求明确重新授权。
@@ -48,7 +48,7 @@ The unified entry is `python3 tests/verify_offline.py`. Focused tests live under
 ## Commit & Pull Request Guidelines
 
 - 用户授权在当前开发分支持续进行离线开发；每个验证通过的完整阶段及时提交并推送 `origin` 当前分支。保留历史，不强推，不上传用户无关文件、构建目录或原始设备日志。推送失败必须如实记录，不能把本地提交称为 GitHub 已同步。
-- 项目长期约定以本文件及 `docs/development-status.md` 为可审查的仓库记忆；更新实施进度、验证证据和未确认项。已实现的离线扩展包括云台记录器/日志分析、配置检查、独立 M3508 拨弹算法与仿真、视觉离线工具及离线发射许可；拨弹和许可模块不接入实机任务，不新增正式固件应用。
+- 项目长期约定以本文件及 `docs/development-status.md` 为可审查的仓库记忆；更新实施进度、验证证据和未确认项。已实现的离线扩展包括云台记录器/日志分析、配置检查、独立拨弹控制逻辑与仿真、视觉离线工具及离线发射许可；拨弹和许可模块不接入实机任务，不新增正式固件应用。
 
 Recent history follows Conventional Commits: `feat:`, `fix:`, `chore:`, `doc:`, and `feat!:` for breaking changes. Keep commits scoped and mention tuned parameters or affected modules when relevant, for example `fix: update gimbal PID`. Pull requests should describe the change, list build/hardware validation, link issues when available, and call out CubeMX regeneration, linker changes, protocol changes, or calibration updates.
 
