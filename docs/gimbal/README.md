@@ -1,5 +1,15 @@
 # 双轴云台：运行集成与离线验证
 
+## 2026-11-30 选定 LQR + ESO
+
+云台选用 LQR 状态反馈和 ESO 扰动补偿。在本仓库根目录运行 `python3 tools/gimbal/run_lqr_eso_simulation.py`，即可在电脑上从选定的 C 源码编译并运行仿真。入口默认查找同级目录 `../gimbal-lqr-eso`，也可用 `--source` 指定该源码所在目录。[主机仿真入口](../../tools/gimbal/run_lqr_eso_simulation.py)
+
+本次使用版本 `3cf6338`。Yaw 用例比较恒定外力矩下开启和关闭 ESO 补偿时的角度保持误差。Pitch 用例检查重力补偿、保持和限位，多轴用例检查独立控制器之间的状态隔离。三组主机用例全部通过，实物闭环效果待测。
+
+## 2026-10-21 双轴 P/PI 基线
+
+下文的 117 个虚拟硬件工况以及当前 STM32 云台固件均使用角度 P 和角速度 PI。
+
 云台电机尚未定型。下文的 DM4310 指现有软件参考；本文记录的是控制逻辑和离线验证，不是最终硬件选型。
 
 更新：2026-10-21。正式目录 `/home/hjj/Development/Embedded/fashejigou`，分支 `codex/gimbal-dual-control`。
