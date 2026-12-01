@@ -1,5 +1,13 @@
 # 双轴云台：运行集成与离线验证
 
+## 用板载 BMI088 检查 LQR＋ESO
+
+在 H723 云台观察固件的 USB 终端输入 `lqr imu`。板子上电后先静置，让 BMI088 的姿态计算完成零偏校准。随后在手动晃动板子时查询，就能看到最近 32 个有效姿态样本的结果。正常间隔为 2 ms，整段约 62 ms。回包中的 `first_ms`、`last_ms` 是实际采样时刻。`lqr` 仍可单独核对固定样本。
+
+每次查询都以这段记录的首帧为零点，按相邻姿态差和实际时间差计算板坐标下的相对 Yaw、Pitch 及其角速度。两轴分别使用原仿真的 LQR＋ESO 单轴核心和各自的仿真参数。USB 显示各轴的 LQR 反馈项峰值 `feedback_peak_mNm` 和 ESO 扰动估计峰值 `disturbance_peak_mNm`，单位为毫牛米，均取绝对值。模型假设电机输入力矩为零。计算只用于读取这段记录，没有向电机发送指令。六轴 Yaw 会漂移，机械轴映射、关节角和负载重力参数仍待实物确认。
+
+`WAITING` 表示还在校准或收集样本，`STALE` 或 `INVALID` 可结合 `imu` 查看传感器状态。`MODEL_REJECTED` 会指出轴、原因和第一个被拒的采样间隔。主机测试通过模拟 BMI088 的 SPI 寄存器分别产生两轴运动，并检查数据过期、传感器故障及时间间隔超限。已完成 ARM 编译，尚未烧录或采集实板日志。[IMU 采样](../../application/gimbal_dual/gimbal_imu.c) · [模型计算](../../application/gimbal_dual/lqr_replay.c)
+
 ## 2026-12-01 H723 观察固件的 LQR＋ESO 回放
 
 `gimbal_observe` 加入了 `gimbal-lqr-eso` 的原版 Yaw、Pitch C 控制器。USB 终端输入 `lqr` 会从初始状态回放固件中的 12 组固定角度和角速度，样本间隔为模拟时间 1 ms。每帧分别对照电脑参考值检查两个轴的控制状态、计算力矩和 ESO 补偿力矩，力矩允许的绝对数值误差为 5 µN·m。回放在诊断任务内运行，输入和输出都在内存中。云台实时电机任务仍使用角度 P 和速度 PI。[回放实现](../../application/gimbal_dual/lqr_replay.c)

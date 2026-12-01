@@ -344,6 +344,53 @@ static void LqrReplay(TextConsole_s *out, uint32_t now)
     TextConsolePrint(out, "[lqr] source=fixed result=UNAVAILABLE");
 #endif
 }
+
+static void LqrImu(TextConsole_s *out, uint32_t now)
+{
+    (void)now;
+#if !BENCH_ATTITUDE_ACTIVE || !BENCH_ENABLE_USB
+    TextConsolePrint(out, "[lqr_imu] source=BMI088 result=DISABLED");
+#elif !defined(GIMBAL_LQR_REPLAY_BUILT)
+    TextConsolePrint(out, "[lqr_imu] source=BMI088 result=UNAVAILABLE");
+#else
+    static GimbalImuWindow_s window; /* Only the USB task reads the recording. */
+    GimbalImuWindowState_e state = GimbalImuReadWindow(&window);
+    if (state != GIMBAL_IMU_WINDOW_READY)
+    {
+        const char *reason = "WAITING";
+        if (state == GIMBAL_IMU_WINDOW_INVALID)
+        {
+            reason = "INVALID";
+        }
+        else if (state == GIMBAL_IMU_WINDOW_STALE)
+        {
+            reason = "STALE";
+        }
+        TextConsolePrint(out, "[lqr_imu] source=BMI088 result=%s samples=%u/%u",
+                         reason, window.count, GIMBAL_IMU_WINDOW_SAMPLES);
+        return;
+    }
+    GimbalLqrAxisSummary_s axes[2];
+    GimbalLqrAnalyzeImu(&window, axes);
+    unsigned expected = window.count - 1U;
+    bool complete = axes[0].intervals == expected && axes[1].intervals == expected;
+    TextConsolePrint(out, "[lqr_imu] source=BMI088 frame=board result=%s samples=%u ref=%lu first_ms=%lu last_ms=%lu",
+                     complete ? "COMPLETE" : "MODEL_REJECTED", window.count, (unsigned long)window.reference_id,
+                     (unsigned long)window.samples[0].sample_ms, (unsigned long)window.samples[expected].sample_ms);
+    for (unsigned i = 0U; i < 2U; ++i)
+    {
+        const char *axis = i == 0U ? "yaw" : "pitch";
+        if (axes[i].intervals != expected)
+        {
+            TextConsolePrint(out, "[lqr_imu_axis] %s status=%s failed_interval=%u",
+                             axis, axes[i].status, axes[i].intervals + 1U);
+            continue;
+        }
+        TextConsolePrint(out, "[lqr_imu_axis] %s status=%s feedback_peak_mNm=%ld disturbance_peak_mNm=%ld",
+                         axis, axes[i].status, Milli(axes[i].feedback_peak_nm), Milli(axes[i].disturbance_peak_nm));
+    }
+#endif
+}
 #endif
 
 bool DualDiagnosticsCommand(TextConsole_s *out, const char *line, uint32_t now)
@@ -355,6 +402,7 @@ bool DualDiagnosticsCommand(TextConsole_s *out, const char *line, uint32_t now)
         TextConsolePrint(out, "[gimbal USB] check | rc | imu | can | motors | vision | faults | timing; all read-only");
 #ifdef ROBOT_GIMBAL_OBSERVE
         TextConsolePrint(out, "[gimbal USB] lqr: replay fixed Yaw/Pitch LQR+ESO samples and check against the host trace");
+        TextConsolePrint(out, "[gimbal USB] lqr imu: analyze the latest BMI088 board-angle window with the simulation model");
 #endif
         TextConsolePrint(out, "[gimbal USB] param info/read/begin/field/commit/state/abort: six gains, stopped RAM transactions, never enable or commission");
         TextConsolePrint(out, "[gimbal USB] record | record <sequence>: schema 1, four samples/page, read-only; reboot clears history");
@@ -366,6 +414,7 @@ bool DualDiagnosticsCommand(TextConsole_s *out, const char *line, uint32_t now)
         {"motors", Motors, true}, {"vision", Vision, true}, {"faults", Faults, true}, {"timing", Timing, true},
 #ifdef ROBOT_GIMBAL_OBSERVE
         {"lqr", LqrReplay, false},
+        {"lqr imu", LqrImu, false},
 #endif
     };
     for (unsigned i = 0U; i < sizeof(queries) / sizeof(*queries); ++i)

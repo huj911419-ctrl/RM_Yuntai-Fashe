@@ -1,5 +1,6 @@
 #include "gimbal_imu.h"
 #include "gimbal_imu_config.h"
+#include "gimbal_imu_window.h"
 #include "imu_pipeline.h"
 #include "imu_port.h"
 #include "control_platform.h"
@@ -10,6 +11,70 @@ static ImuPipeline_s pipeline;
 static GimbalImuStatus_s published;
 static uint32_t reference;
 static bool port_ready;
+
+#if defined(GIMBAL_LQR_REPLAY_BUILT) && BENCH_ATTITUDE_ACTIVE && BENCH_ENABLE_USB
+static GimbalImuWindow_s angle_window;
+static unsigned next_angle;
+
+/* The IMU task appends under the same lock as its status publication. */
+static void RecordAngles(const GimbalImuStatus_s *s)
+{
+    const AttitudeOutput_s *a = &s->attitude;
+    bool valid = s->port_ready && s->sensor_state == BMI088_SENSOR_READY && s->sensor_fault == 0U &&
+                 a->state == ATTITUDE_TRACKING && a->fault == 0U && a->valid && a->heading_valid && a->yaw_continuous;
+    if (!valid || angle_window.reference_id != s->reference_id)
+    {
+        angle_window.count = 0U;
+        next_angle = 0U;
+        angle_window.reference_id = s->reference_id;
+    }
+    if (!valid || a->sample_ms != s->sensor_sample.timestamp_ms)
+    {
+        return;
+    }
+    unsigned previous = (next_angle + GIMBAL_IMU_WINDOW_SAMPLES - 1U) % GIMBAL_IMU_WINDOW_SAMPLES;
+    if (angle_window.count && angle_window.samples[previous].sample_ms == a->sample_ms)
+    {
+        return;
+    }
+    angle_window.samples[next_angle] = (GimbalImuAngleSample_s){a->yaw_unwrapped_rad, a->pitch_rad, a->sample_ms};
+    next_angle = (next_angle + 1U) % GIMBAL_IMU_WINDOW_SAMPLES;
+    if (angle_window.count < GIMBAL_IMU_WINDOW_SAMPLES)
+    {
+        ++angle_window.count;
+    }
+}
+
+GimbalImuWindowState_e GimbalImuReadWindow(GimbalImuWindow_s *out)
+{
+    if (out == NULL)
+    {
+        return GIMBAL_IMU_WINDOW_INVALID;
+    }
+    uint32_t lock = ControlPlatformEnter();
+    out->count = angle_window.count;
+    out->reference_id = angle_window.reference_id;
+    unsigned first = out->count == GIMBAL_IMU_WINDOW_SAMPLES ? next_angle : 0U;
+    unsigned tail = out->count - first;
+    memcpy(out->samples, angle_window.samples + first, tail * sizeof(out->samples[0]));
+    memcpy(out->samples + tail, angle_window.samples, first * sizeof(out->samples[0]));
+    bool fault = (published.reference_id != 0U && !published.port_ready) ||
+                 published.sensor_fault || published.attitude.fault ||
+                 (published.attitude.valid && (!published.attitude.heading_valid || !published.attitude.yaw_continuous));
+    uint32_t stale_ms = pipeline.config.attitude.stale_ms;
+    ControlPlatformExit(lock);
+
+    if (fault)
+    {
+        return GIMBAL_IMU_WINDOW_INVALID;
+    }
+    if (out->count && ControlPlatformNowMs() - out->samples[out->count - 1U].sample_ms > stale_ms)
+    {
+        return GIMBAL_IMU_WINDOW_STALE;
+    }
+    return out->count == GIMBAL_IMU_WINDOW_SAMPLES ? GIMBAL_IMU_WINDOW_READY : GIMBAL_IMU_WINDOW_WAITING;
+}
+#endif
 
 static bool Transfer(void *context, Bmi088Device_e device, const uint8_t *tx, uint8_t *rx, size_t length)
 {
@@ -25,6 +90,9 @@ static void Publish(uint32_t now)
         .valid_for_control = port_ready && ImuPipelineControlValid(&pipeline, now)};
     uint32_t lock = ControlPlatformEnter();
     published = s;
+#if defined(GIMBAL_LQR_REPLAY_BUILT) && BENCH_ATTITUDE_ACTIVE && BENCH_ENABLE_USB
+    RecordAngles(&s);
+#endif
     ControlPlatformExit(lock);
     RuntimeEventsObserve(RUNTIME_IMU_STAGE, s.sensor_state);
     RuntimeEventsObserve(RUNTIME_IMU_FAULT, s.sensor_fault);

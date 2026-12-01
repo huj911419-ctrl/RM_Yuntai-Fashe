@@ -83,6 +83,9 @@ class CaptureTests(unittest.TestCase):
 
     def test_lqr_terminal_query(self):
         self.assertTrue(terminal.allowed_command('lqr', 'gimbal'))
+        self.assertTrue(terminal.allowed_command('lqr imu', 'gimbal'))
+        self.assertFalse(terminal.allowed_command('lqr imu 1', 'gimbal'))
+        self.assertFalse(terminal.allowed_command('lqr imu', 'friction'))
         self.assertFalse(terminal.allowed_command('lqr 1', 'gimbal'))
         self.assertFalse(terminal.allowed_command('lqr', 'friction'))
 

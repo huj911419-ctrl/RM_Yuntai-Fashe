@@ -79,3 +79,58 @@ GimbalLqrReplayResult_s GimbalLqrReplayRun(void)
     }
     return result;
 }
+
+/* An IMU supplies board angles, not mechanical joint coordinates. Both traces
+ * use the original single-axis core, without a joint pose or identified gravity model.
+ * Independent windows have no command history. Model applied motor input is zero. */
+static GimbalLqrAxisSummary_s AnalyzeAngles(const GimbalImuWindow_s *window, bool pitch)
+{
+    YawConfig config = pitch ? gm6020_pitch_simulation_config().control : dm4310_simulation_config();
+    GimbalLqrAxisSummary_s result = {.status = "bad_config"};
+    YawController axis;
+    if (!yaw_controller_init(&axis, &config))
+    {
+        return result;
+    }
+    result.status = "incomplete";
+    if (window->count != GIMBAL_IMU_WINDOW_SAMPLES)
+    {
+        return result;
+    }
+    const YawReference reference = {.valid = true};
+    const double origin = pitch ? window->samples[0].pitch_rad : window->samples[0].yaw_rad;
+    double previous = origin;
+    for (unsigned i = 1U; i < window->count; ++i)
+    {
+        const GimbalImuAngleSample_s *sample = &window->samples[i];
+        uint32_t elapsed_ms = sample->sample_ms - window->samples[i - 1U].sample_ms;
+        float dt_s = (float)elapsed_ms * 0.001f;
+        if (dt_s < config.dt_min_s || dt_s > config.dt_max_s)
+        {
+            result.status = yaw_status_string(YAW_BAD_TIMING);
+            return result;
+        }
+        double angle = pitch ? sample->pitch_rad : sample->yaw_rad;
+        const YawFeedback feedback = {.position_rad = (float)(angle - origin),
+            .velocity_rad_s = (float)((angle - previous) / dt_s), .valid = true,
+            .applied_torque_nm = 0.0f, .applied_torque_valid = true};
+        previous = angle;
+        YawOutput output;
+        YawStatus status = yaw_controller_step(&axis, &feedback, &reference, dt_s, &output);
+        result.status = yaw_status_string(status);
+        if (status != (i == 1U ? YAW_WARMUP : YAW_OK))
+        {
+            return result;
+        }
+        ++result.intervals;
+        result.feedback_peak_nm = fmaxf(result.feedback_peak_nm, fabsf(output.feedback_nm));
+        result.disturbance_peak_nm = fmaxf(result.disturbance_peak_nm, fabsf(output.disturbance_nm));
+    }
+    return result;
+}
+
+void GimbalLqrAnalyzeImu(const GimbalImuWindow_s *window, GimbalLqrAxisSummary_s axes[2])
+{
+    axes[0] = AnalyzeAngles(window, false);
+    axes[1] = AnalyzeAngles(window, true);
+}

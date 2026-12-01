@@ -5,6 +5,7 @@
 #include "diagnostics.h"
 #include "dual_gimbal_port.h"
 #include "gimbal_imu.h"
+#include "gimbal_imu_window.h"
 #include "hardware_config.h"
 #include "control_platform.h"
 #include "runtime_events.h"
@@ -42,6 +43,15 @@ void GimbalImuGetStatus(GimbalImuStatus_s *out)
 {
     *out = imu;
 }
+#if defined(GIMBAL_LQR_REPLAY_BUILT) && BENCH_ATTITUDE_ACTIVE && BENCH_ENABLE_USB
+static GimbalImuWindowState_e input_state = GIMBAL_IMU_WINDOW_WAITING;
+static GimbalImuWindow_s input_window;
+GimbalImuWindowState_e GimbalImuReadWindow(GimbalImuWindow_s *out)
+{
+    *out = input_window;
+    return input_state;
+}
+#endif
 void DualPortGetStats(DualPortStats_s *out)
 {
     *out = port;
@@ -150,6 +160,38 @@ int main(void)
     assert(strstr(output, "unknown command"));
     Query("lqr");
     assert(strstr(output, lqr_result));
+    Query("lqr imu");
+#if !BENCH_ATTITUDE_ACTIVE
+    assert(strstr(output, "source=BMI088 result=DISABLED"));
+#elif !defined(GIMBAL_LQR_REPLAY_BUILT)
+    assert(strstr(output, "source=BMI088 result=UNAVAILABLE"));
+#elif BENCH_ENABLE_USB
+    assert(strstr(output, "source=BMI088 result=WAITING samples=0/32"));
+    input_window.count = GIMBAL_IMU_WINDOW_SAMPLES;
+    input_window.reference_id = 7U;
+    for (unsigned i = 0U; i < input_window.count; ++i)
+    {
+        input_window.samples[i].sample_ms = 100U + 2U * i;
+    }
+    input_state = GIMBAL_IMU_WINDOW_READY;
+    Query("lqr imu");
+    assert(strstr(output, "frame=board result=COMPLETE samples=32 ref=7 first_ms=100 last_ms=162"));
+    assert(strstr(output, "yaw status=ok feedback_peak_mNm=0 disturbance_peak_mNm=0"));
+    assert(strstr(output, "pitch status=ok feedback_peak_mNm=0 disturbance_peak_mNm=0"));
+    assert(strstr(output, "end gimbal lqr imu complete=1"));
+    input_window.samples[7].sample_ms += 1U;
+    Query("lqr imu");
+    assert(strstr(output, "result=MODEL_REJECTED") && strstr(output, "status=bad_timing failed_interval=7"));
+    assert(!strstr(output, "feedback_peak_mNm="));
+    input_state = GIMBAL_IMU_WINDOW_STALE;
+    Query("lqr imu");
+    assert(strstr(output, "result=STALE") && !strstr(output, "status=ok"));
+    input_state = GIMBAL_IMU_WINDOW_INVALID;
+    Query("lqr imu");
+    assert(strstr(output, "result=INVALID") && !strstr(output, "feedback_peak_mNm="));
+#endif
+    Query("lqr imu extra");
+    assert(strstr(output, "unknown command"));
     assert(control_snapshot_reads == snapshots_before_replay);
     Query("record");
     assert(strstr(output, "schema=1 first=1 next=1"));

@@ -22,7 +22,7 @@ import time
 def allowed_command(line: str, profile: str = "auto") -> bool:
     if line in {"help", "status", "status raw", "events", "ping", "version", "stream on", "stream off"}:
         return True
-    if line in {"check", "rc", "imu", "can", "motors", "vision", "faults", "timing", "lqr"}:
+    if line in {"check", "rc", "imu", "can", "motors", "vision", "faults", "timing", "lqr", "lqr imu"}:
         return profile in {"auto", "gimbal"}
     if line == "record" or re.fullmatch(r"record [1-9][0-9]{0,9}", line):
         return profile in {"auto", "gimbal"} and (line == "record" or int(line.split()[1]) <= 4294967295)

@@ -1,7 +1,8 @@
 /** @file lqr_replay.h
- * @brief Known-answer replay of the selected controller with fixed synthetic inputs. */
+ * @brief Selected controller diagnostics for fixed and recorded board inputs. */
 #ifndef GIMBAL_LQR_REPLAY_H
 #define GIMBAL_LQR_REPLAY_H
+#include "gimbal_imu_window.h"
 
 typedef struct {
     unsigned samples_checked;
@@ -12,5 +13,17 @@ typedef struct {
 
 /** Run both reference axes from reset. Zero checked samples indicates initialization failure. */
 GimbalLqrReplayResult_s GimbalLqrReplayRun(void);
+
+typedef struct
+{
+    const char *status;
+    unsigned intervals;
+    float feedback_peak_nm;
+    float disturbance_peak_nm;
+} GimbalLqrAxisSummary_s;
+
+/** Analyze a completed board recording. Result order is yaw, pitch. Peaks are
+ * magnitudes under the simulation model. The first sample sets the local zero. */
+void GimbalLqrAnalyzeImu(const GimbalImuWindow_s *window, GimbalLqrAxisSummary_s axes[2]);
 
 #endif
