@@ -81,6 +81,11 @@ class CaptureTests(unittest.TestCase):
         self.assertTrue(all(terminal.allowed_command(c, 'gimbal') for c in d.commands if c))
         self.assertFalse(any(c.startswith(('run', 'set', 'enable', 'calibrate', 'reset')) for c in d.commands))
 
+    def test_lqr_terminal_query(self):
+        self.assertTrue(terminal.allowed_command('lqr', 'gimbal'))
+        self.assertFalse(terminal.allowed_command('lqr 1', 'gimbal'))
+        self.assertFalse(terminal.allowed_command('lqr', 'friction'))
+
     def test_wrong_application_stops_before_specific_queries(self):
         d = Device('friction_bench')
         with self.assertRaisesRegex(capture.CaptureError, 'mismatch'):

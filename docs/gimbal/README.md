@@ -1,5 +1,19 @@
 # 双轴云台：运行集成与离线验证
 
+## 2026-12-01 H723 观察固件的 LQR＋ESO 回放
+
+`gimbal_observe` 加入了 `gimbal-lqr-eso` 的原版 Yaw、Pitch C 控制器。USB 终端输入 `lqr` 会从初始状态回放固件中的 12 组固定角度和角速度，样本间隔为模拟时间 1 ms。每帧分别对照电脑参考值检查两个轴的控制状态、计算力矩和 ESO 补偿力矩，力矩允许的绝对数值误差为 5 µN·m。回放在诊断任务内运行，输入和输出都在内存中。云台实时电机任务仍使用角度 P 和速度 PI。[回放实现](../../application/gimbal_dual/lqr_replay.c)
+
+运行 `make -f Makefile.gimbal -j` 可生成该观察固件。默认从同级目录 `../gimbal-lqr-eso` 编译，参考值取自版本 `3cf6338` 和该版本自带的两轴仿真配置。可以用 Make 变量 `GIMBAL_LQR_ESO_DIR` 指定源码位置，主机测试也接受同名 CMake 缓存变量。缺少该工程时仍可构建基础观察固件，构建会提示缺失，USB 查询返回 `UNAVAILABLE`。
+
+主机 USB 测试得到以下回包。两个 `matched` 分别表示该轴有几帧的全部检查通过，`first_mismatch` 从 1 开始计数，0 表示所有已检查帧均匹配。H723 观察固件已交叉编译，实板回包待验证。
+
+```text
+[lqr] source=fixed result=PASS samples=12 yaw_matched=12 pitch_matched=12 first_mismatch=0
+```
+
+27 项云台及诊断主机回归全部通过。另在临时测试副本将第 4 帧的 Yaw 参考力矩改动 40 µN·m，结果为 Yaw 匹配 11 帧、Pitch 匹配 12 帧、首个差异在第 4 帧。H723 观察固件的 ELF 包含两个原版控制器入口，关闭 USB 后链接器会移除回放。
+
 ## 2026-11-30 选定 LQR + ESO
 
 云台选用 LQR 状态反馈和 ESO 扰动补偿。在本仓库根目录运行 `python3 tools/gimbal/run_lqr_eso_simulation.py`，即可在电脑上从选定的 C 源码编译并运行仿真。入口默认查找同级目录 `../gimbal-lqr-eso`，也可用 `--source` 指定该源码所在目录。[主机仿真入口](../../tools/gimbal/run_lqr_eso_simulation.py)
@@ -8,7 +22,7 @@
 
 ## 2026-10-21 双轴 P/PI 基线
 
-下文的 117 个虚拟硬件工况以及当前 STM32 云台固件均使用角度 P 和角速度 PI。
+下文的 117 个虚拟硬件工况以及 STM32 云台的实时控制任务均使用角度 P 和角速度 PI。
 
 云台电机尚未定型。下文的 DM4310 指现有软件参考；本文记录的是控制逻辑和离线验证，不是最终硬件选型。
 

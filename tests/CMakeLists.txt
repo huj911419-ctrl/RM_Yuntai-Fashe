@@ -389,6 +389,21 @@ feature_test(dual_usb_disabled_modules dual_usb_diagnostics ROBOT_GIMBAL_OBSERVE
     BENCH_ENABLE_YAW=0 BENCH_ENABLE_PITCH=0 BENCH_ENABLE_REMOTE=0 BENCH_ENABLE_VISION=0
     BENCH_ENABLE_IMU=0 BENCH_ENABLE_BOARD_DIAGNOSTICS=0)
 feature_test(dual_usb_off dual_usb_diagnostics ROBOT_GIMBAL_OBSERVE BENCH_ENABLE_USB=0)
+set(GIMBAL_LQR_ESO_DIR "${REPO}/../gimbal-lqr-eso" CACHE PATH "Controller checkout for the fixed gimbal USB replay")
+if(EXISTS "${GIMBAL_LQR_ESO_DIR}/src/yaw_controller.c")
+    feature_test(dual_usb_no_lqr_checkout dual_usb_diagnostics ROBOT_GIMBAL_OBSERVE)
+    add_library(gimbal_lqr_replay STATIC ${REPO}/application/gimbal_dual/lqr_replay.c
+        ${GIMBAL_LQR_ESO_DIR}/src/yaw_controller.c ${GIMBAL_LQR_ESO_DIR}/src/gimbal_controller.c)
+    target_include_directories(gimbal_lqr_replay PRIVATE ${GIMBAL_LQR_ESO_DIR}/variants ${GIMBAL_LQR_ESO_DIR}/include)
+    target_compile_options(gimbal_lqr_replay PRIVATE -Wall -Wextra -Werror -pedantic)
+    target_link_libraries(gimbal_lqr_replay PRIVATE m)
+    foreach(target dual_usb_diagnostics dual_usb_disabled_modules)
+        target_link_libraries(${target} PRIVATE gimbal_lqr_replay)
+        target_compile_definitions(${target} PRIVATE GIMBAL_LQR_REPLAY_BUILT=1)
+    endforeach()
+else()
+    message(STATUS "gimbal-lqr-eso checkout missing: USB lqr tests check the UNAVAILABLE response")
+endif()
 add_test(NAME usb_capture COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/diagnostics/test_usb_capture.py)
 
 control_test(imu_reference_mount ${REPO}/tests/imu/test_reference_mount.c)

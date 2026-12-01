@@ -26,6 +26,7 @@ static uint32_t now = 5000U, session = 1U;
 static char output[32768], input[128];
 static size_t used, pending;
 static bool busy;
+static unsigned control_snapshot_reads;
 
 bool GimbalParameterRead(float values[6],uint32_t *revision,bool *pending)
 { memset(values,0,6U*sizeof(float)); *revision=0; *pending=false; return BENCH_ENABLE_USB && BENCH_ENABLE_PARAMETERS; }
@@ -34,6 +35,7 @@ const char *GimbalParameterQueue(const float values[6],uint32_t token,uint32_t r
 { (void)values; (void)token; (void)revision; (void)stamp; return "BUSY"; }
 void GimbalGetStatus(DualRuntimeStatus_s *out)
 {
+    ++control_snapshot_reads;
     *out = fixture;
 }
 void GimbalImuGetStatus(GimbalImuStatus_s *out)
@@ -136,6 +138,19 @@ int main(void)
     assert(strstr(output, "profile=gimbal_observe"));
     assert(strstr(output, "GIMBAL_ONLY") && strstr(output, "friction=SEPARATE_FIRMWARE"));
     Query("stream off");
+    const unsigned snapshots_before_replay = control_snapshot_reads;
+    Query("lqr");
+#ifdef GIMBAL_LQR_REPLAY_BUILT
+    const char *lqr_result = "source=fixed result=PASS samples=12 yaw_matched=12 pitch_matched=12 first_mismatch=0";
+#else
+    const char *lqr_result = "source=fixed result=UNAVAILABLE";
+#endif
+    assert(strstr(output, lqr_result) && strstr(output, "end gimbal lqr complete=1"));
+    Query("lqr 1");
+    assert(strstr(output, "unknown command"));
+    Query("lqr");
+    assert(strstr(output, lqr_result));
+    assert(control_snapshot_reads == snapshots_before_replay);
     Query("record");
     assert(strstr(output, "schema=1 first=1 next=1"));
     ControlRecordSample_s sample = {.time_ms = 10U, .flags = CONTROL_RECORD_VALID};

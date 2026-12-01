@@ -1,6 +1,7 @@
 /** @file dual_diagnostics.c
  * @brief Read-only USB troubleshooting for the independent dual gimbal. */
 #include "dual_diagnostics.h"
+#include "lqr_replay.h"
 #include "record_diagnostics.h"
 #include "gimbal.h"
 #include "gimbal_imu.h"
@@ -325,6 +326,26 @@ void DualDiagnosticsReport(TextConsole_s *out, uint32_t now)
     DiagnosticsPrintTiming(out, "dual", &state.timing);
 }
 
+#ifdef ROBOT_GIMBAL_OBSERVE
+static void LqrReplay(TextConsole_s *out, uint32_t now)
+{
+    (void)now;
+#ifdef GIMBAL_LQR_REPLAY_BUILT
+    const GimbalLqrReplayResult_s replay = GimbalLqrReplayRun();
+    if (replay.samples_checked == 0U)
+    {
+        TextConsolePrint(out, "[lqr] source=fixed result=INIT_FAILED samples=0");
+        return;
+    }
+    TextConsolePrint(out, "[lqr] source=fixed result=%s samples=%u yaw_matched=%u pitch_matched=%u first_mismatch=%u",
+        replay.first_mismatch == 0U ? "PASS" : "FAIL", replay.samples_checked,
+        replay.yaw_matched, replay.pitch_matched, replay.first_mismatch);
+#else
+    TextConsolePrint(out, "[lqr] source=fixed result=UNAVAILABLE");
+#endif
+}
+#endif
+
 bool DualDiagnosticsCommand(TextConsole_s *out, const char *line, uint32_t now)
 {
     if (GimbalParameterCommand(out,line,now)) return true;
@@ -332,14 +353,20 @@ bool DualDiagnosticsCommand(TextConsole_s *out, const char *line, uint32_t now)
     if (strcmp(line, "help") == 0)
     {
         TextConsolePrint(out, "[gimbal USB] check | rc | imu | can | motors | vision | faults | timing; all read-only");
+#ifdef ROBOT_GIMBAL_OBSERVE
+        TextConsolePrint(out, "[gimbal USB] lqr: replay fixed Yaw/Pitch LQR+ESO samples and check against the host trace");
+#endif
         TextConsolePrint(out, "[gimbal USB] param info/read/begin/field/commit/state/abort: six gains, stopped RAM transactions, never enable or commission");
         TextConsolePrint(out, "[gimbal USB] record | record <sequence>: schema 1, four samples/page, read-only; reboot clears history");
         TextConsolePrint(out, "[gimbal USB] 云台与摩擦轮独立固件、独立调试；本固件无摩擦轮运行命令。");
         return true;
     }
-    static const struct { const char *name; DiagnosticsReport_f report; } queries[] = {
-        {"check", Check}, {"rc", Remote}, {"imu", Imu}, {"can", Can},
-        {"motors", Motors}, {"vision", Vision}, {"faults", Faults}, {"timing", Timing}
+    static const struct { const char *name; DiagnosticsReport_f report; bool needs_snapshot; } queries[] = {
+        {"check", Check, true}, {"rc", Remote, true}, {"imu", Imu, true}, {"can", Can, true},
+        {"motors", Motors, true}, {"vision", Vision, true}, {"faults", Faults, true}, {"timing", Timing, true},
+#ifdef ROBOT_GIMBAL_OBSERVE
+        {"lqr", LqrReplay, false},
+#endif
     };
     for (unsigned i = 0U; i < sizeof(queries) / sizeof(*queries); ++i)
     {
@@ -352,7 +379,10 @@ bool DualDiagnosticsCommand(TextConsole_s *out, const char *line, uint32_t now)
             TextConsolePrint(out, "[BUSY] previous output draining; retry %s", line);
             return true;
         }
-        Snapshot();
+        if (queries[i].needs_snapshot)
+        {
+            Snapshot();
+        }
         uint32_t dropped = out->dropped_lines;
         TextConsolePrint(out, "=== gimbal %s t_ms=%lu ===", line, (unsigned long)now);
         queries[i].report(out, now);
