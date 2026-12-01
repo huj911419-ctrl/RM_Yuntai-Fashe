@@ -355,11 +355,10 @@ void DualDiagnosticsReport(TextConsole_s *out, uint32_t now)
     DiagnosticsPrintTiming(out, "dual", &state.timing);
 }
 
-#ifdef ROBOT_GIMBAL_OBSERVE
+#if defined(ROBOT_GIMBAL_OBSERVE) && BENCH_ENABLE_USB
 static void LqrReplay(TextConsole_s *out, uint32_t now)
 {
     (void)now;
-#ifdef GIMBAL_LQR_REPLAY_BUILT
     const GimbalLqrReplayResult_s replay = GimbalLqrReplayRun();
     if (replay.samples_checked == 0U)
     {
@@ -369,9 +368,6 @@ static void LqrReplay(TextConsole_s *out, uint32_t now)
     TextConsolePrint(out, "[lqr] source=fixed result=%s samples=%u yaw_matched=%u pitch_matched=%u first_mismatch=%u",
         replay.first_mismatch == 0U ? "PASS" : "FAIL", replay.samples_checked,
         replay.yaw_matched, replay.pitch_matched, replay.first_mismatch);
-#else
-    TextConsolePrint(out, "[lqr] source=fixed result=UNAVAILABLE");
-#endif
 }
 
 static void LqrImu(TextConsole_s *out, uint32_t now)
@@ -379,8 +375,6 @@ static void LqrImu(TextConsole_s *out, uint32_t now)
     (void)now;
 #if !BENCH_ATTITUDE_ACTIVE || !BENCH_ENABLE_USB
     TextConsolePrint(out, "[lqr_imu] source=BMI088 result=DISABLED");
-#elif !defined(GIMBAL_LQR_REPLAY_BUILT)
-    TextConsolePrint(out, "[lqr_imu] source=BMI088 result=UNAVAILABLE");
 #else
     static GimbalImuWindow_s window; /* Only the USB task reads the recording. */
     GimbalImuWindowState_e state = GimbalImuReadWindow(&window);
@@ -429,7 +423,7 @@ bool DualDiagnosticsCommand(TextConsole_s *out, const char *line, uint32_t now)
     if (strcmp(line, "help") == 0)
     {
         TextConsolePrint(out, "[gimbal USB] check | rc | imu | can | motors | vision | faults | timing; all read-only");
-#ifdef ROBOT_GIMBAL_OBSERVE
+#if defined(ROBOT_GIMBAL_OBSERVE) && BENCH_ENABLE_USB
         TextConsolePrint(out, "[gimbal USB] lqr: replay fixed Yaw/Pitch LQR+ESO samples and check against the host trace");
         TextConsolePrint(out, "[gimbal USB] lqr imu: analyze the latest BMI088 board-angle window with the simulation model");
 #endif
@@ -441,7 +435,7 @@ bool DualDiagnosticsCommand(TextConsole_s *out, const char *line, uint32_t now)
     static const struct { const char *name; DiagnosticsReport_f report; bool needs_snapshot; } queries[] = {
         {"check", Check, true}, {"rc", Remote, true}, {"imu", Imu, true}, {"can", Can, true},
         {"motors", Motors, true}, {"vision", Vision, true}, {"faults", Faults, true}, {"timing", Timing, true},
-#ifdef ROBOT_GIMBAL_OBSERVE
+#if defined(ROBOT_GIMBAL_OBSERVE) && BENCH_ENABLE_USB
         {"lqr", LqrReplay, false},
         {"lqr imu", LqrImu, false},
 #endif

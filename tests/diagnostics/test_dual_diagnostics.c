@@ -150,11 +150,7 @@ int main(void)
     Query("stream off");
     const unsigned snapshots_before_replay = control_snapshot_reads;
     Query("lqr");
-#ifdef GIMBAL_LQR_REPLAY_BUILT
     const char *lqr_result = "source=fixed result=PASS samples=12 yaw_matched=12 pitch_matched=12 first_mismatch=0";
-#else
-    const char *lqr_result = "source=fixed result=UNAVAILABLE";
-#endif
     assert(strstr(output, lqr_result) && strstr(output, "end gimbal lqr complete=1"));
     Query("lqr 1");
     assert(strstr(output, "unknown command"));
@@ -163,8 +159,6 @@ int main(void)
     Query("lqr imu");
 #if !BENCH_ATTITUDE_ACTIVE
     assert(strstr(output, "source=BMI088 result=DISABLED"));
-#elif !defined(GIMBAL_LQR_REPLAY_BUILT)
-    assert(strstr(output, "source=BMI088 result=UNAVAILABLE"));
 #elif BENCH_ENABLE_USB
     assert(strstr(output, "source=BMI088 result=WAITING samples=0/32"));
     input_window.count = GIMBAL_IMU_WINDOW_SAMPLES;

@@ -14,7 +14,7 @@ Pitch 已指定达妙 DM4310（MIT），Yaw 型号待定。板载 BMI088 的周�
 
 `gimbal_observe` 加入了 `gimbal-lqr-eso` 的原版 Yaw、Pitch C 控制器。USB 终端输入 `lqr` 会从初始状态回放固件中的 12 组固定角度和角速度，样本间隔为模拟时间 1 ms。每帧分别对照电脑参考值检查两个轴的控制状态、计算力矩和 ESO 补偿力矩，力矩允许的绝对数值误差为 5 µN·m。回放在诊断任务内运行，输入和输出都在内存中。云台实时电机任务仍使用角度 P 和速度 PI。[回放实现](../../application/gimbal_dual/lqr_replay.c)
 
-运行 `make -f Makefile.gimbal -j` 可生成该观察固件。默认从同级目录 `../gimbal-lqr-eso` 编译，参考值取自版本 `3cf6338` 和该版本自带的两轴仿真配置。可以用 Make 变量 `GIMBAL_LQR_ESO_DIR` 指定源码位置，主机测试也接受同名 CMake 缓存变量。缺少该工程时仍可构建基础观察固件，构建会提示缺失，USB 查询返回 `UNAVAILABLE`。
+运行 `make -f Makefile.gimbal -j` 可生成观察固件。两份 C 控制器、公共头、仿真参数和许可证均随本仓库保存，版本为 `3cf6338`。电机协议头由本项目单独提供。[源码与版本](../../module/gimbal_lqr_eso/README.md)
 
 主机 USB 测试得到以下回包。两个 `matched` 分别表示该轴有几帧的全部检查通过，`first_mismatch` 从 1 开始计数，0 表示所有已检查帧均匹配。H723 观察固件已交叉编译，实板回包待验证。
 
@@ -26,7 +26,7 @@ Pitch 已指定达妙 DM4310（MIT），Yaw 型号待定。板载 BMI088 的周�
 
 ## 2026-11-30 选定 LQR + ESO
 
-云台选用 LQR 状态反馈和 ESO 扰动补偿。在本仓库根目录运行 `python3 tools/gimbal/run_lqr_eso_simulation.py`，即可在电脑上从选定的 C 源码编译并运行仿真。入口默认查找同级目录 `../gimbal-lqr-eso`，也可用 `--source` 指定该源码所在目录。[主机仿真入口](../../tools/gimbal/run_lqr_eso_simulation.py)
+云台选用 LQR 状态反馈和 ESO 扰动补偿。在仓库根目录运行 `python3 tools/gimbal/run_lqr_eso_simulation.py`，可从本地源码编译并运行三组原版主机用例。如需与另一个上游检出目录比对，可显式指定 `--source`。[主机仿真入口](../../tools/gimbal/run_lqr_eso_simulation.py)
 
 本次使用版本 `3cf6338`。Yaw 用例比较恒定外力矩下开启和关闭 ESO 补偿时的角度保持误差。Pitch 用例检查重力补偿、保持和限位，多轴用例检查独立控制器之间的状态隔离。三组主机用例全部通过，实物闭环效果待测。
 

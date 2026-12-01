@@ -26,18 +26,10 @@ include application/diagnostics/build.mk
 
 C_SOURCES += application/gimbal_dual/gimbal_parameters.c
 
-# The observe-only USB replay uses the same checkout as the native simulation.
+# Pinned, board-independent control math for the USB diagnostic replay.
 ifeq ($(ROBOT),gimbal_observe)
-GIMBAL_LQR_ESO_DIR ?= ../gimbal-lqr-eso
-ifneq ($(wildcard $(GIMBAL_LQR_ESO_DIR)/src/yaw_controller.c),)
-vpath yaw_controller.c $(GIMBAL_LQR_ESO_DIR)/src
-vpath gimbal_controller.c $(GIMBAL_LQR_ESO_DIR)/src
-C_SOURCES += application/gimbal_dual/lqr_replay.c yaw_controller.c gimbal_controller.c
-C_INCLUDES += -I$(GIMBAL_LQR_ESO_DIR)/variants
-# The reference checkout also provides an unrelated dm_mit.h. Keep its API local.
-$(addprefix $(BUILD_DIR)/,application/gimbal_dual/lqr_replay.o yaw_controller.o gimbal_controller.o): private CFLAGS += -I$(GIMBAL_LQR_ESO_DIR)/include
+gimbal_lqr_dir := module/gimbal_lqr_eso
+C_SOURCES += application/gimbal_dual/lqr_replay.c $(gimbal_lqr_dir)/src/yaw_controller.c $(gimbal_lqr_dir)/src/gimbal_controller.c
+C_INCLUDES += -I$(gimbal_lqr_dir)/include -I$(gimbal_lqr_dir)/variants
 C_DEFS += -DGIMBAL_LQR_REPLAY_BUILT=1
-else
-$(warning Gimbal USB lqr replay unavailable: set GIMBAL_LQR_ESO_DIR to the gimbal-lqr-eso checkout)
-endif
 endif
