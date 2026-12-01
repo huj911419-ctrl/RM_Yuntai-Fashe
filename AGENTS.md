@@ -2,9 +2,9 @@
 
 ## 当前项目目标与约束
 
-本仓库正式应用只保留：**双轴云台**（电机型号暂定，安全观察和待标定控制）以及**三摩擦轮控制**。开发、评审和讲解先关注控制逻辑：输入、状态转换、反馈和故障退出；电机选型单独记录，不从型号推断控制参数或验证结论。不再建立与维护废弃的旧机器人应用、专属命令或构建目标。通用硬件驱动和可复用算法可以保留，不允许再次把废弃应用默认编进新固件。
+本仓库正式应用只保留：**双轴云台**（安全观察和待标定控制）以及**三摩擦轮控制**。开发、评审和讲解先关注控制逻辑：输入、状态转换、反馈和故障退出；电机选型单独记录，不从型号推断控制参数或验证结论。不再建立与维护废弃的旧机器人应用、专属命令或构建目标。通用硬件驱动和可复用算法可以保留，不允许再次把废弃应用默认编进新固件。
 
-- 主控目标为 DM-MC02 / STM32H723VGT6、BMI088；现有云台软件以 DM4310 为参考，两轴计划共用 CAN1，UART5 用于 DBUS。云台电机尚未定型；电机精确后缀、固件、CAN ID、传动比、限位、转矩和 IMU 安装方向均须实物确认；目前用户没有实物。
+- 主控目标为 DM-MC02 / STM32H723VGT6、BMI088。用户已指定 Pitch 为达妙 DM4310（MIT），Yaw 型号待定。两轴计划共用 CAN1，UART5 用于 DBUS。电机精确后缀、固件、CAN ID、传动比、限位、转矩和 IMU 安装方向均待实物确认。
 - 本阶段只进行主机测试、虚拟电机仿真和 ARM 编译；不烧录、不使能实机、不猜测硬件配置。配置未完成时默认拒绝输出。
 - `make -f Makefile.gimbal` 构建 `gimbal_observe`：CAN TX 编译禁止。`make -f Makefile.gimbal-control` 构建 `gimbal_controlled`：未标定配置同样禁止输出。`make` / `make -f Makefile.friction` 构建 `friction_bench`。这三类是唯一正式构建应用。
 - `application/gimbal_dual/GimbalTask` 组织 `DualRuntimeStep → DualGimbalStep`；`module/gimbal_servo` 计算角度 P/速度 PI、运动前馈及 Pitch 重力补偿；`module/dm_mit` / `module/dm_mit_drive` 实现电机协议和安全状态机。`bsp/dual_gimbal_port` 独占该应用的 CAN1/UART5 及待绑定视觉 UART。

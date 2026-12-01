@@ -215,6 +215,30 @@ int main(void)
     assert(strstr(output, BENCH_ENABLE_IMU ? "NO_DATA" : "DISABLED"));
     Query("status raw");
     assert(strstr(output, "complete=1") && !strstr(output, "pitch motor") && !strstr(output, "[F1]"));
+    if (BENCH_ATTITUDE_ACTIVE)
+    {
+        assert(strstr(output, "[imu_telem] valid=0") && !strstr(output, "gyro_xyz_mrad_s="));
+        imu.port_ready = true;
+        imu.sensor_state = BMI088_SENSOR_READY;
+        imu.reference_id = 8U;
+        imu.attitude = (AttitudeOutput_s){.state = ATTITUDE_TRACKING, .valid = true,
+            .heading_valid = true, .yaw_continuous = true, .sample_ms = 4998U, .roll_rad = 0.125f,
+            .pitch_rad = -0.25f, .yaw_unwrapped_rad = 0.5, .gyro_rad_s = {0.0f, -0.125f, 0.25f}};
+        Query("status");
+        assert(strstr(output, "[imu_telem] valid=1 sample_ms=4998 ref=8 roll_mrad=125 pitch_mrad=-250 yaw_mrad=500 gyro_xyz_mrad_s=0,-125,250"));
+        imu.attitude.yaw_continuous = false;
+        Query("status raw");
+        assert(strstr(output, "yaw_mrad=NA gyro_xyz_mrad_s=0,-125,250") && strstr(output, "complete=1"));
+        imu.attitude.valid = false;
+        imu.attitude.state = ATTITUDE_LOST;
+        imu.attitude.fault = ATTITUDE_FAULT_TIMING;
+        Query("status");
+        assert(strstr(output, "[imu_telem] valid=0") && strstr(output, "attitude_fault=0x2") && !strstr(output, "gyro_xyz_mrad_s="));
+    }
+    else
+    {
+        assert(strstr(output, "[imu_telem] DISABLED") && !strstr(output, "gyro_xyz_mrad_s="));
+    }
 
     fixture.cycles = UINT32_MAX;
     fixture.control.sample_ms = now;

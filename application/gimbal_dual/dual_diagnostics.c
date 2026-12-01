@@ -11,6 +11,7 @@
 #include "board_status.h"
 #include "bench_features.h"
 #include "gimbal_parameters.h"
+#include <stdio.h>
 #include <string.h>
 
 /* One diagnostic task owns this view. Large snapshots stay off its 4 KiB stack.
@@ -319,10 +320,38 @@ static void Timing(TextConsole_s *out, uint32_t now)
     TextConsolePrint(out, "[hint TIMING] over_limit/same_ms是调用间隔计数，不是执行耗时；USB低优先级，积压跳过周期报告。");
 }
 
+static void ImuTelemetry(TextConsole_s *out)
+{
+    const AttitudeOutput_s *a = &imu.attitude;
+    if (!BENCH_ATTITUDE_ACTIVE)
+    {
+        TextConsolePrint(out, "[imu_telem] DISABLED");
+        return;
+    }
+    /* GimbalImuGetStatus checks the acquisition timestamp when taking the snapshot. */
+    if (!a->valid || a->state != ATTITUDE_TRACKING || a->fault || !imu.port_ready ||
+        imu.sensor_state != BMI088_SENSOR_READY || imu.sensor_fault)
+    {
+        TextConsolePrint(out, "[imu_telem] valid=0 sample_ms=%lu sensor_stage=%s attitude_stage=%u sensor_fault=0x%lx attitude_fault=0x%lx",
+            (unsigned long)a->sample_ms, SensorStage(imu.sensor_state), (unsigned)a->state,
+            (unsigned long)imu.sensor_fault, (unsigned long)a->fault);
+        return;
+    }
+    char yaw[16] = "NA";
+    if (a->heading_valid && a->yaw_continuous)
+    {
+        snprintf(yaw, sizeof(yaw), "%ld", Milli(a->yaw_unwrapped_rad));
+    }
+    TextConsolePrint(out, "[imu_telem] valid=1 sample_ms=%lu ref=%lu roll_mrad=%ld pitch_mrad=%ld yaw_mrad=%s gyro_xyz_mrad_s=%ld,%ld,%ld",
+        (unsigned long)a->sample_ms, (unsigned long)imu.reference_id, Milli(a->roll_rad), Milli(a->pitch_rad), yaw,
+        Milli(a->gyro_rad_s[0]), Milli(a->gyro_rad_s[1]), Milli(a->gyro_rad_s[2]));
+}
+
 void DualDiagnosticsReport(TextConsole_s *out, uint32_t now)
 {
     Snapshot();
     Summary(out, now);
+    ImuTelemetry(out);
     DiagnosticsPrintTiming(out, "dual", &state.timing);
 }
 
