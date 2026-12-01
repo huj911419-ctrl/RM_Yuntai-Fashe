@@ -7,7 +7,8 @@ DualRuntimeConfig_s GimbalHardwareConfig(void)
     DualRuntimeConfig_s config = {0};
     config.control = GimbalDualUncommissionedConfig();
     config.remote = (DualRemoteConfig_s){.channel = {0U, 1U}, .direction = {1, 1},
-        .max_rate_rad_s = {1.0f, 1.0f}, .deadband = 80.0f / 660.0f, .expo = 0.5f, .timeout_ms = 100U};
+        .max_rate_rad_s = {1.0f, 1.0f}, .deadband = 80.0f / 660.0f, .expo = 0.5f, .timeout_ms = 100U,
+        .manual_only = true};
     config.minimum_cos_pitch = 0.2f;
     config.installation_confirmed = false;
     /* Keep false until the separately recorded calibration/commissioning is

@@ -57,14 +57,12 @@ Pitch 已指定达妙 DM4310（MIT），Yaw 型号待定。板载 BMI088 的周�
 
 ```mermaid
 flowchart TD
-    IRQ[UART5 / 视觉 UART / CAN1 IRQ 时间戳队列] --> TASK[FreeRTOS ControlTask 每 2 ms 调用 GimbalTask]
+    IRQ[UART5 遥控 / CAN1 IRQ 时间戳队列] --> TASK[FreeRTOS ControlTask 每 2 ms 调用 GimbalTask]
     SPI[SPI2 BMI088 唯一 IMU 任务] --> PIPE[Bmi088Sensor → ImuPipeline → Attitude 快照]
     PIPE --> TASK
     TASK --> RUN[DualRuntimeStep]
     RUN --> RC[dual_remote: DBUS / 拨杆 / 死区 / 曲线]
-    RUN --> VIS[gimbal_vision: CRC / 序号 / 单位 / 目标租约]
     RC --> CORE[DualGimbalStep: 模式 / 参考编号 / 安全授权]
-    VIS --> CORE
     CORE --> TRAJ[每轴轨迹: 角度 / 速度 / 加减速]
     TRAJ --> SERVO[角度 P → 角速度 PI + 速度/加速度前馈 + Pitch 重力补偿]
     SERVO --> DRIVE[DmMitDrive: 模式回读 / 零力矩预置 / 使能握手 / 健康状态]
@@ -77,7 +75,7 @@ flowchart TD
 `ControlTask → GimbalTask → DualRuntimeStep → DualGimbalStep`；没有链接不相关的单轴速度控制器。
 主机 `dual_task_integration` 也直接运行**正式 GimbalTask 源文件**，从报文输入驱动两台模型电机并验证反馈。
 
-`application/gimbal_control` 只处理协议无关数据。`application/robot_cmd` 管遥控/视觉输入。
+`application/gimbal_control` 只处理协议无关数据。实板应用从 `application/robot_cmd` 取 DT7 手动输入。
 `module` 管纯算法/协议/驱动状态机。`application/gimbal_dual` 组合任务，`bsp/dual_gimbal_port` 独占 CAN1/UART5。
 虚拟硬件只替换硬件接口；没有另写 PID、模式管理、遥控解析或姿态算法。
 
@@ -92,26 +90,19 @@ flowchart TD
 安全观察支持读取原始报文、IMU 和诊断；未配置电机缩放时不会把 CAN 字节冒充有效工程量。
 观察版不能发模式查询/失能帧，也不承担让外部已运行电机停机的职责。
 
-## 遥控与视觉
+## 手动遥控
 
 DT7 暂沿用 UART5 DBUS；生产配置通道映射集中在 `hardware_config.c`，方向仍须实物核对。
 
 | 操作 | 双轴运行行为 |
 |---|---|
 | S1 上/中/下 | Yaw / Pitch / 双轴选择；改变轴选择后需回中 OFF |
-| S2 上/中/下 | MANUAL / AUTO / OFF |
+| S2 上/中/下 | MANUAL / 禁用档 / OFF。中档撤销手动授权，不能代替健康回中 OFF。 |
 | 手动摇杆 | 死区后线性/三次混合曲线 → 关节 rad/s → 轨迹限速/加减速 |
 | 松杆 | 轨迹制动后固定角度参考，由角度环保持；与旧速度模式不同 |
-| 手动/自瞄切换 | 需要回中，捕获当前空间角、清积分与轨迹速度；入口周期撤销旧力矩 |
 | 故障恢复 | 数据恢复不能自动使能；先消除原因、回中 OFF，再主动选择活动档 |
 
-视觉使用现有 34 字节协议，经真实 CRC/解析/序号/目标管理进入双轴运行链。
-含 Yaw/Pitch、Yaw speed、目标状态和序号；**没有 Pitch 速度、加速度、曝光时间戳或参考编号**。
-只有显式可信的 Yaw speed 用于视觉速度前馈。加速度前馈可使用本地受限轨迹导数，不能称为相机加速度测量。
-IMU 参考变化后禁止给旧视觉目标自动换编号；`DualRuntimeVisionSession` 只允许在新鲜回中 OFF 下显式重建会话。
-
-物理视觉 UART 保持未绑定：未来在 `GimbalInit` 前调用 `DualPortBindVisionUart` 绑定已初始化的 UART，
-并确认单位/坐标/序号会话。不能使用 UART5 或诊断 USB CDC。该绑定路径已通过假 HAL 测试，实际引脚、波特率待用户硬件确认。
+相机实验固件保留 UART5 的 DT7 输入，关闭视觉输入。USB `vision` 可读到禁用状态。协议解析与旧视觉工况仍可单独在主机上验证。
 
 ## IMU、限位与前馈
 

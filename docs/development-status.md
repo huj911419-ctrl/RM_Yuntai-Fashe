@@ -2,9 +2,11 @@
 
 最近更新于 2026-12-01。
 
+**独立相机云台。** 正式云台应用关闭视觉输入并移除了视觉 UART 接收队列。DT7 的原 AUTO 档会撤销手动授权，须重新回中 OFF。LQR 和 ESO 诊断与三组上游主机测试改为使用仓库内的 `3cf6338` 源码，已在没有同级工程的临时目录编译。现有两个云台构建仍保留，2 ms 实机任务仍使用 P/PI。
+
 用户已指定云台 Pitch 电机为达妙 DM4310（MIT），Yaw 型号待确认。本次增加板载 BMI088 的只读 USB 遥测行，并记录首启时应留存的实板证据。当前仍有观察和待标定控制两个云台构建，2 ms 电机控制任务使用 P/PI。实板样本尚未取得。[云台首启清单](gimbal/first-boot.md)
 
-此次运行 `python3 tests/verify_offline.py`，148 项主机测试全部通过。`tests/check_architecture.py` 通过，覆盖 92 个维护范围内的文件。两个现有云台固件分别在空构建目录完成 ARM 编译，无警告。观察版的反汇编显示 `DualGimbalStep` 调用 `AxisStep`，后者调用 `GimbalServoStep`。
+此前的板载遥测阶段运行 `python3 tests/verify_offline.py`，148 项主机测试全部通过。`tests/check_architecture.py` 通过，覆盖 92 个维护范围内的文件。两个现有云台固件分别在空构建目录完成 ARM 编译，无警告。观察版的反汇编显示 `DualGimbalStep` 调用 `AxisStep`，后者调用 `GimbalServoStep`。
 
 **云台选定的 LQR 状态反馈与 ESO 扰动补偿已接入 H723 观察固件的板载 BMI088 采样路径。** USB 查询 `lqr imu` 用最近 32 帧板上姿态和实际间隔计算两轴模型的反馈与扰动估计峰值。`lqr` 保留原有 12 帧固定数据自测。主机使用 SPI 模拟器验证了姿态采集、两轴模型计算和故障退出，并验证了 USB 查询。两个云台固件均已编译，尚未烧录或取得实板回包。实时电机控制使用 P/PI。具体数据来源和命令见[云台说明](gimbal/README.md)。
 

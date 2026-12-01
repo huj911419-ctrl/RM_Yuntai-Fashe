@@ -10,7 +10,7 @@ UART_HandleTypeDef huart5;
 static UART_HandleTypeDef visual;
 static uint32_t mask, tick = 123U, free_level = 3U, bus_off;
 static unsigned sends, aborts, fail_send, rx_count, init_calls, uart_calls;
-static uint8_t *rc_byte, *vis_byte;
+static uint8_t *rc_byte;
 static bool abort_failure;
 static uint32_t rx_id = 17U;
 uint32_t __get_PRIMASK(void)
@@ -103,20 +103,13 @@ HAL_StatusTypeDef HAL_UART_Receive_IT(UART_HandleTypeDef *h, uint8_t *b, uint16_
 {
     assert(n == 1U);
     ++uart_calls;
-    if (h == &huart5)
-    {
-        rc_byte = b;
-    }
-    else
-    {
-        assert(h == &visual);
-        vis_byte = b;
-    }
+    assert(h == &huart5);
+    rc_byte = b;
     return HAL_OK;
 }
 HAL_StatusTypeDef HAL_UART_AbortReceive(UART_HandleTypeDef *h)
 {
-    assert((h == &huart5 || h == &visual) && mask == 0U);
+    assert(h == &huart5 && mask == 0U);
     return HAL_OK;
 }
 
@@ -124,11 +117,8 @@ int main(int argc, char **argv)
 {
     bool off = argc > 1 && strcmp(argv[1], "off") == 0;
     bool locked = argc > 1 && strcmp(argv[1], "locked") == 0;
-    assert(!DualPortBindVisionUart(&huart5));
-    assert(DualPortBindVisionUart(&visual));
-    assert(DualPortInit(!off, !off, !off, !locked));
-    assert(!DualPortBindVisionUart(NULL));
-    assert(!DualPortInit(true, true, true, true));
+    assert(DualPortInit(!off, !off, !locked));
+    assert(!DualPortInit(true, true, true));
     DualPortStats_s stats;
     DualPortGetStats(&stats);
     DmMitFrame_s f[2] = {{.id = 1U, .length = 8U}, {.id = 2U, .length = 8U}};
@@ -173,11 +163,12 @@ int main(int argc, char **argv)
 #endif
     *rc_byte = 0x42U;
     HAL_UART_RxCpltCallback(&huart5);
-    *vis_byte = 0x55U;
+    unsigned rx_requests = uart_calls;
     HAL_UART_RxCpltCallback(&visual);
+    assert(uart_calls == rx_requests);
     DualPortByte_s b;
     assert(DualPortPopRemote(&b) && b.byte == 0x42U && b.received_ms == tick);
-    assert(DualPortPopVision(&b) && b.byte == 0x55U && b.received_ms == tick);
+    assert(!DualPortPopRemote(&b));
     rx_count = 1U;
     HAL_FDCAN_RxFifo0Callback(&hfdcan1, FDCAN_IT_RX_FIFO0_NEW_MESSAGE);
     DualPortCan_s rx;
@@ -193,7 +184,9 @@ int main(int argc, char **argv)
     assert(DualPortTakeFaults() == (DUAL_PORT_CAN | DUAL_PORT_OVERFLOW));
     assert(!DualPortPopCan(&rx));
     HAL_UART_ErrorCallback(&visual);
-    assert(DualPortTakeFaults() == DUAL_PORT_VISION && mask == 0U);
+    assert(DualPortTakeFaults() == 0U && mask == 0U);
+    DualPortGetStats(&stats);
+    assert(!stats.vision_bound && stats.vision_bytes == 0U);
     unsigned tx_before = sends;
     for (unsigned i = 0U; i < 10U; ++i)
     {

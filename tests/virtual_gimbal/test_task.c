@@ -14,14 +14,16 @@
 
 static VirtualHardware_s v;
 static DualPortCan_s can[64];
-static DualPortByte_s remote[256], vision[256];
-static unsigned can_head, can_tail, rc_head, rc_tail, vis_head, vis_tail;
+static DualPortByte_s remote[256];
+static unsigned can_head, can_tail, rc_head, rc_tail;
 static unsigned event_count;
 static uint32_t faults;
 
 DualRuntimeConfig_s GimbalHardwareConfig(void)
 {
-    return VirtualRuntimeConfig(); /* Only this HOST target replaces the commissioning profile. */
+    DualRuntimeConfig_s config = VirtualRuntimeConfig();
+    config.remote.manual_only = true; /* Same command policy as the camera firmware. */
+    return config;
 }
 
 uint32_t ControlPlatformNowMs(void)
@@ -46,9 +48,9 @@ void RuntimeEventsObserve(RuntimeEventKey_e key, uint32_t value)
     ++event_count;
 }
 
-bool DualPortInit(bool use_can, bool use_remote, bool use_vision, bool output_allowed)
+bool DualPortInit(bool use_can, bool use_remote, bool output_allowed)
 {
-    assert(use_can && use_remote && use_vision && output_allowed);
+    assert(use_can && use_remote && output_allowed);
     return true;
 }
 
@@ -85,16 +87,6 @@ bool DualPortPopRemote(DualPortByte_s *b)
     return true;
 }
 
-bool DualPortPopVision(DualPortByte_s *b)
-{
-    if (vis_head == vis_tail)
-    {
-        return false;
-    }
-    *b = vision[vis_tail++ % 256U];
-    return true;
-}
-
 void GimbalImuGetStatus(GimbalImuStatus_s *s)
 {
     *s = (GimbalImuStatus_s){.attitude = v.imu.attitude.output, .reference_id = v.imu.reference_id,
@@ -111,21 +103,13 @@ static void Receive(void *context, const VirtualEvent_s *e)
         *slot = (DualPortCan_s){.received_ms = e->due_ms, .frame = {.id = e->id, .length = e->length}};
         memcpy(slot->frame.data, e->bytes, e->length);
     }
-    else
+    else if (e->kind == VIRTUAL_REMOTE)
     {
         for (unsigned i = 0U; i < e->length; ++i)
         {
             DualPortByte_s b = {.received_ms = e->due_ms, .byte = e->bytes[i]};
-            if (e->kind == VIRTUAL_REMOTE)
-            {
-                assert(rc_head - rc_tail < 256U);
-                remote[rc_head++ % 256U] = b;
-            }
-            else
-            {
-                assert(vis_head - vis_tail < 256U);
-                vision[vis_head++ % 256U] = b;
-            }
+            assert(rc_head - rc_tail < 256U);
+            remote[rc_head++ % 256U] = b;
         }
     }
 }
@@ -189,8 +173,7 @@ int main(void)
     {
         if (n % 10U == 0U)
         {
-            VirtualRemote(&v, n < 3000U ? 2U : n < 3200U ? 1U : 3U, 2U, 0, 0);
-            VirtualVision(&v, (uint8_t)(n / 10U), 0.2, 0.1, 0, true);
+            VirtualRemote(&v, n < 3000U ? 2U : 1U, 2U, 0, 0);
         }
         VirtualTick(&v);
         if (v.now_ms % 2U == 0U)
@@ -200,11 +183,10 @@ int main(void)
     }
     GimbalGetStatus(&status);
     assert(status.cycles == 2500U && status.control.enabled_mask == 3U);
-    assert(status.motor_on_mask == 3U && status.vision_updates > 100U);
+    assert(status.motor_on_mask == 3U && status.vision_updates == 0U && status.vision_bytes == 0U);
     assert(status.dbus.valid && status.dbus.sequence > 100U);
-    assert(status.vision_configured && !status.vision_loss_latched);
+    assert(status.configuration.remote.manual_only && !status.vision_configured);
     assert(status.feedback_count[0] > 100U && status.feedback_count[1] > 100U);
-    assert(v.motor[0].angle > 0.15 && v.motor[1].angle > 0.05 && v.torque_frames > 1000U);
     assert(event_count == 2500U * 6U);
     ControlRecordInfo_s info;
     GimbalRecordInfo(&info);
@@ -242,5 +224,26 @@ int main(void)
     float gains[6]; uint32_t revision; bool pending;
     assert(!GimbalParameterRead(gains,&revision,&pending));
 #endif
+    /* An unsupported middle selection cannot substitute for the physical OFF.
+     * Switching directly back to MANUAL stays inhibited. */
+    const uint8_t positions[] = {3U, 1U, 2U, 1U};
+    for (unsigned phase = 0U; phase < sizeof(positions); ++phase)
+    {
+        for (unsigned n = 0U; n < 60U; ++n)
+        {
+            if (n % 10U == 0U)
+                VirtualRemote(&v, positions[phase], 2U, 0, 0);
+            VirtualTick(&v);
+            if (v.now_ms % 2U == 0U)
+                GimbalTask();
+        }
+        GimbalGetStatus(&status);
+        if (phase < 2U)
+            assert(status.control.needs_off && !status.control.enabled_mask);
+        else if (phase == 2U)
+            assert(!status.control.needs_off && !status.control.enabled_mask);
+        else
+            assert(status.control.enabled_mask == 3U);
+    }
     return 0;
 }

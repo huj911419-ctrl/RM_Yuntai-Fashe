@@ -7,8 +7,8 @@
 - 主控目标为 DM-MC02 / STM32H723VGT6、BMI088。用户已指定 Pitch 为达妙 DM4310（MIT），Yaw 型号待定。两轴计划共用 CAN1，UART5 用于 DBUS。电机精确后缀、固件、CAN ID、传动比、限位、转矩和 IMU 安装方向均待实物确认。
 - 本阶段只进行主机测试、虚拟电机仿真和 ARM 编译；不烧录、不使能实机、不猜测硬件配置。配置未完成时默认拒绝输出。
 - `make -f Makefile.gimbal` 构建 `gimbal_observe`：CAN TX 编译禁止。`make -f Makefile.gimbal-control` 构建 `gimbal_controlled`：未标定配置同样禁止输出。`make` / `make -f Makefile.friction` 构建 `friction_bench`。这三类是唯一正式构建应用。
-- `application/gimbal_dual/GimbalTask` 组织 `DualRuntimeStep → DualGimbalStep`；`module/gimbal_servo` 计算角度 P/速度 PI、运动前馈及 Pitch 重力补偿；`module/dm_mit` / `module/dm_mit_drive` 实现电机协议和安全状态机。`bsp/dual_gimbal_port` 独占该应用的 CAN1/UART5 及待绑定视觉 UART。
-- 用户于 2026-11-30 选定 LQR 状态反馈加 ESO 扰动补偿。主机入口为 `tools/gimbal/run_lqr_eso_simulation.py`。在 `gimbal_observe` 中，USB `lqr imu` 用同一 C 核心分析近期 32 帧 BMI088 板坐标姿态，只报告模型计算的峰值。`lqr` 保留固定样本自测。已验证主机采集和回包并编译 H723 固件，实板回包与电机闭环尚未验证。详见 `docs/gimbal/README.md`。
+- `application/gimbal_dual/GimbalTask` 组织 `DualRuntimeStep → DualGimbalStep`；`module/gimbal_servo` 计算角度 P/速度 PI、运动前馈及 Pitch 重力补偿；`module/dm_mit` / `module/dm_mit_drive` 实现电机协议和安全状态机。`bsp/dual_gimbal_port` 独占该应用的 CAN1/UART5。相机云台固件只接受 DT7 手动输入，视觉 UART 和 AUTO 档禁用。
+- 用户于 2026-11-30 选定 LQR 状态反馈加 ESO 扰动补偿。上游版本 `3cf6338` 的两份 C 核心、头文件及仿真参数随 `module/gimbal_lqr_eso` 保存。主机入口为 `tools/gimbal/run_lqr_eso_simulation.py`。在 `gimbal_observe` 中，USB `lqr imu` 用同一 C 核心分析近期 32 帧 BMI088 板坐标姿态，只报告模型计算的峰值。`lqr` 保留固定样本自测。已验证主机采集和回包并编译 H723 固件，实板回包与电机闭环尚未验证。详见 `docs/gimbal/README.md`。
 - BMI088 使用 SPI2 的独立 IMU 任务和 `module/imu_pipeline`；六轴 IMU 的 Yaw 会漂移，不能当绝对航向。实际 Pitch 姿态来源取决于传感器安装，必须验证。
 - 用户计划按 `/home/hjj/Development/Embedded/damiao_pure - 副本` 的云台 IMU 方式安装，板卡随 Pitch 平台运动。参考工程 Pitch=X、Roll=Y，与本项目 Roll=X、Pitch=Y 不同；研究见 `docs/gimbal/imu-mount-reference.md`。候选轴映射不等于实物确认，不得照搬其 GM6020 参数或直接开启安装/输出许可。
 - 三摩擦轮由 `application/friction_bench` 独立组织三个 DJI 电机速度 PI、遥控、参数与诊断；不能把速度就绪等同发射许可。

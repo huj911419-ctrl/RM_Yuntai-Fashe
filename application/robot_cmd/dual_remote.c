@@ -64,7 +64,8 @@ void DualRemoteReceiveByte(DualRemote_s *r, uint8_t byte, uint32_t stamp)
     if (complete)
     {
         uint8_t axes = Axes(r->decoder.input.s1);
-        if (r->decoder.input.s2 == SWITCH_DOWN || (r->previous_axes != 0U && axes != r->previous_axes))
+        if (r->decoder.input.s2 == SWITCH_DOWN || (r->config.manual_only && r->decoder.input.s2 == SWITCH_MIDDLE) ||
+            (r->previous_axes != 0U && axes != r->previous_axes))
         {
             r->stop_pending = true;
         }
@@ -88,6 +89,15 @@ DualGimbalRequest_s DualRemoteTake(DualRemote_s *r, uint32_t now)
     out.centered = true;
     out.stop_requested = r->stop_pending || !out.valid;
     r->stop_pending = false;
+    if (r->config.manual_only && in->s2 == SWITCH_MIDDLE)
+    {
+        /* An unavailable switch position must never count as a healthy OFF. */
+        out.mode = DUAL_GIMBAL_OFF;
+        out.valid = false;
+        out.centered = false;
+        out.stop_requested = true;
+        return out;
+    }
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
         float normalized;

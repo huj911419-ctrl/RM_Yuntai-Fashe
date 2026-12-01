@@ -28,7 +28,7 @@ bool GimbalInit(uint32_t now)
     DualRuntimeConfig_s config = GimbalHardwareConfig();
     bool commissioned = DualRuntimeInit(&runtime, &config, DualPortSendBatch, NULL, now);
     bool port = DualPortInit(BENCH_ENABLE_YAW || BENCH_ENABLE_PITCH, BENCH_ENABLE_REMOTE,
-                            BENCH_ENABLE_VISION, commissioned && runtime.status.output_gate);
+                            commissioned && runtime.status.output_gate);
     if (!port)
     {
         DualRuntimeTransportFault(&runtime, DUAL_PORT_CAN);
@@ -65,10 +65,6 @@ void GimbalTask(void)
     GimbalImuStatus_s imu;
     GimbalImuGetStatus(&imu);
     DualRuntimeAttitude(&runtime, &imu.attitude, imu.reference_id, imu.valid_for_control);
-    for (unsigned budget = 0U; budget < 128U && DualPortPopVision(&byte); ++budget)
-    {
-        DualRuntimeVisionByte(&runtime, byte.byte, byte.received_ms);
-    }
     TransportFaults();
     DualRuntimeStep(&runtime, ControlPlatformNowMs());
     /* Queue publication and consumption are short; all control changes stay here. */

@@ -81,6 +81,18 @@ int main(void)
     assert(DualRemoteTake(&remote, 160U).stop_requested);
     DualRemoteInvalidate(&remote);
     assert(!DualRemoteTake(&remote, 162U).valid);
+    rc.manual_only = true;
+    assert(DualRemoteInit(&remote, &rc));
+    Rc(&remote, 200U, 2U, 2U, 1024U, 1024U);
+    Rc(&remote, 210U, 2U, 2U, 1024U, 1024U);
+    assert(DualRemoteTake(&remote, 210U).valid);
+    Rc(&remote, 220U, 2U, 3U, 1024U, 1024U);
+    Rc(&remote, 225U, 2U, 1U, 1024U, 1024U);
+    r = DualRemoteTake(&remote, 225U);
+    assert(r.valid && r.mode == DUAL_GIMBAL_MANUAL && r.stop_requested);
+    Rc(&remote, 230U, 2U, 3U, 1024U, 1024U);
+    r = DualRemoteTake(&remote, 230U);
+    assert(!r.valid && !r.centered && r.stop_requested && r.mode != DUAL_GIMBAL_AUTO);
     rc.direction[1] = 0;
     assert(!DualRemoteInit(&remote, &rc));
 

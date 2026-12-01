@@ -12,7 +12,7 @@
 | 三摩擦轮 `friction_bench` | `make` 或 `make -f Makefile.friction` | 由独立摩擦轮配置、输入来源、解锁和故障状态决定 |
 
 云台与摩擦轮分开编译、调试、采集日志，最后再联合。模块开关只选择资源，不是运行命令。
-双轴已有实际 `GimbalTask → DualRuntimeStep → DualGimbalStep` 调用链，包括轨迹、角度/角速度环、视觉和重力补偿；详见[双轴说明](../gimbal/README.md)。
+双轴已有实际 `GimbalTask → DualRuntimeStep → DualGimbalStep` 调用链，包括手动输入、轨迹、角度/角速度环和重力补偿；详见[双轴说明](../gimbal/README.md)。
 
 ## 开关表
 
@@ -24,7 +24,7 @@
 | `BENCH_ENABLE_EVENT_HISTORY` | 两种应用 | 不追加 RAM 事件；`events` 显示 DISABLED |
 | `BENCH_ENABLE_REMOTE` | 云台 | 不启动 UART5 DBUS 接收，禁止双轴输出 |
 | `BENCH_ENABLE_YAW` / `BENCH_ENABLE_PITCH` | 云台 | 关闭任一必要轴都禁止双轴输出；**两者同时为 0 才不启动 CAN1 服务** |
-| `BENCH_ENABLE_VISION` | 云台 | 不启用视觉 UART 接收；物理 UART 即使开关开启也需显式绑定；自瞄需要有效目标 |
+| `BENCH_ENABLE_VISION` | 云台 | 相机云台固定为 0，正式固件不提供视觉 UART 入口 |
 | `BENCH_ENABLE_IMU` | 云台 | 不创建 SPI2 BMI088 任务，姿态也停用，禁止双轴输出 |
 | `BENCH_ENABLE_ATTITUDE` | 云台 | 保留 IMU 原始采集，关闭校准/解算，禁止双轴输出 |
 | `BENCH_ENABLE_FRICTION` | 摩擦轮 | 不注册 DJI 电机，不执行整组控制；调参不可用 |
@@ -52,12 +52,11 @@ USB 的模块报告区分 DISABLED、未绑定、未配置、没有数据和过�
 | IMU 原始值 | 0 | 0 | 0 | 0 | 1 | 0 | `imu`：寄存器检查、原始采样与温度 |
 | 姿态解算 | 0 | 0 | 0 | 0 | 1 | 1 | `imu`：静止校准、轴向、连续相对 Yaw；安装确认仍独立 |
 | CAN 被动观察 | 0 | 1 | 1 | 0 | 0 | 0 | `can`：状态及原始帧；未标定时不推断电机身份/工程量 |
-| 视觉接收 | 0 | 0 | 0 | 1 | 0 | 0 | `vision`：绑定状态、CRC/序号/目标新鲜度 |
 | 完整双轴观察 | 1 | 1 | 1 | 1 | 1 | 1 | `check`、`motors`、`faults`、`timing` 与各输入 |
 
 没有主动发送端时，CAN 观察可能没有帧；观察固件不会主动查询电机或替其他设备确认接收。
 关闭 IMU/姿态不能运行旧的遥控速度模式；完整已标定配置中的遥控单轴选择，与编译关闭某轴是两种操作。
-视觉 UART 保持未绑定，必须在初始化前通过 `DualPortBindVisionUart()` 绑定已确认接口，不能占用 UART5 或诊断 CDC。
+手动相机云台只从 UART5 接收 DT7。USB 查询 `vision` 返回 `DISABLED`。
 USB 云台诊断查询保持只读，不使能、清故障或修改标定。另有独立 `param` 事务，只在停用态修改六个 RAM 控制增益，受 `BENCH_ENABLE_PARAMETERS` 控制，详见 [WaveLab 参数工作台](../wavelab.md)。[USB 排障与采集](../gimbal/usb-troubleshooting.md)列出了诊断流程。
 
 例如构建仅 IMU 原始采集版本：

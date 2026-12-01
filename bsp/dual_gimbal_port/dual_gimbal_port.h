@@ -1,5 +1,5 @@
 /** @file dual_gimbal_port.h
- * @brief H723 CAN1 pair + UART5 DBUS and explicitly bound vision UART. */
+ * @brief H723 CAN1 pair and UART5 DBUS for the manual camera gimbal. */
 #ifndef DUAL_GIMBAL_PORT_H
 #define DUAL_GIMBAL_PORT_H
 #include "dual_runtime.h"
@@ -24,16 +24,12 @@ typedef struct
     uint32_t monitor_replaced;
     uint32_t fault_history;
 } DualPortStats_s;
-/** Bind one already configured UART handle before Init; NULL means unbound.
- * Never binds USB or guesses pins/baud. UART5 cannot be used for vision. */
-bool DualPortBindVisionUart(void *uart_handle);
 /** Once before scheduler. Observe build permanently rejects CAN transmission.
  * When output_allowed=false, CAN1 is started in bus-monitoring mode. */
-bool DualPortInit(bool use_can, bool use_remote, bool use_vision, bool output_allowed);
+bool DualPortInit(bool use_can, bool use_remote, bool output_allowed);
 bool DualPortSendBatch(void *context, const DmMitFrame_s frames[2], uint8_t mask, bool emergency);
 bool DualPortPopCan(DualPortCan_s *frame);
 bool DualPortPopRemote(DualPortByte_s *byte);
-bool DualPortPopVision(DualPortByte_s *byte);
 uint32_t DualPortTakeFaults(void);
 void DualPortGetStats(DualPortStats_s *stats);
 #endif

@@ -10,7 +10,7 @@
 CubeMX 初始化 / FreeRTOS
     ├─ IMU任务（SPI2 → BMI088 → 姿态快照）
     └─ 控制任务（约 2 ms）
-          ├─ UART5 DBUS / 视觉UART / CAN1 IRQ 队列
+          ├─ UART5 DBUS / CAN1 IRQ 队列
           ├─ DualRuntimeStep（输入时效、驱动握手、单任务所有者）
           ├─ DualGimbalStep（模式、限位、目标参考）
           ├─ GimbalTrajectory（目标角度/速度/加减速）

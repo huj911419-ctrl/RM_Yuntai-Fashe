@@ -32,7 +32,10 @@
 #define BENCH_ENABLE_PITCH 1
 #endif
 #ifndef BENCH_ENABLE_VISION
-#define BENCH_ENABLE_VISION 1
+#define BENCH_ENABLE_VISION 0
+#endif
+#if defined(ROBOT_GIMBAL_DUAL) && BENCH_ENABLE_VISION
+#error "The camera gimbal firmware has no vision input."
 #endif
 #ifndef BENCH_ENABLE_IMU
 #define BENCH_ENABLE_IMU 1

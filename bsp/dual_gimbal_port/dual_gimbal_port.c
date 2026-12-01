@@ -18,12 +18,10 @@ typedef struct
     volatile unsigned head, tail;
     uint8_t rx;
     UART_HandleTypeDef *uart;
-    uint32_t error;
 } ByteQueue_s;
 static DualPortCan_s can_queue[CAN_CAPACITY];
 static volatile unsigned can_head, can_tail;
-static ByteQueue_s remote, vision;
-static UART_HandleTypeDef *vision_binding;
+static ByteQueue_s remote;
 static volatile uint32_t faults;
 static DualPortStats_s stats;
 static bool initialized, can_enabled;
@@ -41,17 +39,7 @@ static void Fault(uint32_t value)
     __set_PRIMASK(lock);
 }
 
-bool DualPortBindVisionUart(void *handle)
-{
-    if (initialized || handle == &huart5)
-    {
-        return false;
-    }
-    vision_binding = handle;
-    return true;
-}
-
-bool DualPortInit(bool use_can, bool use_remote, bool use_vision, bool output_allowed)
+bool DualPortInit(bool use_can, bool use_remote, bool output_allowed)
 {
     if (initialized)
     {
@@ -75,18 +63,10 @@ bool DualPortInit(bool use_can, bool use_remote, bool use_vision, bool output_al
                  FDCAN_IT_RX_FIFO0_NEW_MESSAGE | FDCAN_IT_RX_FIFO0_MESSAGE_LOST, 0U) == HAL_OK;
     }
     remote.uart = use_remote ? &huart5 : NULL;
-    remote.error = DUAL_PORT_REMOTE;
-    vision.uart = use_vision ? vision_binding : NULL;
-    vision.error = DUAL_PORT_VISION;
-    stats.vision_bound = vision.uart != NULL;
-    ByteQueue_s *queues[2] = {&remote, &vision};
-    for (unsigned i = 0U; i < 2U; ++i)
+    if (remote.uart != NULL && HAL_UART_Receive_IT(remote.uart, &remote.rx, 1U) != HAL_OK)
     {
-        if (queues[i]->uart != NULL && HAL_UART_Receive_IT(queues[i]->uart, &queues[i]->rx, 1U) != HAL_OK)
-        {
-            ok = false;
-            Fault(queues[i]->error);
-        }
+        ok = false;
+        Fault(DUAL_PORT_REMOTE);
     }
     if (!ok)
     {
@@ -256,33 +236,25 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *handle, uint32_t events)
 
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *uart)
 {
-    ByteQueue_s *q = uart == remote.uart ? &remote : uart == vision.uart ? &vision : NULL;
-    if (q == NULL || uart == NULL)
+    if (uart != remote.uart || uart == NULL)
     {
         return;
     }
-    unsigned next = (q->head + 1U) % BYTE_CAPACITY;
-    if (next == q->tail)
+    unsigned next = (remote.head + 1U) % BYTE_CAPACITY;
+    if (next == remote.tail)
     {
-        Fault(q->error | DUAL_PORT_OVERFLOW);
+        Fault(DUAL_PORT_REMOTE | DUAL_PORT_OVERFLOW);
     }
     else
     {
-        q->data[q->head] = (DualPortByte_s){.byte = q->rx, .received_ms = HAL_GetTick()};
+        remote.data[remote.head] = (DualPortByte_s){.byte = remote.rx, .received_ms = HAL_GetTick()};
         __DMB();
-        q->head = next;
+        remote.head = next;
     }
-    if (q == &remote)
+    ++stats.remote_bytes;
+    if (HAL_UART_Receive_IT(uart, &remote.rx, 1U) != HAL_OK)
     {
-        ++stats.remote_bytes;
-    }
-    else
-    {
-        ++stats.vision_bytes;
-    }
-    if (HAL_UART_Receive_IT(uart, &q->rx, 1U) != HAL_OK)
-    {
-        Fault(q->error);
+        Fault(DUAL_PORT_REMOTE);
     }
 }
 
@@ -292,34 +264,20 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *uart)
     {
         Fault(DUAL_PORT_REMOTE);
     }
-    if (uart == vision.uart && uart != NULL)
-    {
-        Fault(DUAL_PORT_VISION);
-    }
-}
-
-static bool PopByte(ByteQueue_s *q, DualPortByte_s *out)
-{
-    uint32_t lock = __get_PRIMASK();
-    __disable_irq();
-    bool found = q->head != q->tail;
-    if (found)
-    {
-        *out = q->data[q->tail];
-        q->tail = (q->tail + 1U) % BYTE_CAPACITY;
-    }
-    __set_PRIMASK(lock);
-    return found;
 }
 
 bool DualPortPopRemote(DualPortByte_s *out)
 {
-    return PopByte(&remote, out);
-}
-
-bool DualPortPopVision(DualPortByte_s *out)
-{
-    return PopByte(&vision, out);
+    uint32_t lock = __get_PRIMASK();
+    __disable_irq();
+    bool found = remote.head != remote.tail;
+    if (found)
+    {
+        *out = remote.data[remote.tail];
+        remote.tail = (remote.tail + 1U) % BYTE_CAPACITY;
+    }
+    __set_PRIMASK(lock);
+    return found;
 }
 
 bool DualPortPopCan(DualPortCan_s *out)
@@ -346,19 +304,14 @@ uint32_t DualPortTakeFaults(void)
     {
         can_tail = can_head;
         remote.tail = remote.head;
-        vision.tail = vision.head;
     }
     __set_PRIMASK(lock);
-    ByteQueue_s *queues[2] = {&remote, &vision};
-    for (unsigned i = 0U; i < 2U; ++i)
+    if ((result & DUAL_PORT_REMOTE) && remote.uart != NULL)
     {
-        if ((result & queues[i]->error) && queues[i]->uart != NULL)
+        (void)HAL_UART_AbortReceive(remote.uart);
+        if (HAL_UART_Receive_IT(remote.uart, &remote.rx, 1U) != HAL_OK)
         {
-            (void)HAL_UART_AbortReceive(queues[i]->uart);
-            if (HAL_UART_Receive_IT(queues[i]->uart, &queues[i]->rx, 1U) != HAL_OK)
-            {
-                Fault(queues[i]->error);
-            }
+            Fault(DUAL_PORT_REMOTE);
         }
     }
     return result;

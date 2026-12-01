@@ -15,7 +15,7 @@ check
 `version` 应显示 `profile=gimbal_observe` 或 `profile=gimbal_controlled`。若显示 `friction_bench`，这是摩擦轮固件，使用其[独立排障说明](../../application/friction_bench/USB_LOG.md)。
 `stream off` 只关闭周期打印，便于阅读手动查询，不改变电机控制。`check` 按中文提示给出当前阻止运行的原因。
 
-当前未标定固件的预期结果包括：`UNCOMMISSIONED`、`gate=0`、`port_tx=0`、电机 `UNCONFIGURED`、`esc/master=0xffff`、视觉 `UNBOUND`、IMU 安装未确认。没有数据时不能把打印的零当成正常反馈。`0xffff` 是未分配标记，**不是待写入电机的 ID**。
+当前未标定固件的预期结果包括：`UNCOMMISSIONED`、`gate=0`、`port_tx=0`、电机 `UNCONFIGURED`、`esc/master=0xffff`、视觉 `DISABLED`、IMU 安装未确认。没有数据时不能把打印的零当成正常反馈。`0xffff` 是未分配标记，**不是待写入电机的 ID**。
 
 观察版编译禁止 CAN TX，并使用总线监听模式，不发送请求或 ACK；不能保证观察到需要命令触发的电机反馈，也不能令外部已运行电机停机。待标定控制版同样默认禁止输出。USB 查询不能解除门槛。
 
@@ -28,7 +28,7 @@ check
 | `imu` | SPI 就绪、BMI088 启动阶段/故障位、样本数、静止校准进度、姿态参考、角度/陀螺/加速度/温度 | “姿态不更新”“一直校准”“方向不符” |
 | `can` | CAN1 Bus-off、TEC/REC、接收/发送/丢弃统计、被动保存的原始 CAN ID 和 8 字节数据 | “有没有报文”“未知反馈 ID”“总线报错” |
 | `motors` | Yaw/Pitch 分别的配置、握手阶段、反馈时效、故障、温度、机械角、参考角、转矩、积分、限幅 | “只有一轴异常”“握手停在哪一步”“限位/饱和” |
-| `vision` | UART 是否绑定、坐标会话是否配置、字节数、有效更新数、丢失锁存、目标/姿态参考 | “有字节没目标”“坐标会话不匹配”“目标掉线” |
+| `vision` | 手动云台应报告 `DISABLED`，端口绑定和输入计数均为零 | 核对固件的输入来源 |
 | `faults` | 双轴控制故障的中文原因、两驱动原始故障位、传输故障历史、恢复要求 | “突然失能”“恢复数据后仍不动” |
 | `timing` | 控制/IMU 调用间隔、最大间隔、超期次数、快照年龄 | “反馈变旧”“周期偶发超时” |
 | `events` | RAM 最近 32 条状态首次观测或变化 | 回看故障前后；复位丢失，满后覆盖 |
@@ -95,7 +95,7 @@ python tools/usb_console.py --profile gimbal \
 4. **不知道 CAN 是否收到东西**：`can` 看缓存。只要出现原始帧即可核对抓到的 ID；不能据此自动认定哪个是 Yaw/Pitch 或填写 ID。缓存为空还可能因为监听模式不发请求/ACK，不能直接判断接线坏。
 5. **一轴无有效反馈**：比较 `motors` 两轴的 `configured/seen/frames/age`，再对照 `can`。未确认协议缩放前只看原始字节，不把错误缩放后的角度用于调参。
 6. **IMU 卡住**：`imu` 区分 `PROBE`（芯片 ID）、`CONFIG_VERIFY`（寄存器读回）、`FAULT` 与校准；六轴 Yaw 会漂移。安装必须确认是否随 Pitch 俯仰及坐标轴，不只是“随云台转”。
-7. **视觉不更新**：`UNBOUND` 先完成独立 UART 的确认与绑定；有字节无更新查 34 字节协议、CRC、序号、单位与参考会话。视觉 UART 不占用诊断 CDC 或 UART5。
+7. **视觉状态**：手动云台的预期状态为 `DISABLED`。UART5 接收 DT7，USB CDC 提供诊断。
 8. **中途失能**：先保存 `faults/events/timing` 再排原因。数据恢复不自动使能；需消除原因、回中 OFF，再明确选择活动档。USB 无清故障或绕过保护入口。
 
 ## 如何读数

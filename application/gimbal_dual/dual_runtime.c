@@ -38,7 +38,10 @@ bool DualRuntimeInit(DualRuntime_s *r, const DualRuntimeConfig_s *c,
     r->context = context;
     bool valid = DualGimbalInit(&r->control, &c->control);
     valid = DualRemoteInit(&r->remote, &c->remote) && valid;
-    (void)GimbalVisionInit(&r->vision, &c->vision); /* Unbound vision does not block MANUAL. */
+    if (!c->remote.manual_only)
+    {
+        (void)GimbalVisionInit(&r->vision, &c->vision);
+    }
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
         valid = DmMitDriveInit(&r->drive[i], &c->drive[i], now) && valid;
@@ -68,6 +71,10 @@ void DualRuntimeRemoteByte(DualRuntime_s *r, uint8_t byte, uint32_t stamp)
 
 void DualRuntimeVisionByte(DualRuntime_s *r, uint8_t byte, uint32_t stamp)
 {
+    if (r->config.remote.manual_only)
+    {
+        return;
+    }
     ++r->status.vision_bytes;
     r->status.vision_updates += GimbalVisionReceiveByte(&r->vision, byte, stamp,
         r->feedback.reference_id, r->feedback.angle_rad[GIMBAL_YAW]);
@@ -99,7 +106,7 @@ void DualRuntimeTransportFault(DualRuntime_s *r, uint32_t reason)
     r->status.transport_history |= reason;
     r->transport_stop_pending = true;
     DualRemoteInvalidate(&r->remote);
-    r->vision.loss_latched = true;
+    r->vision.loss_latched = !r->config.remote.manual_only;
     r->vision.target.valid = false;
     DualGimbalInhibit(&r->control, DUAL_FAULT_TRANSPORT);
 }
@@ -112,7 +119,7 @@ static bool CenteredOff(const DualRuntime_s *r, uint32_t now)
 
 bool DualRuntimeVisionSession(DualRuntime_s *r, const GimbalVisionConfig_s *c, uint32_t now)
 {
-    if (r == NULL || c == NULL || !CenteredOff(r, now) || c->reference_id != r->feedback.reference_id)
+    if (r == NULL || c == NULL || r->config.remote.manual_only || !CenteredOff(r, now) || c->reference_id != r->feedback.reference_id)
     {
         return false;
     }
@@ -207,7 +214,7 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
     r->status.remote = DualRemoteTake(&r->remote, now);
     if (CenteredOff(r, now) && (!r->tuning_needs_off || TuningOffFresh(r)))
     {
-        if (r->vision.loss_latched && r->config.vision.reference_id == r->feedback.reference_id)
+        if (!r->config.remote.manual_only && r->vision.loss_latched && r->config.vision.reference_id == r->feedback.reference_id)
         {
             (void)GimbalVisionInit(&r->vision, &r->config.vision);
         }
@@ -217,7 +224,12 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
         }
     }
     MotorFeedback(r, now);
-    r->status.vision = GimbalVisionSnapshot(&r->vision, now);
+    const GimbalVisionTarget_s *target = NULL;
+    if (!r->config.remote.manual_only)
+    {
+        r->status.vision = GimbalVisionSnapshot(&r->vision, now);
+        target = &r->status.vision;
+    }
     if (r->tuning_needs_off && CenteredOff(r, now) && TuningOffFresh(r))
         r->tuning_needs_off = false;
     if (r->tuning_needs_off)
@@ -228,7 +240,7 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
     }
     else
     {
-        (void)DualGimbalStep(&r->control, &r->status.remote, &r->status.vision, &r->feedback, now);
+        (void)DualGimbalStep(&r->control, &r->status.remote, target, &r->feedback, now);
     }
     uint8_t enabled = r->control.status.enabled_mask;
     if (enabled && (r->status.motor_running_mask & enabled) != enabled)

@@ -13,6 +13,7 @@ typedef struct
     int8_t direction[GIMBAL_AXES];
     uint8_t channel[GIMBAL_AXES];
     uint32_t timeout_ms;
+    bool manual_only; /**< A middle S2 frame inhibits requests until a healthy OFF. */
 } DualRemoteConfig_s;
 
 typedef struct
@@ -25,9 +26,8 @@ typedef struct
 } DualRemote_s;
 
 /** Candidate dual-axis source. S1 left: up=Yaw, middle=Pitch, down=both.
- * S2 right: up=MANUAL, middle=AUTO, down=OFF, as requested by the user.
- * Init copies config; one owner feeds original byte timestamps. This producer
- * is not currently bound to UART5; never run two UART/DBUS hardware owners. */
+ * S2 right: up=MANUAL, down=OFF. Middle is unavailable on the camera firmware.
+ * Offline fixtures can exercise the historical AUTO decoder behavior. */
 bool DualRemoteInit(DualRemote_s *remote, const DualRemoteConfig_s *config);
 void DualRemoteReceiveByte(DualRemote_s *remote, uint8_t byte, uint32_t received_ms);
 void DualRemoteInvalidate(DualRemote_s *remote);

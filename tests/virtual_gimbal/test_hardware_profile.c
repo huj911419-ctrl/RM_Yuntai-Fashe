@@ -14,6 +14,7 @@ static bool Forbidden(void *context, const DmMitFrame_s frames[2], uint8_t mask,
 int main(void)
 {
     DualRuntimeConfig_s c = GimbalHardwareConfig();
+    assert(c.remote.manual_only);
     assert(!c.output_enabled && !c.installation_confirmed && !c.control.hardware_confirmed);
     for (unsigned i = 0U; i < 2U; ++i)
     {
@@ -22,6 +23,8 @@ int main(void)
     }
     DualRuntime_s r;
     assert(!DualRuntimeInit(&r, &c, Forbidden, NULL, 0U));
+    DualRuntimeVisionByte(&r, 0xA5U, 0U);
+    assert(!r.status.vision_bytes && !r.status.vision_updates && !r.vision.configured);
     for (unsigned n = 0U; n < 10000U; n += 2U)
     {
         DualRuntimeStep(&r, n);

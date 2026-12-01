@@ -155,7 +155,7 @@ static void Check(TextConsole_s *out, uint32_t now)
     {
         TextConsolePrint(out, "[block REARM] 排除 faults 原因后须明确回中OFF，再选活动档；恢复数据不会自动使能。");
     }
-    TextConsolePrint(out, "[vision_scope] AUTO需要新鲜目标；MANUAL不要求视觉就绪。视觉状态=%s", VisionState(now));
+    TextConsolePrint(out, "[vision_scope] MANUAL only; S2 middle inhibits control and requires a new centered OFF");
     TextConsolePrint(out, "[check_note] 本查询是软件排查，不是硬件自检验收；不会探测ID、发电机帧或清故障。");
 }
 
@@ -266,16 +266,9 @@ static void Motors(TextConsole_s *out, uint32_t now)
 
 static void Vision(TextConsole_s *out, uint32_t now)
 {
-    TextConsolePrint(out, "[vision] %s bound=%u configured=%u rx_B=%lu consumed_B=%lu updates=%lu loss_latched=%u age_ms=%lu timeout_ms=%lu",
-        VisionState(now), port.vision_bound, state.vision_configured, (unsigned long)port.vision_bytes,
-        (unsigned long)state.vision_bytes, (unsigned long)state.vision_updates, state.vision_loss_latched,
-        (unsigned long)(now - state.vision.received_ms), (unsigned long)state.configuration.control.vision_timeout_ms);
-    TextConsolePrint(out, "[vision_target] valid=%u ref=%lu imu_ref=%lu yaw_mrad=%ld pitch_mrad=%ld yaw_rate_mrad_s=%ld rate_mask=%u",
-        state.vision.valid, (unsigned long)state.vision.reference_id, (unsigned long)state.attitude_reference_id,
-        Milli(state.vision.angle_rad[0]), Milli(state.vision.angle_rad[1]), Milli(state.vision.rate_rad_s[0]),
-        state.vision.rate_valid_mask);
-    TextConsolePrint(out, "[hint VISION] 未绑定先确认独立UART；有字节无更新查34字节协议/CRC/序号/单位/坐标会话。");
-    TextConsolePrint(out, "[hint VISION] 接收年龄不是曝光延迟；目标丢失需明确OFF恢复，参考变化需重建会话。");
+    (void)now;
+    TextConsolePrint(out, "[vision] DISABLED bound=%u rx_B=%lu updates=%lu",
+        port.vision_bound, (unsigned long)port.vision_bytes, (unsigned long)state.vision_updates);
 }
 
 static void Faults(TextConsole_s *out, uint32_t now)
