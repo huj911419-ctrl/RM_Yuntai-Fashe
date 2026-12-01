@@ -19,8 +19,14 @@ int main(void)
     for (unsigned i = 0U; i < 2U; ++i)
     {
         assert(c.drive[i].protocol.esc_id == UINT16_MAX && c.drive[i].protocol.master_id == UINT16_MAX);
-        assert(c.drive[i].protocol.pmax_rad == 0.0f && !c.drive[i].encoder_confirmed);
+        assert(!c.drive[i].encoder_confirmed && !c.drive[i].protocol.protocol_confirmed);
+        assert(c.drive[i].protocol.motor_torque_limit_nm == 0.0f && c.drive[i].protocol.joint_torque_limit_nm == 0.0f);
+        assert(!DmMitConfigValid(&c.drive[i].protocol));
     }
+    const DmMitConfig_s *pitch = &c.drive[GIMBAL_PITCH].protocol;
+    const DmMitConfig_s *yaw = &c.drive[GIMBAL_YAW].protocol;
+    assert(pitch->pmax_rad == 12.5f && pitch->vmax_rad_s == 30.0f && pitch->tmax_nm == 10.0f);
+    assert(yaw->pmax_rad == 0.0f && yaw->vmax_rad_s == 0.0f && yaw->tmax_nm == 0.0f);
     DualRuntime_s r;
     assert(!DualRuntimeInit(&r, &c, Forbidden, NULL, 0U));
     DualRuntimeVisionByte(&r, 0xA5U, 0U);

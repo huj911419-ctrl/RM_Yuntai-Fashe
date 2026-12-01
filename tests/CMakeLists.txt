@@ -413,6 +413,12 @@ foreach(suite yaw_controller gimbal_controller multiaxis)
 endforeach()
 target_sources(lqr_multiaxis PRIVATE ${lqr_tests}/gimbal_coordinates.c)
 
+add_executable(virtual_lqr_camera ${REPO}/tests/virtual_gimbal/test_lqr_camera.c)
+target_include_directories(virtual_lqr_camera PRIVATE ${lqr_dir}/variants)
+target_link_libraries(virtual_lqr_camera PRIVATE gimbal_lqr_core)
+target_compile_options(virtual_lqr_camera PRIVATE -Wall -Wextra -Werror -pedantic -UNDEBUG)
+add_test(NAME virtual_lqr_camera COMMAND virtual_lqr_camera)
+
 add_test(NAME usb_capture COMMAND ${Python3_EXECUTABLE} ${REPO}/tests/diagnostics/test_usb_capture.py)
 
 control_test(imu_reference_mount ${REPO}/tests/imu/test_reference_mount.c)

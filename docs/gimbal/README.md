@@ -26,7 +26,7 @@ Pitch 已指定达妙 DM4310（MIT），Yaw 型号待定。板载 BMI088 的周�
 
 ## 2026-11-30 选定 LQR + ESO
 
-云台选用 LQR 状态反馈和 ESO 扰动补偿。在仓库根目录运行 `python3 tools/gimbal/run_lqr_eso_simulation.py`，可从本地源码编译并运行三组原版主机用例。如需与另一个上游检出目录比对，可显式指定 `--source`。[主机仿真入口](../../tools/gimbal/run_lqr_eso_simulation.py)
+云台选用 LQR 状态反馈和 ESO 扰动补偿。在仓库根目录运行 `python3 tools/gimbal/run_lqr_eso_simulation.py`，可从本地源码编译并运行三组原版主机用例和本项目的 2 ms 虚拟相机用例。指定 `--source` 时仅运行相应上游工程的三组原版测试。[主机仿真入口](../../tools/gimbal/run_lqr_eso_simulation.py)
 
 本次使用版本 `3cf6338`。Yaw 用例比较恒定外力矩下开启和关闭 ESO 补偿时的角度保持误差。Pitch 用例检查重力补偿、保持和限位，多轴用例检查独立控制器之间的状态隔离。三组主机用例全部通过，实物闭环效果待测。
 
@@ -82,7 +82,7 @@ flowchart TD
 ## 硬件输出如何默认禁止
 
 1. `hardware_config.c` 的 `output_enabled`、安装/协议/编码器/控制确认均默认 false；两轴 ID 为无效哨兵 `UINT16_MAX`。
-2. PMAX/VMAX/TMAX、传动、方向、零位、限位、力矩预算、控制增益未填写；缺任何必需值都不能构成有效配置。
+2. Pitch 使用用户提供的 DM4310 MIT 协议满量程，位置 12.5 rad、速度 30 rad/s、转矩 10 N·m。实物协议回读、传动、方向、零位、限位和允许输出的力矩均待确认。Yaw 的型号和协议量程待定。两轴的输出力矩预算目前均为零。
 3. 安全观察版 `DualPortSendBatch` 的发送实现被预处理器排除；即使冲突地定义控制版宏，观察版标识仍优先禁止发送。
 4. 无输出许可时 CAN1 使用 bus monitoring。编译默认双轴版本不会自动改变电机模式、清错、置零或保存 Flash。
 5. 控制版未来完成标定后，还需初始停用、MIT 模式回读、新鲜反馈、IMU 校准/安装确认及回中 OFF，才能通过新一次活动选择使能。

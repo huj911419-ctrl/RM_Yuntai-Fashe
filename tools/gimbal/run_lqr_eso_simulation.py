@@ -15,7 +15,7 @@ def main():
     suites = ("yaw_controller", "gimbal_controller", "multiaxis")
     if args.source is None:
         source = project / "tests"
-        names = [f"lqr_{suite}" for suite in suites]
+        names = [f"lqr_{suite}" for suite in suites] + ["virtual_lqr_camera"]
         targets = names
         options = []
     else:

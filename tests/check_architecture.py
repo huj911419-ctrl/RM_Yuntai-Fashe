@@ -19,6 +19,8 @@ PURE_DIRS = (
     "module/control_recorder",
     "module/control_authority",
     "module/gimbal_servo", "module/gimbal_trajectory", "module/dm_mit",
+    "module/gimbal_lqr_eso/include", "module/gimbal_lqr_eso/src",
+    "module/gimbal_lqr_eso/variants/dm4310", "module/gimbal_lqr_eso/variants/gm6020",
     "module/dm_mit_drive", "module/imu_pipeline",
     "module/parameter_store",
     "module/vofa", "module/speed_ready", "module/dbus_input",

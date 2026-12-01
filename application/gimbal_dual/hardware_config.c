@@ -23,6 +23,9 @@ DualRuntimeConfig_s GimbalHardwareConfig(void)
         config.drive[i].setup_timeout_ms = 2000U;
         config.drive[i].retry_ms = 20U;
     }
+    config.drive[GIMBAL_PITCH].protocol.pmax_rad = GIMBAL_PITCH_MIT_PMAX_RAD;
+    config.drive[GIMBAL_PITCH].protocol.vmax_rad_s = GIMBAL_PITCH_MIT_VMAX_RAD_S;
+    config.drive[GIMBAL_PITCH].protocol.tmax_nm = GIMBAL_PITCH_MIT_TMAX_NM;
     if (!BENCH_ENABLE_YAW || !BENCH_ENABLE_PITCH || !BENCH_ENABLE_REMOTE || !BENCH_ATTITUDE_ACTIVE)
     {
         config.control.hardware_confirmed = false;
