@@ -13,7 +13,7 @@ from pathlib import Path
 import re
 import time
 
-PROFILES = {'gimbal': {'gimbal_observe', 'gimbal_controlled'}, 'friction': {'friction_bench'}}
+PROFILES = {'gimbal': {'gimbal_dual'}, 'friction': {'friction_bench'}}
 GIMBAL_QUERIES = ('check', 'rc', 'imu', 'can', 'motors', 'vision', 'faults', 'timing')
 
 

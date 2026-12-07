@@ -128,10 +128,6 @@ int main(int argc, char **argv)
         assert(!DualPortSendBatch(NULL, f, 3U, false));
         return 0;
     }
-#if defined(ROBOT_GIMBAL_OBSERVE)
-    assert(!stats.output_allowed && hfdcan1.Init.Mode == FDCAN_MODE_BUS_MONITORING);
-    assert(!DualPortSendBatch(NULL, f, 3U, false) && sends == 0U);
-#else
     if (locked)
     {
         assert(!stats.output_allowed && hfdcan1.Init.Mode == FDCAN_MODE_BUS_MONITORING);
@@ -160,7 +156,6 @@ int main(int argc, char **argv)
     free_level = 3U;
     bus_off = 1U;
     assert(!DualPortSendBatch(NULL, f, 3U, false));
-#endif
     *rc_byte = 0x42U;
     HAL_UART_RxCpltCallback(&huart5);
     unsigned rx_requests = uart_calls;

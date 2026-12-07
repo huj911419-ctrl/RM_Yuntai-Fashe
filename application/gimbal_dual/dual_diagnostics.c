@@ -22,11 +22,7 @@ static DualPortStats_s port;
 
 static const char *Profile(void)
 {
-#ifdef ROBOT_GIMBAL_OBSERVE
-    return "gimbal_observe";
-#else
-    return "gimbal_controlled";
-#endif
+    return "gimbal_dual";
 }
 
 static void Snapshot(void)
@@ -71,12 +67,16 @@ static const char *RemoteState(uint32_t now)
         state.remote.valid, state.remote.received_ms, state.configuration.control.remote_timeout_ms, now);
 }
 
-static const char *VisionState(uint32_t now)
+static const char *HostTrackState(uint32_t now)
 {
-    return !BENCH_ENABLE_VISION ? "DISABLED" : !port.vision_bound ? "UNBOUND" :
-        !state.vision_configured ? "UNCONFIGURED" : Fresh(state.vision_updates != 0U,
-        state.vision.valid && !state.vision_loss_latched, state.vision.received_ms,
-        state.configuration.control.vision_timeout_ms, now);
+    if (!BENCH_ENABLE_HOST_TRACK)
+        return "DISABLED";
+    if (!port.host_track_bound)
+        return "UNBOUND";
+    if (!state.host_track_session)
+        return "WAIT_OFF";
+    return Fresh(state.host_target.valid || state.host_target.valid_for_ms != 0U,
+        state.host_target.valid, state.host_target.received_ms, state.host_target.valid_for_ms, now);
 }
 
 static const char *Mode(void)
@@ -111,14 +111,14 @@ static void Summary(TextConsole_s *out, uint32_t now)
         state.configuration_valid ? "VALID" : "UNCOMMISSIONED", state.output_gate, port.output_allowed);
     TextConsolePrint(out, "[authority] mode=%s last_enable_mask=%u reported_on_mask=%u needs_off=%u fault=0x%lx",
         Mode(), state.control.enabled_mask, state.motor_on_mask, state.control.needs_off, (unsigned long)state.control.fault);
-    TextConsolePrint(out, "[health] remote=%s yaw=%s pitch=%s vision=%s imu_control=%u imu_ref=%lu",
-        RemoteState(now), MotorState(0U, now), MotorState(1U, now), VisionState(now),
+    TextConsolePrint(out, "[health] remote=%s yaw=%s pitch=%s host_track=%s imu_control=%u imu_ref=%lu",
+        RemoteState(now), MotorState(0U, now), MotorState(1U, now), HostTrackState(now),
         imu.valid_for_control, (unsigned long)imu.reference_id);
-    TextConsolePrint(out, "[modules] yaw=%s pitch=%s remote=%s vision=%s imu=%s attitude=%s",
+    TextConsolePrint(out, "[modules] yaw=%s pitch=%s remote=%s host_track=%s imu=%s attitude=%s",
         BENCH_ENABLE_YAW ? "ENABLED" : "DISABLED", BENCH_ENABLE_PITCH ? "ENABLED" : "DISABLED",
-        BENCH_ENABLE_REMOTE ? "ENABLED" : "DISABLED", BENCH_ENABLE_VISION ? "ENABLED" : "DISABLED",
+        BENCH_ENABLE_REMOTE ? "ENABLED" : "DISABLED", BENCH_ENABLE_HOST_TRACK ? "ENABLED" : "DISABLED",
         BENCH_ENABLE_IMU ? "ENABLED" : "DISABLED", BENCH_ATTITUDE_ACTIVE ? "ENABLED" : "DISABLED");
-    TextConsolePrint(out, "[hint] 输入 check 查阻止原因；rc/imu/can/motors/vision/faults/timing 分项查看；events 查历史。");
+    TextConsolePrint(out, "[hint] 输入 check 查阻止原因；rc/imu/can/motors/host_track/faults/timing 分项查看；events 查历史。");
     if (!TaskFresh(now))
     {
         TextConsolePrint(out, "[hint] 控制快照无数据或已过期；上次授权/ON位不代表当前运行状态，先查 timing。");
@@ -128,9 +128,6 @@ static void Summary(TextConsole_s *out, uint32_t now)
 static void Check(TextConsole_s *out, uint32_t now)
 {
     Summary(out, now);
-#ifdef ROBOT_GIMBAL_OBSERVE
-    TextConsolePrint(out, "[block OUTPUT_BUILD] 安全观察版编译禁止 CAN 发送，USB 查询不能解除。");
-#endif
     if (!state.configuration_valid)
     {
         TextConsolePrint(out, "[block CONFIG] 配置未通过；核对ID、协议缩放、方向/传动、力矩、限位和控制增益。");
@@ -155,7 +152,10 @@ static void Check(TextConsole_s *out, uint32_t now)
     {
         TextConsolePrint(out, "[block REARM] 排除 faults 原因后须明确回中OFF，再选活动档；恢复数据不会自动使能。");
     }
-    TextConsolePrint(out, "[vision_scope] MANUAL only; S2 middle inhibits control and requires a new centered OFF");
+    if (BENCH_ENABLE_HOST_TRACK)
+        TextConsolePrint(out, "[host_track_scope] S2中档选择上位机跟踪；先确认姿态有效，再回中OFF并发送新目标。");
+    else
+        TextConsolePrint(out, "[host_track_scope] 手动模式；S2中档会停用控制，须再次回中OFF。");
     TextConsolePrint(out, "[check_note] 本查询是软件排查，不是硬件自检验收；不会探测ID、发电机帧或清故障。");
 }
 
@@ -235,7 +235,7 @@ static void Can(TextConsole_s *out, uint32_t now)
     }
     TextConsolePrint(out, "[can_cache] ids=%u/%u replaced=%lu; standard data DLC8 only; observed IDs are NOT assigned motor IDs",
         seen, DUAL_PORT_MONITOR_IDS, (unsigned long)port.monitor_replaced);
-    TextConsolePrint(out, "[hint CAN] 无帧不能单独判定接线坏：检查供电/共地/H-L/终端/速率；观察版不发请求也不ACK。");
+    TextConsolePrint(out, "[hint CAN] 无帧不能单独判定接线坏：检查供电/共地/H-L/终端/速率；CAN 监听模式不发请求也不 ACK。");
     TextConsolePrint(out, "[hint CAN] 查询只读缓存，不发现或配置ID；HAL启动不代表链路正常，GPIO电源指令不代表实测电压。");
 }
 
@@ -258,17 +258,33 @@ static void Motors(TextConsole_s *out, uint32_t now)
         TextConsolePrint(out, "[limits %u] config_valid=%u enabled=%u min_mrad=%ld max_mrad=%ld margin_mrad=%ld torque_max_mNm=%ld",
             i, state.configuration_valid, state.configuration.control.axis[i].limit_enabled,
             Milli(state.configuration.control.axis[i].mechanical_min_rad), Milli(state.configuration.control.axis[i].mechanical_max_rad),
-            Milli(state.configuration.control.axis[i].soft_margin_rad), Milli(state.configuration.control.axis[i].servo.torque_limit_nm));
+            Milli(state.configuration.control.axis[i].soft_margin_rad), Milli(state.configuration.control.axis[i].lqr.torque_limit_nm));
     }
     TextConsolePrint(out, "[hint MOTOR] 无seen不能把零值当反馈；未配置时参数/限位不生效，过期ON位不是当前使能证明。");
     TextConsolePrint(out, "[hint STAGE] STOPPING等OFF，CHECK_MODE等MIT回读，STARTING等新鲜ON；查询不会推进握手。");
 }
 
+static void HostTrackReport(TextConsole_s *out, uint32_t now, const char *name)
+{
+    TextConsolePrint(out, "[%s] %s bound=%u rx_B=%lu updates=%lu consumed_B=%lu session=%u",
+        name, HostTrackState(now), port.host_track_bound, (unsigned long)port.host_track_bytes,
+        (unsigned long)state.host_track_updates, (unsigned long)state.host_track_bytes, state.host_track_session);
+    if (BENCH_ENABLE_HOST_TRACK && state.host_target.valid_for_ms != 0U)
+        TextConsolePrint(out, "[host_target] seq=%lu age_ms=%lu timeout_ms=%lu ref=%lu yaw_mrad=%ld pitch_mrad=%ld yaw_mrad_s=%ld",
+            (unsigned long)state.host_target.sequence, (unsigned long)(now - state.host_target.received_ms),
+            (unsigned long)state.host_target.valid_for_ms, (unsigned long)state.host_target.reference_id,
+            Milli(state.host_target.angle_rad[GIMBAL_YAW]), Milli(state.host_target.angle_rad[GIMBAL_PITCH]),
+            Milli(state.host_target.rate_rad_s[GIMBAL_YAW]));
+}
+
+static void HostTrack(TextConsole_s *out, uint32_t now)
+{
+    HostTrackReport(out, now, "host_track");
+}
+
 static void Vision(TextConsole_s *out, uint32_t now)
 {
-    (void)now;
-    TextConsolePrint(out, "[vision] DISABLED bound=%u rx_B=%lu updates=%lu",
-        port.vision_bound, (unsigned long)port.vision_bytes, (unsigned long)state.vision_updates);
+    HostTrackReport(out, now, "vision");
 }
 
 static void Faults(TextConsole_s *out, uint32_t now)
@@ -283,7 +299,7 @@ static void Faults(TextConsole_s *out, uint32_t now)
         {DUAL_FAULT_LIMIT, "LIMIT: 编码器机械角触及限位，查 motors"},
         {DUAL_FAULT_DATA, "DATA: 非有限数值或非法请求"},
         {DUAL_FAULT_REFERENCE, "REFERENCE: 姿态参考变化，须停用后确认新参考"},
-        {DUAL_FAULT_VISION, "VISION: 目标无效/失联/坐标不匹配，查 vision"},
+        {DUAL_FAULT_VISION, "HOST_TRACK: 目标无效/失联/坐标不匹配，查 host_track"},
         {DUAL_FAULT_TRACKING, "TRACKING: 跟踪误差超过配置门槛，查负载/方向/限位"},
         {DUAL_FAULT_TRANSPORT, "TRANSPORT: 发送失败/接收队列或串口错误，查 can 与 events"}
     };
@@ -299,7 +315,7 @@ static void Faults(TextConsole_s *out, uint32_t now)
     }
     TextConsolePrint(out, "[drive_fault] yaw=0x%lx pitch=0x%lx; 1=CONFIG 2=MODE 4=TIMEOUT 8=FEEDBACK 16=TX 32=POSITION",
         (unsigned long)state.drive_fault[0], (unsigned long)state.drive_fault[1]);
-    TextConsolePrint(out, "[transport_bits] 1=CAN 2=DBUS_UART 4=VISION_UART 8=RX_OVERFLOW; history stays in RAM until reset");
+    TextConsolePrint(out, "[transport_bits] 1=CAN 2=DBUS_UART 4=HOST_TRACK_UART 8=RX_OVERFLOW; history stays in RAM until reset");
     TextConsolePrint(out, "[recovery] 原因消失后回中OFF再选活动档；CONFIG/MODE/POSITION还需核对配置或重建参考。");
     TextConsolePrint(out, "[note] fault=0只描述上次控制判断，不等于电机ON；USB查询不清故障，events保留最近32条变化。");
 }
@@ -348,7 +364,7 @@ void DualDiagnosticsReport(TextConsole_s *out, uint32_t now)
     DiagnosticsPrintTiming(out, "dual", &state.timing);
 }
 
-#if defined(ROBOT_GIMBAL_OBSERVE) && BENCH_ENABLE_USB
+#if defined(GIMBAL_LQR_REPLAY_BUILT) && BENCH_ENABLE_USB
 static void LqrReplay(TextConsole_s *out, uint32_t now)
 {
     (void)now;
@@ -415,8 +431,8 @@ bool DualDiagnosticsCommand(TextConsole_s *out, const char *line, uint32_t now)
     if (RecordDiagnosticsCommand(out, line)) return true;
     if (strcmp(line, "help") == 0)
     {
-        TextConsolePrint(out, "[gimbal USB] check | rc | imu | can | motors | vision | faults | timing; all read-only");
-#if defined(ROBOT_GIMBAL_OBSERVE) && BENCH_ENABLE_USB
+        TextConsolePrint(out, "[gimbal USB] check | rc | imu | can | motors | host_track (alias: vision) | faults | timing; all read-only");
+#if defined(GIMBAL_LQR_REPLAY_BUILT) && BENCH_ENABLE_USB
         TextConsolePrint(out, "[gimbal USB] lqr: replay fixed Yaw/Pitch LQR+ESO samples and check against the host trace");
         TextConsolePrint(out, "[gimbal USB] lqr imu: analyze the latest BMI088 board-angle window with the simulation model");
 #endif
@@ -427,8 +443,9 @@ bool DualDiagnosticsCommand(TextConsole_s *out, const char *line, uint32_t now)
     }
     static const struct { const char *name; DiagnosticsReport_f report; bool needs_snapshot; } queries[] = {
         {"check", Check, true}, {"rc", Remote, true}, {"imu", Imu, true}, {"can", Can, true},
-        {"motors", Motors, true}, {"vision", Vision, true}, {"faults", Faults, true}, {"timing", Timing, true},
-#if defined(ROBOT_GIMBAL_OBSERVE) && BENCH_ENABLE_USB
+        {"motors", Motors, true}, {"host_track", HostTrack, true}, {"vision", Vision, true},
+        {"faults", Faults, true}, {"timing", Timing, true},
+#if defined(GIMBAL_LQR_REPLAY_BUILT) && BENCH_ENABLE_USB
         {"lqr", LqrReplay, false},
         {"lqr imu", LqrImu, false},
 #endif

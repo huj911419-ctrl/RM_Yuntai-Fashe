@@ -1,4 +1,5 @@
 #include "virtual_hardware.h"
+#include "../gimbal_dual/fixtures.h"
 #include "crc_ref.h"
 #include <assert.h>
 #include <math.h>
@@ -9,9 +10,7 @@ enum { EVENT_CAPACITY = 512U, HISTORY_CAPACITY = 256U };
 DualRuntimeConfig_s VirtualRuntimeConfig(void)
 {
     DualRuntimeConfig_s c = {0};
-    c.control = (DualGimbalConfig_s){.max_step_ms = 10U, .remote_timeout_ms = 100U,
-        .imu_timeout_ms = 20U, .motor_timeout_ms = 50U, .vision_timeout_ms = 80U,
-        .hardware_confirmed = true, .velocity_feedforward = true};
+    c.control = TestConfig();
     c.remote = (DualRemoteConfig_s){.channel = {0U, 1U}, .direction = {1, 1}, .max_rate_rad_s = {2.0f, 2.0f},
         .deadband = 80.0f / 660.0f, .expo = 0.5f, .timeout_ms = 100U};
     c.vision = (GimbalVisionConfig_s){.radians_per_angle_unit = 1.0f, .radians_per_rate_unit = 1.0f,
@@ -21,15 +20,6 @@ DualRuntimeConfig_s VirtualRuntimeConfig(void)
     c.output_enabled = true; /* Virtual backend only; never included in ARM. */
     for (unsigned i = 0U; i < 2U; ++i)
     {
-        c.control.axis[i] = (DualGimbalAxisConfig_s){
-            .servo = {.angle_kp_s = 8.0f, .rate_kp_nm_s = 0.12f, .rate_ki_nm = 0.8f,
-                .integral_limit_nm = 0.2f, .torque_limit_nm = 0.5f, .rate_limit_rad_s = 3.0f,
-                .inertia_kg_m2 = 0.02f},
-            .trajectory = {.max_rate_rad_s = 2.0f, .acceleration_rad_s2 = 5.0f,
-                .deceleration_rad_s2 = 10.0f, .tracking_window_rad = 0.4f},
-            .limit_enabled = i == 1U, .mechanical_min_rad = -1.0f, .mechanical_max_rad = 1.0f,
-            .soft_margin_rad = 0.1f, .maximum_measured_rate_rad_s = 10.0f,
-            .maximum_temperature_c = 70.0f, .maximum_tracking_error_rad = 3.0f};
         c.drive[i] = (DmMitDriveConfig_s){
             .protocol = {.esc_id = (uint16_t)(i + 1U), .master_id = (uint16_t)(i + 17U),
                 .pmax_rad = 12.5f, .vmax_rad_s = 30.0f, .tmax_nm = 10.0f,
@@ -38,7 +28,6 @@ DualRuntimeConfig_s VirtualRuntimeConfig(void)
             .feedback_timeout_ms = 50U, .setup_timeout_ms = 1000U, .retry_ms = 10U,
             .temperature_limit_c = 70.0f, .position_wrap_rad = 25.0f, .encoder_confirmed = true};
     }
-    c.control.axis[1].servo.gravity = (GimbalGravityConfig_s){.gain_nm = 0.05f, .offset_rad = 1.5707963268f, .limit_nm = 0.1f};
     return c;
 }
 
@@ -92,6 +81,7 @@ bool VirtualSend(void *context, const DmMitFrame_s frames[2], uint8_t mask, bool
     {
         if (mask & (1U << i))
         {
+            assert(v->runtime.config.control.installed_axes & (1U << i));
             assert(frames[i].length == 4U || frames[i].length == 8U);
             VirtualEvent_s *e = Queue(v, VIRTUAL_TX, v->config.tx_delay_ms);
             e->axis = (uint8_t)i;
@@ -278,6 +268,8 @@ void VirtualTick(VirtualHardware_s *v)
     Deliver(v);
     for (unsigned i = 0U; i < 2U; ++i)
     {
+        if (!(v->runtime.config.control.installed_axes & (1U << i)))
+            continue;
         VirtualMotor_s *m = &v->motor[i];
         if (v->now_ms - m->last_command_ms > 80U)
         {

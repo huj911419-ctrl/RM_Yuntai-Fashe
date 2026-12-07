@@ -7,16 +7,16 @@
  * Same ID on different buses is legal; duplicate IDs on one bus are rejected.
  * Direction +1/-1 maps positive RPM to the desired contact-surface direction.
  * Gains use degree/s error, current limits use C620 command units, NOT amperes.
- * Startup defaults retain the 2026-10-11 bench tuning: F1/F3 Ki=0.10,
- * F2 Ki=0.02, and a 2000 RPM/s ramp. Manual single shots were tested at
- * 5000/6000 RPM; projectile-speed and sustained thermal validation remain.
+ * Startup defaults use the 2026-11-28 per-wheel auto-tune verified at 3000 &
+ * 5000 RPM: F1 (2.40, 0.30), F2 (3.20, 0.30), F3 (4.00, 0.60), ramp 2000 RPM/s.
+ * Loaded-shot muzzle-speed and sustained thermal validation remain.
  * These defaults do not enable motors or restore a previous speed command.
  */
 #ifndef FRICTION_MOTOR_CONFIGS
 #define FRICTION_MOTOR_CONFIGS { \
-    {.can_bus = 2, .id = 1, .direction = 1, .kp = 2.1f, .ki = 0.10f, .current_limit = 14000.0f}, \
-    {.can_bus = 2, .id = 2, .direction = 1, .kp = 2.1f, .ki = 0.02f, .current_limit = 14000.0f}, \
-    {.can_bus = 2, .id = 3, .direction = 1, .kp = 2.1f, .ki = 0.10f, .current_limit = 14000.0f}  \
+    {.can_bus = 1, .id = 1, .direction = 1, .kp = 2.32f, .ki = 0.19f, .current_limit = 14000.0f}, \
+    {.can_bus = 1, .id = 2, .direction = 1, .kp = 3.02f, .ki = 0.36f, .current_limit = 14000.0f}, \
+    {.can_bus = 1, .id = 3, .direction = 1, .kp = 2.73f, .ki = 0.33f, .current_limit = 14000.0f}  \
 }
 #endif
 

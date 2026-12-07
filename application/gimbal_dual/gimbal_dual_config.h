@@ -1,34 +1,83 @@
 #ifndef GIMBAL_DUAL_CONFIG_H
 #define GIMBAL_DUAL_CONFIG_H
 
-#include "dual_gimbal.h"
+/* Build-time authorization for this physical camera mount. Fill the selected
+ * axes' CAN IDs and measured joint travel below. Check encoder zero, direction,
+ * transmission, torque budgets and the BMI088 axis map before setting to 1. */
+#ifndef GIMBAL_ENABLE_MOTOR_OUTPUT
+#define GIMBAL_ENABLE_MOTOR_OUTPUT 0
+#endif
+#if GIMBAL_ENABLE_MOTOR_OUTPUT != 0 && GIMBAL_ENABLE_MOTOR_OUTPUT != 1
+#error "GIMBAL_ENABLE_MOTOR_OUTPUT must be 0 or 1"
+#endif
 
-/* Pitch DM4310 MIT wire full scales supplied for this project. The encoder
- * reference, mechanical travel, load and allowable torque are unmeasured. */
-#define GIMBAL_PITCH_MIT_PMAX_RAD  12.5f
-#define GIMBAL_PITCH_MIT_VMAX_RAD_S 30.0f
-#define GIMBAL_PITCH_MIT_TMAX_NM    10.0f
+#include <stdint.h>
 
-/** Production dual-axis configuration entry. Intentionally UNCOMMISSIONED:
- * no guessed gains, mechanical travel, torque budget or motor configuration.
- * Fill axis[Yaw/Pitch] independently from hardware-profile.json and tests;
- * then confirm hardware. Switching this flag alone still fails validation.
- * Used by the dual-axis production hardware profile. */
-static inline DualGimbalConfig_s GimbalDualUncommissionedConfig(void)
-{
-    DualGimbalConfig_s config =
-    {
-        .hardware_confirmed = false,
-        .max_step_ms = 10U,
-        .remote_timeout_ms = 100U,
-        .imu_timeout_ms = 20U,
-        .motor_timeout_ms = 100U,
-        .vision_timeout_ms = 100U,
-        .velocity_feedforward = false,
-        .acceleration_feedforward = false
-    };
-    config.axis[GIMBAL_PITCH].limit_enabled = true;
-    return config;
-}
+/* Pitch: DM4310. ESC_ID is the command ID; MASTER_ID receives feedback.
+ * Zero-width travel and unassigned IDs deliberately fail validation. */
+#ifndef GIMBAL_PITCH_ESC_ID
+#define GIMBAL_PITCH_ESC_ID             UINT16_MAX
+#endif
+#ifndef GIMBAL_PITCH_MASTER_ID
+#define GIMBAL_PITCH_MASTER_ID          UINT16_MAX
+#endif
+#ifndef GIMBAL_PITCH_MIN_RAD
+#define GIMBAL_PITCH_MIN_RAD            0.0f
+#endif
+#ifndef GIMBAL_PITCH_MAX_RAD
+#define GIMBAL_PITCH_MAX_RAD            0.0f
+#endif
+#define GIMBAL_PITCH_MARGIN_RAD         0.03f
+#define GIMBAL_PITCH_MIT_PMAX_RAD       12.5f
+#define GIMBAL_PITCH_MIT_VMAX_RAD_S     30.0f
+#define GIMBAL_PITCH_MIT_TMAX_NM        10.0f
+#define GIMBAL_PITCH_DIRECTION          1
+#define GIMBAL_PITCH_TRANSMISSION       1.0f
+#define GIMBAL_PITCH_ZERO_MOTOR_RAD     0.0f
+#define GIMBAL_PITCH_WRAP_MOTOR_RAD     0.0f
+#define GIMBAL_PITCH_MOTOR_LIMIT_NM     0.3f
+#define GIMBAL_PITCH_JOINT_LIMIT_NM     0.3f
+#define GIMBAL_PITCH_TEMPERATURE_C      60.0f
+#define GIMBAL_PITCH_GRAVITY_COS_NM     0.0f
+#define GIMBAL_PITCH_GRAVITY_SIN_NM     0.0f
+
+/* Yaw template. Enter the installed motor's three MIT wire scales here.
+ * Pitch-only builds ignore all Yaw motor and controller parameters. */
+#ifndef GIMBAL_YAW_ESC_ID
+#define GIMBAL_YAW_ESC_ID               UINT16_MAX
+#endif
+#ifndef GIMBAL_YAW_MASTER_ID
+#define GIMBAL_YAW_MASTER_ID            UINT16_MAX
+#endif
+#ifndef GIMBAL_YAW_MIN_RAD
+#define GIMBAL_YAW_MIN_RAD              0.0f
+#endif
+#ifndef GIMBAL_YAW_MAX_RAD
+#define GIMBAL_YAW_MAX_RAD              0.0f
+#endif
+#define GIMBAL_YAW_MARGIN_RAD           0.03f
+#define GIMBAL_YAW_MIT_PMAX_RAD         0.0f
+#define GIMBAL_YAW_MIT_VMAX_RAD_S       0.0f
+#define GIMBAL_YAW_MIT_TMAX_NM          0.0f
+#define GIMBAL_YAW_DIRECTION            1
+#define GIMBAL_YAW_TRANSMISSION         1.0f
+#define GIMBAL_YAW_ZERO_MOTOR_RAD       0.0f
+#define GIMBAL_YAW_WRAP_MOTOR_RAD       0.0f
+#define GIMBAL_YAW_MOTOR_LIMIT_NM       0.3f
+#define GIMBAL_YAW_JOINT_LIMIT_NM       0.3f
+#define GIMBAL_YAW_TEMPERATURE_C        60.0f
+
+/* Bench starting values for a direct drive. Identify each camera/load in
+ * joint coordinates. Inertial angle bounds are independent of joint travel. */
+#define GIMBAL_PITCH_INERTIA_KG_M2      0.02f
+#define GIMBAL_PITCH_DAMPING_NM_S_RAD   0.02f
+#define GIMBAL_PITCH_K_POSITION         1.0f
+#define GIMBAL_PITCH_K_VELOCITY         0.15f
+#define GIMBAL_PITCH_K_INTEGRAL         0.0f
+#define GIMBAL_YAW_INERTIA_KG_M2        0.02f
+#define GIMBAL_YAW_DAMPING_NM_S_RAD     0.02f
+#define GIMBAL_YAW_K_POSITION           1.0f
+#define GIMBAL_YAW_K_VELOCITY           0.15f
+#define GIMBAL_YAW_K_INTEGRAL           0.0f
 
 #endif

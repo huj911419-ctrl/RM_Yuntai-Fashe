@@ -403,6 +403,10 @@ bool FrictionUsbConsoleCommand(TextConsole_s *console, const char *line, uint32_
         TextConsolePrint(console, "[阅读] log 1每5秒简报；status查一次；status detail查详细中文，status raw查原始字段。");
         TextConsolePrint(console, "[USB] source usb / source remote: stop and select owner; USB requires off -> set; remote requires S1 STOP -> run group");
         TextConsolePrint(console, "[USB] set keepalive: repeat every 100ms; OK/QUEUED is not motor enable or PID applied; queries/logging do not renew commands");
+        if (BENCH_FEEDER_ACTIVE)
+        {
+            TextConsolePrint(console, "[USB] feed off / feed single / feed status: 单索引拨弹许可，每次新事务 ID；feed cont 不支持（单索引不得转连续）");
+        }
         return true;
     }
     if (strcmp(line, "status detail") == 0)

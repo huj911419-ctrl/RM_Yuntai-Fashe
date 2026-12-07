@@ -1,6 +1,10 @@
 #include "friction_debug.h"
 #include "main.h"
 #include <string.h>
+#if defined(ROBOT_FRICTION_BENCH)
+#include "bt_console_port.h"
+extern UART_HandleTypeDef huart7;
+#endif
 
 extern UART_HandleTypeDef huart10;
 
@@ -44,6 +48,12 @@ void FrictionVofaUart10TxCpltCallback(UART_HandleTypeDef *huart)
 /* Override HAL weak callback */
 void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart)
 {
+#if defined(ROBOT_FRICTION_BENCH)
+    if (huart == &huart7 && BtConsolePortOnTxCplt())
+    {
+        return;
+    }
+#endif
     FrictionVofaUart10TxCpltCallback(huart);
 }
 

@@ -12,12 +12,14 @@
 typedef struct
 {
     float channel[DBUS_CHANNEL_COUNT]; /* Normalized [-1, 1]. */
+    float wheel;                       /* DT7 dial normalized [-1, 1]; 0 when absent. */
     uint8_t s1;
     uint8_t s2;
     uint16_t keys;
     uint32_t received_ms;
     uint32_t sequence;
     bool valid;
+    bool wheel_valid;
 } DbusInput_s;
 
 typedef struct

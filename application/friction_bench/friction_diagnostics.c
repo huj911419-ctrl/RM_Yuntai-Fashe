@@ -147,12 +147,14 @@ void FrictionDiagnosticsReport(TextConsole_s *console, uint32_t now_ms)
                          (unsigned long)(now_ms - rc.remote.input.received_ms),
                          (unsigned long)rc.remote.input.sequence, (unsigned long)rc.port.bytes,
                          (unsigned long)rc.port.uart_errors, (unsigned long)rc.port.overflows);
-        TextConsolePrint(console, "[remote_input] S1=%u S2=%u CH0_milli=%ld CH1_milli=%ld CH2_milli=%ld CH3_milli=%ld",
+        TextConsolePrint(console, "[remote_input] S1=%u S2=%u CH0_milli=%ld CH1_milli=%ld CH2_milli=%ld CH3_milli=%ld WHEEL_milli=%ld(%u)",
                          rc.remote.input.s1, rc.remote.input.s2,
                          (long)TextConsoleScaled(rc.remote.input.channel[0], 1000.0),
                          (long)TextConsoleScaled(rc.remote.input.channel[1], 1000.0),
                          (long)TextConsoleScaled(rc.remote.input.channel[2], 1000.0),
-                         (long)TextConsoleScaled(rc.remote.input.channel[3], 1000.0));
+                         (long)TextConsoleScaled(rc.remote.input.channel[3], 1000.0),
+                         (long)TextConsoleScaled(rc.remote.input.wheel, 1000.0),
+                         (unsigned)rc.remote.input.wheel_valid);
         TextConsolePrint(console, "[remote_control] switches_on=%u needs_off=%u target_rpm=%ld queued_frames=%lu last_submit=%u max_rpm=%ld channel=%u",
                          rc.remote.switches_on, rc.remote.needs_off,
                          (long)TextConsoleScaled(rc.remote.target_rpm, 1.0), (unsigned long)rc.accepted_frames,

@@ -22,7 +22,7 @@ typedef struct
 
 typedef struct
 {
-    double angle_rad[GIMBAL_AXES]; /* Continuous Yaw, elevation Pitch. */
+    double angle_rad[GIMBAL_AXES]; /* Yaw orientation (modulo 2*pi), elevation Pitch. */
     float rate_rad_s[GIMBAL_AXES];
     float acceleration_rad_s2[GIMBAL_AXES];
     uint32_t received_ms;
@@ -36,5 +36,21 @@ typedef struct
     bool sample_clock_synced;
     bool valid;
 } GimbalVisionTarget_s;
+
+#ifndef GIMBAL_SERVO_OUTPUT_DEFINED
+#define GIMBAL_SERVO_OUTPUT_DEFINED
+typedef struct
+{
+    double error_rad;
+    float target_rate_rad_s;
+    float filtered_rate_rad_s;
+    float integral_nm;
+    float feedback_nm;
+    float gravity_nm;
+    float inertia_nm;
+    float torque_nm;
+    bool saturated;
+} GimbalServoOutput_s;
+#endif
 
 #endif

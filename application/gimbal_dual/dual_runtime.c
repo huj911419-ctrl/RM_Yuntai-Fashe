@@ -1,22 +1,18 @@
 #include "dual_runtime.h"
+#include "bench_features.h"
 #include <math.h>
 #include <string.h>
 
 static bool DistinctIds(const DualRuntimeConfig_s *c)
 {
-    uint16_t ids[4] = {c->drive[0].protocol.esc_id, c->drive[0].protocol.master_id,
-                       c->drive[1].protocol.esc_id, c->drive[1].protocol.master_id};
-    for (unsigned i = 0U; i < 4U; ++i)
+    if (c->control.installed_axes != GIMBAL_BOTH_AXES)
     {
-        for (unsigned j = i + 1U; j < 4U; ++j)
-        {
-            if (ids[i] == ids[j])
-            {
-                return false;
-            }
-        }
+        return true; /* Each installed drive validates its own ID pair. */
     }
-    return true;
+    const DmMitConfig_s *yaw = &c->drive[GIMBAL_YAW].protocol;
+    const DmMitConfig_s *pitch = &c->drive[GIMBAL_PITCH].protocol;
+    return yaw->esc_id != pitch->esc_id && yaw->esc_id != pitch->master_id &&
+           yaw->master_id != pitch->esc_id && yaw->master_id != pitch->master_id;
 }
 
 bool DualRuntimeInit(DualRuntime_s *r, const DualRuntimeConfig_s *c,
@@ -33,22 +29,23 @@ bool DualRuntimeInit(DualRuntime_s *r, const DualRuntimeConfig_s *c,
         return false;
     }
     r->config = *c;
-    r->status.configuration = *c;
+    r->config.remote.manual_only = c->remote.manual_only || !BENCH_ENABLE_HOST_TRACK;
+    r->status.configuration = r->config;
     r->send = send;
     r->context = context;
     bool valid = DualGimbalInit(&r->control, &c->control);
-    valid = DualRemoteInit(&r->remote, &c->remote) && valid;
-    if (!c->remote.manual_only)
-    {
-        (void)GimbalVisionInit(&r->vision, &c->vision);
-    }
+    valid = DualRemoteInit(&r->remote, &r->config.remote) && valid;
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
+        if (!(c->control.installed_axes & (1U << i)))
+        {
+            continue;
+        }
         valid = DmMitDriveInit(&r->drive[i], &c->drive[i], now) && valid;
         r->status.motor_configured[i] = r->drive[i].configured;
         double actuator_limit = fmin(c->drive[i].protocol.joint_torque_limit_nm,
             (double)c->drive[i].protocol.motor_torque_limit_nm * c->drive[i].protocol.motor_rad_per_joint_rad);
-        valid = valid && c->control.axis[i].servo.torque_limit_nm <= actuator_limit &&
+        valid = valid && c->control.axis[i].lqr.torque_limit_nm <= actuator_limit &&
             c->remote.max_rate_rad_s[i] <= c->control.axis[i].trajectory.max_rate_rad_s;
     }
     valid = valid && DistinctIds(c) && isfinite(c->minimum_cos_pitch) &&
@@ -69,15 +66,52 @@ void DualRuntimeRemoteByte(DualRuntime_s *r, uint8_t byte, uint32_t stamp)
     DualRemoteReceiveByte(&r->remote, byte, stamp);
 }
 
-void DualRuntimeVisionByte(DualRuntime_s *r, uint8_t byte, uint32_t stamp)
+static void CloseHostTrack(DualRuntime_s *r)
 {
-    if (r->config.remote.manual_only)
+    r->status.host_track_session = false;
+    r->status.host_target.valid = false;
+    r->host_parser.count = 0U;
+}
+
+void DualRuntimeHostTrackByte(DualRuntime_s *r, uint8_t byte, uint32_t stamp)
+{
+    if (!BENCH_ENABLE_HOST_TRACK || r->config.remote.manual_only)
+        return;
+    ++r->status.host_track_bytes;
+    if (!r->status.host_track_session || stamp - r->host_earliest_ms >= 0x80000000U)
+        return;
+
+    GimbalVisionTarget_s *target = &r->status.host_target;
+    uint32_t timeout = r->config.control.vision_timeout_ms;
+    if (target->valid && stamp - target->received_ms > timeout)
     {
+        CloseHostTrack(r); /* A later frame in this batch cannot hide a lost lease. */
         return;
     }
-    ++r->status.vision_bytes;
-    r->status.vision_updates += GimbalVisionReceiveByte(&r->vision, byte, stamp,
-        r->feedback.reference_id, r->feedback.angle_rad[GIMBAL_YAW]);
+    if (r->host_parser.count && stamp - r->host_frame_start_ms > timeout)
+        r->host_parser.count = 0U;
+    if (!r->host_parser.count)
+        r->host_frame_start_ms = stamp;
+    HostTrackFrame_s frame;
+    HostTrackResult_e result = HostTrackPush(&r->host_parser, byte, &frame);
+    if (result == HOST_TRACK_REJECTED)
+    {
+        CloseHostTrack(r);
+        return;
+    }
+    if (result != HOST_TRACK_ACCEPTED)
+        return;
+    uint8_t advance = (uint8_t)(frame.sequence - target->sequence);
+    if (target->valid && (advance == 0U || advance >= 128U))
+        return;
+
+    *target = (GimbalVisionTarget_s){
+        .angle_rad = {frame.yaw_rad, frame.pitch_rad}, .rate_rad_s = {frame.yaw_rate_rad_s, 0.0f},
+        .rate_valid_mask = 1U << GIMBAL_YAW, .received_ms = stamp, .sequence = frame.sequence,
+        .reference_id = r->feedback.reference_id, .frame = GIMBAL_FRAME_RELATIVE_INERTIAL,
+        .valid_for_ms = timeout, .valid = true
+    };
+    ++r->status.host_track_updates;
 }
 
 void DualRuntimeCan(DualRuntime_s *r, const DmMitFrame_s *frame, uint32_t stamp, uint32_t now)
@@ -97,8 +131,23 @@ void DualRuntimeAttitude(DualRuntime_s *r, const AttitudeOutput_s *a, uint32_t r
     }
     r->feedback.attitude_valid = r->input_attitude_valid;
     r->feedback.installation_confirmed = r->config.installation_confirmed;
+    if (BENCH_ENABLE_HOST_TRACK && r->status.host_track_session &&
+        (!r->input_attitude_valid || reference != r->status.host_target.reference_id))
+        CloseHostTrack(r);
     r->status.attitude_reference_id = reference;
     r->status.attitude_valid_for_control = r->input_attitude_valid;
+}
+
+void DualRuntimeHostTrackFault(DualRuntime_s *r, uint32_t reason)
+{
+    r->status.transport_history |= reason;
+    CloseHostTrack(r);
+    if (r->control.status.mode == DUAL_GIMBAL_AUTO && r->control.status.enabled_mask)
+    {
+        /* A simultaneous mode switch cannot erase an active transport stop. */
+        r->transport_stop_pending = true;
+        DualGimbalInhibit(&r->control, DUAL_FAULT_TRANSPORT);
+    }
 }
 
 void DualRuntimeTransportFault(DualRuntime_s *r, uint32_t reason)
@@ -106,8 +155,8 @@ void DualRuntimeTransportFault(DualRuntime_s *r, uint32_t reason)
     r->status.transport_history |= reason;
     r->transport_stop_pending = true;
     DualRemoteInvalidate(&r->remote);
-    r->vision.loss_latched = !r->config.remote.manual_only;
-    r->vision.target.valid = false;
+    if (BENCH_ENABLE_HOST_TRACK)
+        CloseHostTrack(r);
     DualGimbalInhibit(&r->control, DUAL_FAULT_TRANSPORT);
 }
 
@@ -117,19 +166,27 @@ static bool CenteredOff(const DualRuntime_s *r, uint32_t now)
         now - r->status.remote.received_ms <= r->config.control.remote_timeout_ms && r->control.status.enabled_mask == 0U;
 }
 
-bool DualRuntimeVisionSession(DualRuntime_s *r, const GimbalVisionConfig_s *c, uint32_t now)
+static void UpdateHostTrack(DualRuntime_s *r, uint32_t now)
 {
-    if (r == NULL || c == NULL || r->config.remote.manual_only || !CenteredOff(r, now) || c->reference_id != r->feedback.reference_id)
+    GimbalVisionTarget_s *target = &r->status.host_target;
+    uint32_t timeout = r->config.control.vision_timeout_ms;
+    if (target->valid && now - target->received_ms > timeout)
+        CloseHostTrack(r);
+    if (!r->status.host_track_session)
     {
-        return false;
+        if (CenteredOff(r, now) && r->input_attitude_valid &&
+            now - r->feedback.attitude_ms <= r->config.control.imu_timeout_ms)
+        {
+            r->status.host_track_session = true;
+            *target = (GimbalVisionTarget_s){.reference_id = r->feedback.reference_id};
+            r->host_earliest_ms = now;
+        }
     }
-    if (!GimbalVisionInit(&r->vision, c))
+    else if (now - r->host_earliest_ms > timeout)
     {
-        return false;
+        /* Reject pre-session/backlogged IRQ data, including across tick wrap. */
+        r->host_earliest_ms = now - timeout;
     }
-    r->config.vision = *c;
-    r->status.configuration.vision = *c;
-    return true;
 }
 
 static void MotorFeedback(DualRuntime_s *r, uint32_t now)
@@ -137,9 +194,13 @@ static void MotorFeedback(DualRuntime_s *r, uint32_t now)
     r->feedback.drive_ready_mask = 0U;
     r->status.motor_on_mask = 0U;
     r->status.motor_running_mask = 0U;
-    r->status.motors_confirmed_off = true;
+    r->status.motors_confirmed_off = r->config.control.installed_axes != 0U;
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
+        if (!(r->config.control.installed_axes & (1U << i)))
+        {
+            continue;
+        }
         const DmMitDrive_s *d = &r->drive[i];
         r->status.motors_confirmed_off = r->status.motors_confirmed_off &&
             DmMitDriveAvailable(d, now) && d->state == DM_MIT_READY && !d->feedback.on;
@@ -156,6 +217,11 @@ static void MotorFeedback(DualRuntime_s *r, uint32_t now)
             }
         }
         r->feedback.mechanical_rad[i] = d->mechanical_rad;
+        if (d->have_feedback)
+        {
+            r->feedback.joint_velocity_rad_s[i] = d->feedback.motor_velocity_rad_s *
+                d->config.protocol.direction / d->config.protocol.motor_rad_per_joint_rad;
+        }
         r->feedback.motor_ms[i] = d->feedback.received_ms;
         r->feedback.temperature_c[i] = fmaxf(d->feedback.mos_temperature_c, d->feedback.rotor_temperature_c);
     }
@@ -188,7 +254,10 @@ static void Submit(DualRuntime_s *r, const DmMitFrame_s frames[2], uint8_t mask,
     ++r->status.tx_failures;
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
-        DmMitDriveFault(&r->drive[i], DM_DRIVE_TX);
+        if (r->drive[i].configured)
+        {
+            DmMitDriveFault(&r->drive[i], DM_DRIVE_TX);
+        }
     }
     DualGimbalInhibit(&r->control, DUAL_FAULT_TRANSPORT);
     DmMitFrame_s stop[2];
@@ -212,12 +281,9 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
     LoopStatsObserve(&r->status.timing, now, r->config.control.max_step_ms);
     uint8_t previously_enabled = r->control.status.enabled_mask;
     r->status.remote = DualRemoteTake(&r->remote, now);
+    r->status.remote.axes &= r->config.control.installed_axes;
     if (CenteredOff(r, now) && (!r->tuning_needs_off || TuningOffFresh(r)))
     {
-        if (!r->config.remote.manual_only && r->vision.loss_latched && r->config.vision.reference_id == r->feedback.reference_id)
-        {
-            (void)GimbalVisionInit(&r->vision, &r->config.vision);
-        }
         for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
         {
             (void)DmMitDriveRecoverOff(&r->drive[i], now);
@@ -225,10 +291,10 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
     }
     MotorFeedback(r, now);
     const GimbalVisionTarget_s *target = NULL;
-    if (!r->config.remote.manual_only)
+    if (BENCH_ENABLE_HOST_TRACK && !r->config.remote.manual_only)
     {
-        r->status.vision = GimbalVisionSnapshot(&r->vision, now);
-        target = &r->status.vision;
+        UpdateHostTrack(r, now);
+        target = &r->status.host_target;
     }
     if (r->tuning_needs_off && CenteredOff(r, now) && TuningOffFresh(r))
         r->tuning_needs_off = false;
@@ -281,8 +347,6 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
     r->transport_stop_pending = false;
     r->status.control = r->control.status;
     r->status.dbus = r->remote.decoder.input;
-    r->status.vision_configured = r->vision.configured;
-    r->status.vision_loss_latched = r->vision.loss_latched;
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
         r->status.drive_state[i] = r->drive[i].state;
@@ -319,9 +383,10 @@ bool DualRuntimeTuningStopped(const DualRuntimeStatus_s *s, uint32_t now)
         if (!s->motors_confirmed_off)
             return false;
         for (unsigned i = 0; i < 2U; ++i)
-            if (!s->motor_seen[i] || s->motor[i].on || s->drive_fault[i] ||
+            if ((s->configuration.control.installed_axes & (1U << i)) &&
+                (!s->motor_seen[i] || s->motor[i].on || s->drive_fault[i] ||
                 s->drive_state[i] != DM_MIT_READY ||
-                now - s->motor[i].received_ms > s->configuration.drive[i].feedback_timeout_ms)
+                now - s->motor[i].received_ms > s->configuration.drive[i].feedback_timeout_ms))
                 return false;
     }
     return true;
@@ -330,15 +395,34 @@ bool DualRuntimeApplyGains(DualRuntime_s *r, const float gains[6], uint32_t now)
 {
     if (r == NULL || !DualRuntimeGainsValid(gains) || !DualRuntimeTuningStopped(&r->status, now))
         return false;
-    for (unsigned i = 0; i < 2U; ++i)
+    /* Validate both candidate configurations before modifying a live axis. */
+    YawConfig candidate[GIMBAL_AXES];
+    for (unsigned i = 0; i < GIMBAL_AXES; ++i)
     {
-        GimbalServoConfig_s *c = &r->control.config.axis[i].servo;
-        c->angle_kp_s = gains[i * 3U];
-        c->rate_kp_nm_s = gains[i * 3U + 1U];
-        c->rate_ki_nm = gains[i * 3U + 2U];
-        r->control.servo[i].config = *c;
-        r->config.control.axis[i].servo = *c;
-        r->status.configuration.control.axis[i].servo = *c;
+        candidate[i] = r->control.config.axis[i].lqr;
+        candidate[i].k_position = gains[i * 3U];
+        candidate[i].k_velocity = gains[i * 3U + 1U];
+        candidate[i].k_integral = gains[i * 3U + 2U];
+        if ((r->config.control.installed_axes & (1U << i)) && !yaw_config_valid(&candidate[i]))
+        {
+            return false;
+        }
+    }
+    for (unsigned i = 0; i < GIMBAL_AXES; ++i)
+    {
+        r->control.config.axis[i].lqr = candidate[i];
+        r->config.control.axis[i].lqr = candidate[i];
+        r->status.configuration.control.axis[i].lqr = candidate[i];
+    }
+    if (r->control.yaw.initialized)
+    {
+        (void)yaw_controller_init(&r->control.yaw, &candidate[GIMBAL_YAW]);
+    }
+    if (r->control.pitch.initialized)
+    {
+        GimbalConfig pitch = r->control.pitch.config;
+        pitch.control = candidate[GIMBAL_PITCH];
+        (void)gimbal_controller_init(&r->control.pitch, &pitch);
     }
     DualGimbalInhibit(&r->control, 0U);
     r->tuning_needs_off = true;

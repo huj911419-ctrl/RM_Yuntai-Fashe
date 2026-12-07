@@ -43,6 +43,13 @@ bool GimbalInit(uint32_t now)
 static void TransportFaults(void)
 {
     uint32_t faults = DualPortTakeFaults();
+#if BENCH_ENABLE_HOST_TRACK
+    if (faults == DUAL_PORT_HOST_TRACK || faults == (DUAL_PORT_HOST_TRACK | DUAL_PORT_OVERFLOW))
+    {
+        DualRuntimeHostTrackFault(&runtime, faults);
+        return;
+    }
+#endif
     if (faults)
     {
         DualRuntimeTransportFault(&runtime, faults);
@@ -65,6 +72,10 @@ void GimbalTask(void)
     GimbalImuStatus_s imu;
     GimbalImuGetStatus(&imu);
     DualRuntimeAttitude(&runtime, &imu.attitude, imu.reference_id, imu.valid_for_control);
+#if BENCH_ENABLE_HOST_TRACK
+    for (unsigned budget = 0U; budget < 128U && DualPortPopHostTrack(&byte); ++budget)
+        DualRuntimeHostTrackByte(&runtime, byte.byte, byte.received_ms);
+#endif
     TransportFaults();
     DualRuntimeStep(&runtime, ControlPlatformNowMs());
     /* Queue publication and consumption are short; all control changes stay here. */
@@ -166,10 +177,10 @@ bool GimbalParameterRead(float values[6], uint32_t *revision, bool *pending)
     uint32_t lock = ControlPlatformEnter();
     for (unsigned i = 0; i < 2U; ++i)
     {
-        const GimbalServoConfig_s *c = &published.configuration.control.axis[i].servo;
-        values[i * 3U] = c->angle_kp_s;
-        values[i * 3U + 1U] = c->rate_kp_nm_s;
-        values[i * 3U + 2U] = c->rate_ki_nm;
+        const YawConfig *c = &published.configuration.control.axis[i].lqr;
+        values[i * 3U] = c->k_position;
+        values[i * 3U + 1U] = c->k_velocity;
+        values[i * 3U + 2U] = c->k_integral;
     }
     *revision = gains_revision;
     *pending = gains_pending;

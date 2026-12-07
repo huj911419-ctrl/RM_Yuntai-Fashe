@@ -15,6 +15,7 @@ void DbusDecoderInvalidate(DbusDecoder_s *decoder)
     decoder->count = 0U;
     decoder->synchronized = false;
     decoder->input.valid = false;
+    decoder->input.wheel_valid = false;
 }
 
 static bool Decode(DbusDecoder_s *decoder, uint32_t now)
@@ -41,6 +42,17 @@ static bool Decode(DbusDecoder_s *decoder, uint32_t now)
     for (unsigned i = 0U; i < DBUS_CHANNEL_COUNT; ++i)
     {
         decoder->input.channel[i] = ((float)raw[i] - DBUS_CHANNEL_CENTER) / DBUS_CHANNEL_SPAN;
+    }
+    uint16_t raw_wheel = (uint16_t)(b[16] | ((uint16_t)b[17] << 8));
+    if (raw_wheel >= DBUS_CHANNEL_MIN && raw_wheel <= DBUS_CHANNEL_MAX)
+    {
+        decoder->input.wheel = ((float)raw_wheel - DBUS_CHANNEL_CENTER) / DBUS_CHANNEL_SPAN;
+        decoder->input.wheel_valid = true;
+    }
+    else
+    {
+        decoder->input.wheel = 0.0f;
+        decoder->input.wheel_valid = false;
     }
     decoder->input.s1 = s1;
     decoder->input.s2 = s2;

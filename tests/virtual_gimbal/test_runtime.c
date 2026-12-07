@@ -130,7 +130,7 @@ static void CompositionContracts(void)
     assert(!DualRuntimeInit(&r, &c, FailSecond, &calls, 0U));
     assert(!r.status.output_gate);
     c = VirtualRuntimeConfig();
-    c.control.axis[0].servo.torque_limit_nm = c.drive[0].protocol.joint_torque_limit_nm + 1.0f;
+    c.control.axis[0].lqr.torque_limit_nm = c.drive[0].protocol.joint_torque_limit_nm + 1.0f;
     assert(!DualRuntimeInit(&r, &c, FailSecond, &calls, 0U));
 }
 
@@ -205,6 +205,24 @@ static void StopAndReference(void)
     }
 }
 
+static void EncoderVelocity(void)
+{
+    DualRuntime_s r;
+    DualRuntimeConfig_s c = VirtualRuntimeConfig();
+    c.output_enabled = false;
+    c.drive[GIMBAL_PITCH].protocol.direction = -1;
+    c.drive[GIMBAL_PITCH].protocol.motor_rad_per_joint_rad = 2.0f;
+    unsigned calls = 0;
+    assert(DualRuntimeInit(&r, &c, FailSecond, &calls, 0));
+    DmMitFrame_s frame = Feedback(&r.drive[GIMBAL_PITCH], 0);
+    frame.data[3] = 0xBF; /* Positive shaft speed on a reversed 2:1 drive. */
+    DualRuntimeCan(&r, &frame, 2U, 2U);
+    DualRuntimeStep(&r, 2U);
+    float shaft_rate = r.drive[GIMBAL_PITCH].feedback.motor_velocity_rad_s;
+    assert(shaft_rate > 10.0f && r.feedback.joint_velocity_rad_s[GIMBAL_PITCH] == -0.5f * shaft_rate);
+    assert(calls == 0);
+}
+
 static void TuningContracts(void)
 {
     DualRuntime_s r;DualRuntimeConfig_s c=VirtualRuntimeConfig();unsigned calls=0;
@@ -215,7 +233,13 @@ static void TuningContracts(void)
     r.control.status.fault|=DUAL_FAULT_TRANSPORT;
     uint32_t faults=r.control.status.fault;
     float gains[6]={2,0.1f,0.01f,3,0.2f,0};
+    float unstable[6] = {3.0f, 0.1f, 0.0f, 1.0f, 0.01f, 1000.0f};
+    float old_position = r.control.yaw.config.k_position;
+    assert(!DualRuntimeApplyGains(&r, unstable, 100));
+    assert(r.control.yaw.config.k_position == old_position && !r.tuning_needs_off);
     assert(DualRuntimeApplyGains(&r,gains,100));
+    assert(r.control.yaw.config.k_position == gains[0]);
+    assert(r.control.pitch.core.config.k_velocity == gains[4]);
     assert(r.control.status.fault==faults && !r.status.configuration_valid && !r.status.output_gate && !r.control.configured);
     assert(!r.config.installation_confirmed && !r.config.control.hardware_confirmed && !r.config.output_enabled);
     assert(r.control.status.needs_off && r.tuning_needs_off && calls==0);
@@ -234,6 +258,7 @@ int main(void)
     TuningContracts();
     DriverContracts();
     CompositionContracts();
+    EncoderVelocity();
     StopAndReference();
     return 0;
 }

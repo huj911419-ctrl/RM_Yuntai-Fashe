@@ -1,3 +1,2 @@
-# Default gimbal image: real dual task integration, hardware CAN output compiled out.
-override ROBOT := gimbal_observe
+override ROBOT := gimbal_dual
 include Makefile

@@ -1,6 +1,17 @@
 #include "dual_gimbal.h"
+#include "gimbal_coordinates.h"
+#include <float.h>
 #include <math.h>
 #include <string.h>
+
+static void ResetAxis(DualGimbal_s *g, unsigned axis)
+{
+    if (axis == GIMBAL_PITCH)
+        gimbal_controller_reset(&g->pitch);
+    else
+        yaw_controller_reset(&g->yaw);
+    memset(&g->status.axis[axis], 0, sizeof(g->status.axis[axis]));
+}
 
 static void Stop(DualGimbal_s *g, uint32_t fault)
 {
@@ -10,8 +21,7 @@ static void Stop(DualGimbal_s *g, uint32_t fault)
     g->off_seen = false;
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
-        GimbalServoReset(&g->servo[i]);
-        memset(&g->status.axis[i], 0, sizeof(g->status.axis[i]));
+        ResetAxis(g, i);
         g->status.reference[i].rate_rad_s = 0.0f;
         g->status.reference[i].acceleration_rad_s2 = 0.0f;
     }
@@ -33,9 +43,9 @@ void DualGimbalAwaitDrives(DualGimbal_s *g, const DualGimbalFeedback_s *f)
     }
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
-        GimbalTrajectoryCapture(&g->status.reference[i], f->angle_rad[i]);
-        GimbalServoReset(&g->servo[i]);
-        g->status.axis[i] = g->servo[i].output;
+        if (g->config.installed_axes & (1U << i))
+            GimbalTrajectoryCapture(&g->status.reference[i], f->angle_rad[i]);
+        ResetAxis(g, i);
     }
 }
 
@@ -58,13 +68,26 @@ bool DualGimbalInit(DualGimbal_s *g, const DualGimbalConfig_s *c)
         c->imu_timeout_ms >= c->max_step_ms && c->imu_timeout_ms <= 1000U &&
         c->motor_timeout_ms >= c->max_step_ms && c->motor_timeout_ms <= 1000U &&
         c->vision_timeout_ms >= c->max_step_ms && c->vision_timeout_ms <= 1000U &&
-        c->axis[GIMBAL_PITCH].limit_enabled;
+        c->installed_axes != 0U && c->installed_axes <= GIMBAL_BOTH_AXES;
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
+        if (!(c->installed_axes & (1U << i)))
+            continue;
         const DualGimbalAxisConfig_s *a = &c->axis[i];
-        valid = GimbalServoInit(&g->servo[i], &a->servo) && valid;
+        if (i == GIMBAL_PITCH)
+        {
+            GimbalConfig pitch = {.control = a->lqr, .pitch_enabled = true,
+                .gravity_cos_nm = a->gravity_cos_nm, .gravity_sin_nm = a->gravity_sin_nm,
+                .joint_min_rad = a->mechanical_min_rad, .joint_max_rad = a->mechanical_max_rad,
+                .joint_margin_rad = a->soft_margin_rad};
+            valid = gimbal_controller_init(&g->pitch, &pitch) && a->limit_enabled && valid;
+        }
+        else
+        {
+            valid = yaw_controller_init(&g->yaw, &a->lqr) && valid;
+        }
         valid = valid && GimbalTrajectoryConfigValid(&a->trajectory) &&
-            a->trajectory.max_rate_rad_s <= a->servo.rate_limit_rad_s &&
+            a->trajectory.max_rate_rad_s <= a->lqr.velocity_limit_rad_s &&
             isfinite(a->maximum_measured_rate_rad_s) && a->maximum_measured_rate_rad_s > 0.0f &&
             isfinite(a->maximum_temperature_c) && a->maximum_temperature_c > 0.0f &&
             isfinite(a->maximum_tracking_error_rad) && a->maximum_tracking_error_rad > 0.0f &&
@@ -126,21 +149,24 @@ static uint32_t FeedbackFault(const DualGimbal_s *g, const DualGimbalFeedback_s 
     }
     uint32_t fault = !f->attitude_valid || !f->installation_confirmed ||
         now - f->attitude_ms > g->config.imu_timeout_ms ? DUAL_FAULT_IMU : 0U;
-    if (f->drive_ready_mask != GIMBAL_BOTH_AXES)
+    if ((f->drive_ready_mask & g->config.installed_axes) != g->config.installed_axes)
     {
         fault |= DUAL_FAULT_MOTOR;
     }
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
+        if (!(g->config.installed_axes & (1U << i)))
+            continue;
         const DualGimbalAxisConfig_s *a = &g->config.axis[i];
         if (!isfinite(f->angle_rad[i]) || !isfinite(f->rate_rad_s[i]) ||
-            !isfinite(f->mechanical_rad[i]) || !isfinite(f->temperature_c[i]))
+            !isfinite(f->mechanical_rad[i]) || !isfinite(f->joint_velocity_rad_s[i]) || !isfinite(f->temperature_c[i]))
         {
             fault |= DUAL_FAULT_DATA;
         }
         if (now - f->motor_ms[i] > g->config.motor_timeout_ms ||
             f->temperature_c[i] >= a->maximum_temperature_c ||
-            fabsf(f->rate_rad_s[i]) > a->maximum_measured_rate_rad_s)
+            fabsf(f->rate_rad_s[i]) > a->maximum_measured_rate_rad_s ||
+            fabsf(f->joint_velocity_rad_s[i]) > a->maximum_measured_rate_rad_s)
         {
             fault |= DUAL_FAULT_MOTOR;
         }
@@ -176,68 +202,132 @@ static bool VisionValid(const DualGimbal_s *g, const GimbalVisionTarget_s *v,
     return true;
 }
 
-static bool AxisStep(DualGimbal_s *g, unsigned i, const DualGimbalRequest_s *r,
-                      const GimbalVisionTarget_s *v, const DualGimbalFeedback_s *f, float dt)
+static uint32_t AxisStep(DualGimbal_s *g, unsigned i, const DualGimbalRequest_s *r,
+                         const GimbalVisionTarget_s *v, const DualGimbalFeedback_s *f, float dt)
 {
-    if (!(r->axes & (1U << i)))
-    {
-        GimbalTrajectoryCapture(&g->status.reference[i], f->angle_rad[i]);
-        GimbalServoReset(&g->servo[i]);
-        g->status.axis[i] = g->servo[i].output;
-        return true;
-    }
     const DualGimbalAxisConfig_s *a = &g->config.axis[i];
     GimbalTrajectory_s *t = &g->status.reference[i];
     bool is_auto = r->mode == DUAL_GIMBAL_AUTO;
     bool velocity = is_auto && g->config.velocity_feedforward && (v->rate_valid_mask & (1U << i));
     bool acceleration = is_auto && g->config.acceleration_feedforward && (v->acceleration_valid_mask & (1U << i));
-    bool ok = is_auto ? GimbalTrajectoryTrack(t, &a->trajectory, v->angle_rad[i], velocity ? v->rate_rad_s[i] : 0.0f, dt) :
-                       GimbalTrajectoryManual(t, &a->trajectory, r->rate_rad_s[i], f->angle_rad[i], dt);
+    bool ok;
+    if (is_auto)
+    {
+        double target = v->angle_rad[i];
+        if (i == GIMBAL_YAW)
+        {
+            float near;
+            if (fabs(target) > FLT_MAX || fabs(f->angle_rad[i]) > FLT_MAX ||
+                !gimbal_angle_near((float)target, (float)f->angle_rad[i], &near))
+                return DUAL_FAULT_DATA;
+            target = near;
+        }
+        ok = GimbalTrajectoryTrack(t, &a->trajectory, target, velocity ? v->rate_rad_s[i] : 0.0f, dt);
+    }
+    else
+    {
+        ok = GimbalTrajectoryManual(t, &a->trajectory, r->rate_rad_s[i], f->angle_rad[i], dt);
+    }
     if (!ok)
     {
-        return false;
+        return DUAL_FAULT_DATA;
     }
-    float lower = -a->servo.torque_limit_nm;
-    float upper = a->servo.torque_limit_nm;
+    float lower = -a->lqr.torque_limit_nm;
+    float upper = a->lqr.torque_limit_nm;
+    YawFeedback feedback = {
+        .position_rad = (float)f->angle_rad[i], .velocity_rad_s = f->rate_rad_s[i],
+        .age_s = (g->last_ms - f->attitude_ms) / 1000.0f, .valid = true,
+        .applied_torque_nm = g->status.axis[i].torque_nm, .applied_torque_valid = true
+    };
+    float reference_rate = g->config.velocity_feedforward ? t->rate_rad_s : 0.0f;
     if (a->limit_enabled)
     {
-        /* Convert joint-relative room to a local inertial target envelope;
-         * never use IMU Pitch as the mechanical encoder limit. */
-        double minimum = f->angle_rad[i] + a->mechanical_min_rad + a->soft_margin_rad - f->mechanical_rad[i];
-        double maximum = f->angle_rad[i] + a->mechanical_max_rad - a->soft_margin_rad - f->mechanical_rad[i];
+        float low = a->mechanical_min_rad + a->soft_margin_rad;
+        float high = a->mechanical_max_rad - a->soft_margin_rad;
+        if (i == GIMBAL_PITCH && !gimbal_joint_reference_bounds(&g->pitch.config, &low, &high))
+            return DUAL_FAULT_DATA;
+
+        /* Project the encoder inset into the IMU frame. Round the endpoints
+         * inward in the same float coordinates consumed by the controller. */
+        double offset = (double)feedback.position_rad - f->mechanical_rad[i];
+        double min_angle = offset + low;
+        double max_angle = offset + high;
+        float minimum = (float)min_angle;
+        float maximum = (float)max_angle;
+        if (minimum < min_angle) minimum = nextafterf(minimum, INFINITY);
+        if (maximum > max_angle) maximum = nextafterf(maximum, -INFINITY);
+        if (minimum > maximum)
+            return DUAL_FAULT_DATA;
         if (t->angle_rad < minimum || t->angle_rad > maximum)
         {
             t->angle_rad = fmin(maximum, fmax(minimum, t->angle_rad));
             t->rate_rad_s = 0.0f;
             t->acceleration_rad_s2 = 0.0f;
+            reference_rate = 0.0f;
         }
-        if (f->mechanical_rad[i] <= a->mechanical_min_rad + a->soft_margin_rad)
+        /* A fixed joint boundary moves in the inertial frame with the base.
+         * Limit the projected reference velocity in that same joint frame. */
+        double base_rate = (double)feedback.velocity_rad_s - f->joint_velocity_rad_s[i];
+        if (t->angle_rad <= minimum && reference_rate < base_rate)
         {
-            lower = 0.0f;
+            reference_rate = (float)base_rate;
+            if (reference_rate < base_rate) reference_rate = nextafterf(reference_rate, INFINITY);
         }
-        if (f->mechanical_rad[i] >= a->mechanical_max_rad - a->soft_margin_rad)
+        if (t->angle_rad >= maximum && reference_rate > base_rate)
         {
-            upper = 0.0f;
+            reference_rate = (float)base_rate;
+            if (reference_rate > base_rate) reference_rate = nextafterf(reference_rate, -INFINITY);
         }
+        if (f->mechanical_rad[i] <= low) lower = 0.0f;
+        if (f->mechanical_rad[i] >= high) upper = 0.0f;
     }
-    GimbalServoInput_s input =
-    {
-        .target_rad = t->angle_rad, .measured_rad = f->angle_rad[i],
-        .measured_rate_rad_s = f->rate_rad_s[i], .reference_rate_rad_s = t->rate_rad_s,
-        .reference_accel_rad_s2 = acceleration ? v->acceleration_rad_s2[i] : t->acceleration_rad_s2,
-        .gravity_angle_rad = (float)f->angle_rad[i], .minimum_torque_nm = lower,
-        .maximum_torque_nm = upper, .dt_s = dt,
-        .velocity_feedforward = g->config.velocity_feedforward,
-        /* The planner derivative is locally timed and bounded even when the
-         * existing vision packet provides no acceleration field. */
-        .acceleration_feedforward = g->config.acceleration_feedforward
+    YawReference reference = {
+        .position_rad = (float)t->angle_rad,
+        .velocity_rad_s = reference_rate,
+        .acceleration_rad_s2 = g->config.acceleration_feedforward ?
+            (acceleration ? v->acceleration_rad_s2[i] : t->acceleration_rad_s2) : 0.0f,
+        .valid = true /* The trajectory reference was generated this cycle. */
     };
-    if (!GimbalServoStep(&g->servo[i], &input))
+    YawStatus status;
+    YawOutput output;
+    float gravity = 0.0f;
+    if (i == GIMBAL_YAW)
+        status = yaw_controller_step(&g->yaw, &feedback, &reference, dt, &output);
+    else
     {
-        return false;
+        GimbalPose pose = {.joint_position_rad = f->mechanical_rad[i],
+            .joint_velocity_rad_s = f->joint_velocity_rad_s[i], .gravity_angle_rad = feedback.position_rad,
+            .age_s = fmaxf(feedback.age_s, (g->last_ms - f->motor_ms[i]) / 1000.0f), .valid = true};
+        GimbalOutput pitch;
+        status = gimbal_controller_step(&g->pitch, &feedback, &reference, &pose, dt, &pitch);
+        output = pitch.control;
+        gravity = pitch.gravity_feedforward_nm;
     }
-    g->status.axis[i] = g->servo[i].output;
-    return true;
+    switch (status)
+    {
+        case YAW_WARMUP: /* Valid first sample; the core returns exact zero torque. */
+        case YAW_OK: break;
+        case YAW_BAD_TIMING: return DUAL_FAULT_TIMING;
+        case YAW_POSITION_LIMIT: return DUAL_FAULT_LIMIT;
+        case YAW_VELOCITY_LIMIT: return DUAL_FAULT_MOTOR;
+        case YAW_TRACKING_LIMIT: return DUAL_FAULT_TRACKING;
+        default: return DUAL_FAULT_DATA;
+    }
+
+    float torque = fminf(upper, fmaxf(lower, output.torque_nm));
+    /* A directional limit replaces the core's command with zero. Reset its
+     * integral, observer and slew history so release starts from that zero. */
+    if (torque != output.torque_nm)
+        ResetAxis(g, i);
+    g->status.axis[i] = (GimbalServoOutput_s){
+        .error_rad = output.position_error_rad, .target_rate_rad_s = reference.velocity_rad_s,
+        .filtered_rate_rad_s = reference.velocity_rad_s - output.velocity_error_rad_s,
+        .integral_nm = output.integral_nm, .feedback_nm = output.feedback_nm,
+        .gravity_nm = gravity, .inertia_nm = status == YAW_OK ? a->lqr.inertia_kg_m2 * reference.acceleration_rad_s2 : 0.0f,
+        .torque_nm = torque, .saturated = torque != output.torque_nm ||
+            (output.flags & (YAW_TORQUE_LIMITED | YAW_SLEW_LIMITED)) != 0U
+    };
+    return 0U;
 }
 
 bool DualGimbalStep(DualGimbal_s *g, const DualGimbalRequest_s *r,
@@ -258,7 +348,7 @@ bool DualGimbalStep(DualGimbal_s *g, const DualGimbalRequest_s *r,
         return false;
     }
     uint32_t fault = FeedbackFault(g, f, now);
-    if (r == NULL || !r->valid || r->axes == 0U || r->axes > GIMBAL_BOTH_AXES ||
+    if (r == NULL || !r->valid || r->axes == 0U || (r->axes & ~g->config.installed_axes) != 0U ||
         (unsigned)r->mode > DUAL_GIMBAL_AUTO || now - r->received_ms > g->config.remote_timeout_ms)
     {
         Stop(g, fault | DUAL_FAULT_REMOTE);
@@ -267,6 +357,8 @@ bool DualGimbalStep(DualGimbal_s *g, const DualGimbalRequest_s *r,
     bool centered = r->centered;
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
+        if (!(g->config.installed_axes & (1U << i)))
+            continue;
         centered = centered && r->rate_rad_s[i] == 0.0f;
         if (!isfinite(r->rate_rad_s[i]) || fabsf(r->rate_rad_s[i]) > g->config.axis[i].trajectory.max_rate_rad_s)
         {
@@ -325,27 +417,25 @@ bool DualGimbalStep(DualGimbal_s *g, const DualGimbalRequest_s *r,
         }
         g->off_seen = false;
         g->reference_id = f->reference_id;
-        for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
-        {
-            GimbalTrajectoryCapture(&g->status.reference[i], f->angle_rad[i]);
-            GimbalServoReset(&g->servo[i]);
-            g->status.axis[i] = g->servo[i].output;
-        }
+        DualGimbalAwaitDrives(g, f);
         g->status.enabled_mask = r->axes;
         /* Entry cycle has no historical integral/target; capture before moving. */
         return true;
     }
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
+        if (!(r->axes & (1U << i)))
+            continue;
         double error = g->status.reference[i].angle_rad - f->angle_rad[i];
-        if ((r->axes & (1U << i)) && (!isfinite(error) || fabs(error) > g->config.axis[i].maximum_tracking_error_rad))
+        if (!isfinite(error) || fabs(error) > g->config.axis[i].maximum_tracking_error_rad)
         {
             Stop(g, DUAL_FAULT_TRACKING);
             return false;
         }
-        if (!AxisStep(g, i, r, v, f, (float)elapsed * 0.001f))
+        uint32_t axis_fault = AxisStep(g, i, r, v, f, (float)elapsed / 1000.0f);
+        if (axis_fault != 0U)
         {
-            Stop(g, DUAL_FAULT_DATA);
+            Stop(g, axis_fault);
             return false;
         }
     }

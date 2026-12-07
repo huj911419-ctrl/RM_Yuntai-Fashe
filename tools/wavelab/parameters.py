@@ -27,12 +27,11 @@ FIELDS = {
     "gimbal": [(f"{axis}.{name}", unit, low, high)
                for axis in ("yaw", "pitch")
                for name, unit, low, high in (
-                   ("angle_kp_s", "1/s", 0., 10000.),
-                   ("rate_kp_nm_s", "N·m·s/rad", 0., 10000.),
-                   ("rate_ki_nm", "N·m/rad", 0., 10000.))],
+                   ("k_position", "N·m/rad", 0., 10000.),
+                   ("k_velocity", "N·m·s/rad", 0., 10000.),
+                   ("k_integral", "N·m/(rad·s)", 0., 10000.))],
 }
-PROFILES = {"friction_bench": "friction", "gimbal_observe": "gimbal",
-            "gimbal_controlled": "gimbal"}
+PROFILES = {"friction_bench": "friction", "gimbal_dual": "gimbal"}
 
 
 class ProtocolError(ValueError):
@@ -80,7 +79,7 @@ def candidate_bits(profile, values):
     for value, (name, _, low, high) in zip(values_of(bits), fields):
         if value < low or (high is not None and value > high):
             raise ProtocolError(f"{name} 超出协议数值范围；这不是实机安全范围")
-        if profile == "gimbal" and not name.endswith("rate_ki_nm") and value <= 0:
+        if profile == "gimbal" and not name.endswith(".k_integral") and value <= 0:
             raise ProtocolError(f"{name} 必须大于零")
     return bits
 
@@ -275,7 +274,8 @@ class ParameterClient:
         self.uid = found_uid
         self._write("param info")
         info = fields_of(self._until("PARAM INFO"), "PARAM INFO")
-        if info.get("schema") != "1" or info.get("profile") != self.profile or \
+        expected_profile = "gimbal_lqr" if self.profile == "gimbal" else self.profile
+        if info.get("schema") != "1" or info.get("profile") != expected_profile or \
                 uint(info.get("count")) != len(FIELDS[self.profile]) or info.get("storage") != "RAM":
             raise ProtocolError("参数协议/字段数量/存储类型不匹配")
         return info

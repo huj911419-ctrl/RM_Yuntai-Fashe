@@ -254,23 +254,19 @@ C_INCLUDES =  \
 -Imodule/super_cap
 
 
-# ---- Active applications: friction_bench, gimbal_observe, gimbal_controlled ----
+# ---- Active applications: friction_bench, gimbal_dual ----
 # Define the robot-type macro and append that robot's sources (dir name matches ROBOT).
 # The selected application supplies its own robot entry and task initialization.
 ifeq ($(ROBOT),friction_bench)
 # Match the dedicated friction entry by default; isolated builds may override.
 BENCH_DEFINES ?= -DBENCH_ENABLE_VOFA=1 -DBENCH_ENABLE_RTT_COMMAND=0
 include application/friction_bench/build.mk
-else ifeq ($(ROBOT),gimbal_observe)
-ROBOT_APP_DIR = application/gimbal_dual
-C_DEFS += -DGIMBAL_CONTROLLED_BUILD=0 -DROBOT_GIMBAL_OBSERVE
-include application/gimbal_dual/build.mk
-else ifeq ($(ROBOT),gimbal_controlled)
+else ifeq ($(ROBOT),gimbal_dual)
 ROBOT_APP_DIR = application/gimbal_dual
 C_DEFS += -DGIMBAL_CONTROLLED_BUILD=1
 include application/gimbal_dual/build.mk
 else
-$(error Unknown ROBOT '$(ROBOT)'. Use friction_bench, gimbal_observe or gimbal_controlled)
+$(error Unknown ROBOT '$(ROBOT)'. Use friction_bench or gimbal_dual)
 endif
 C_SOURCES += $(ROBOT_APP_DIR)/robot.c $(ROBOT_APP_DIR)/robot_task.c
 BUILD_MAKEFILES := $(MAKEFILE_LIST)

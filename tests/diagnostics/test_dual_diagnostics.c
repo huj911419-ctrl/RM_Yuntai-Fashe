@@ -145,7 +145,7 @@ int main(void)
     assert(used == 0U);
     return 0;
 #endif
-    assert(strstr(output, "profile=gimbal_observe"));
+    assert(strstr(output, "profile=gimbal_dual"));
     assert(strstr(output, "GIMBAL_ONLY") && strstr(output, "friction=SEPARATE_FIRMWARE"));
     Query("stream off");
     const unsigned snapshots_before_replay = control_snapshot_reads;
@@ -197,7 +197,7 @@ int main(void)
     Query("record 4294967296");
     assert(strstr(output, "unknown command"));
     Query("check");
-    assert(strstr(output, "OUTPUT_BUILD") && strstr(output, "UNCOMMISSIONED") && strstr(output, "IMU_MOUNT"));
+    assert(strstr(output, "OUTPUT_PERMISSION") && strstr(output, "UNCOMMISSIONED") && strstr(output, "IMU_MOUNT"));
     assert(strstr(output, "end gimbal check complete=1"));
     Query("motors");
     assert(strstr(output, "esc=0xffff") && strstr(output, "master=0xffff"));
@@ -334,7 +334,7 @@ int main(void)
     ++session;
     used = 0U;
     Drain();
-    assert(strstr(output, "profile=gimbal_observe"));
+    assert(strstr(output, "profile=gimbal_dual"));
     puts("PASS: independent gimbal USB diagnosis, truthful stale/unconfigured states, bounded output, no control mutation");
     return 0;
 }

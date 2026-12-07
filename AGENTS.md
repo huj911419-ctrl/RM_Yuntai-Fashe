@@ -12,6 +12,7 @@
 - BMI088 使用 SPI2 的独立 IMU 任务和 `module/imu_pipeline`；六轴 IMU 的 Yaw 会漂移，不能当绝对航向。实际 Pitch 姿态来源取决于传感器安装，必须验证。
 - 用户计划按 `/home/hjj/Development/Embedded/damiao_pure - 副本` 的云台 IMU 方式安装，板卡随 Pitch 平台运动。参考工程 Pitch=X、Roll=Y，与本项目 Roll=X、Pitch=Y 不同；研究见 `docs/gimbal/imu-mount-reference.md`。候选轴映射不等于实物确认，不得照搬其 GM6020 参数或直接开启安装/输出许可。
 - 三摩擦轮由 `application/friction_bench` 独立组织三个 DJI 电机速度 PI、遥控、参数与诊断；不能把速度就绪等同发射许可。
+- 用户于 2026-12-03 明确授权在 `friction_bench` 临时接入 Pitch DM4310（CAN2 `ESC_ID=0x04`、`MASTER_ID=0x54`，1:1 直驱），复用 `module/gimbal_trajectory`、`module/gimbal_lqr_eso`、`module/dm_mit` / `dm_mit_drive`，由 DT7 右摇杆上下（`CH1`）速度控制枪管俯仰指向（`BENCH_ENABLE_FRICTION_PITCH=1`）。首版 `pitch_aim_config.h` 默认 `PITCH_AIM_ENABLE_OUTPUT=0` 且机械限位为 `0..0` 占位，仅允许通过 USB `pitch status` 只读实测零点与上下限位后再开启输出；不修改 `gimbal_dual`、`feeder_bench` 或现有摩擦轮按键。
 - 用户于 2026-11-24 将拨弹盘电机从 DJI M3508 改为 **4310**；“4310”是用户给出的型号信息，厂商、具体版本和接口尚未确认。该机构已有独立主机控制/虚拟负载与离线许可核心，见 `docs/feeder/offline-control.md`；硬件计划见 `docs/feeder/hardware-plan.md`。不得套用旧选型或摩擦轮参数，也不因选型而新增正式构建目标或默认启动拨弹。各机构先独立验证，最后再联合。
 - 云台和摩擦轮先独立开发、编译、调试和记录 USB 日志，最后再联合；用户未明确启动联合阶段前，不合并运行入口、控制命令或总线所有权。原生 USB CDC 用于分项排障和留证，云台查询不能使能、清故障、标定或绕过输出门槛。
 - `application/` 负责业务/任务；`module/` 负责算法/协议；`bsp/` 负责硬件适配；`Core/`、`Drivers/`、`Middlewares/` 是 STM32 基础环境。算法和协议核心不得依赖 HAL 或具体 UART/CAN 实例。

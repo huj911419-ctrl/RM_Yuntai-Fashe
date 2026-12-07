@@ -123,7 +123,7 @@ static void ArmRun(void)
 static void TestGearChanges(void)
 {
     const uint8_t switches[3] = {2U, 3U, 1U};
-    const float targets[2][3] = {{1000, 2000, 3000}, {5000, 6000, 7000}};
+    const float targets[2][3] = {{2500, 3000, 3500}, {4000, 4500, 5000}};
     unsigned applies_before = tuning_applies;
     uint32_t epoch = Snapshot().source_epoch;
     for (unsigned group = 0U; group < 2U; ++group)
@@ -144,7 +144,7 @@ static void TestGearChanges(void)
             }
         }
     }
-    /* Settle the reference at 7000 using fresh input, then test a downshift.
+    /* Settle the reference at 5000 using fresh input, then test a downshift.
      * Fake feedback stays zero: this checks command/ramp behavior, not ready. */
     for (unsigned i = 0U; i < 450U; ++i)
     {
@@ -152,7 +152,7 @@ static void TestGearChanges(void)
     }
     unsigned slot = physical_slot[0];
     float reference = Snapshot().status.reference_rpm[slot];
-    assert(reference == 7000.0f);
+    assert(reference == 5000.0f);
     FrictionRemoteBenchStatus_s before, after;
     FrictionRemoteBenchGetStatus(&before);
     Frame(2U, 2U, 1024U);
@@ -164,6 +164,43 @@ static void TestGearChanges(void)
     assert(tuning_applies == applies_before); /* No PID reinitialization on gears. */
     Frame(1U, 1U, 1684U);
     assert(Snapshot().status.enabled_mask == 0U && Snapshot().status.reference_rpm[slot] == 0.0f);
+    ArmRun();
+}
+static void TestObserverTransientGlitchTolerance(void)
+{
+    Frame(1U, 2U, 1684U);
+    FrictionRemoteBenchStatus_s rc;
+    FrictionRemoteBenchGetStatus(&rc);
+    assert(rc.observed_online && rc.observed_input.valid && rc.observed_input.channel[1] > 0.5f);
+    uint32_t valid_ms = rc.observed_input.received_ms;
+
+    /* Transient UART error invalidates remote producer, keeps observer online with zeroed sticks. */
+    faults = FRICTION_RC_UART_ERROR;
+    Tick();
+    FrictionRemoteBenchGetStatus(&rc);
+    assert(!rc.remote.online);
+    assert(rc.observed_online && rc.observed_input.valid);
+    assert(rc.observed_input.channel[1] == 0.0f && !rc.observed_input.wheel_valid);
+
+    /* Fresh valid frame 20 ms later restores live stick observation before timeout expires. */
+    Advance(12U);
+    Frame(1U, 2U, 1684U);
+    FrictionRemoteBenchGetStatus(&rc);
+    assert(rc.observed_online && rc.observed_input.valid && rc.observed_input.channel[1] > 0.5f);
+    valid_ms = rc.observed_input.received_ms;
+
+    /* Without recovery before FRICTION_REMOTE_TIMEOUT_MS, observer drops offline at > 100 ms. */
+    faults = FRICTION_RC_UART_ERROR;
+    Tick();
+    while (clock_ms - valid_ms < FRICTION_REMOTE_TIMEOUT_MS)
+    {
+        Tick();
+    }
+    FrictionRemoteBenchGetStatus(&rc);
+    assert(rc.observed_online && rc.observed_input.valid && rc.observed_input.channel[1] == 0.0f);
+    Tick();
+    FrictionRemoteBenchGetStatus(&rc);
+    assert(!rc.observed_online && !rc.observed_input.valid && !rc.observed_input.wheel_valid);
     ArmRun();
 }
 int main(int argc, char **argv)
@@ -220,7 +257,7 @@ int main(int argc, char **argv)
     ArmRun();
     for (unsigned i = 0U; i < 3U; ++i)
     {
-        assert(Snapshot().status.requested_rpm[i] == ((BENCH_FRICTION_MASK & (1U << i)) ? 2000.0f : 0.0f));
+        assert(Snapshot().status.requested_rpm[i] == ((BENCH_FRICTION_MASK & (1U << i)) ? 3000.0f : 0.0f));
     }
     TestGearChanges();
     assert(FrictionUsbExecute("set 7 500 500 500", clock_ms) ==
@@ -252,6 +289,11 @@ int main(int argc, char **argv)
     ArmRun();
     assert(FrictionSelectSource(FRICTION_SOURCE_USB) == FRICTION_SUBMIT_ACCEPTED);
     Tick();
+    {
+        FrictionRemoteBenchStatus_s rc;
+        FrictionRemoteBenchGetStatus(&rc);
+        assert(!rc.remote.online && rc.observed_online && rc.observed_input.valid);
+    }
     Frame(1U, 2U, 1024U);
     assert(FrictionUsbExecute("off", clock_ms) == FRICTION_USB_QUEUED);
     Tick();
@@ -302,6 +344,7 @@ int main(int argc, char **argv)
     clock_ms += 0x80000000U; /* Long inactive interval, beyond signed half-range. */
     Tick();
     ArmRun();
-    puts("PASS: real wheel task + remote producer, receive-time timeout, USB OFF/authority races, source switching, driver fault rearm, old/batched inputs, fixed wheel mask");
+    TestObserverTransientGlitchTolerance();
+    puts("PASS: real wheel task + remote producer, receive-time timeout, USB OFF/authority races, source switching, driver fault rearm, old/batched inputs, observer transient glitch tolerance, fixed wheel mask");
     return 0;
 }

@@ -9,6 +9,7 @@ typedef struct
 {
     FrictionRemoteStatus_s remote;
     FrictionRcPortStats_s port;
+    DbusInput_s observed_input; /* Latest valid DBUS frame, immune to friction source-switch handoff. */
     uint32_t sample_ms;
     uint32_t accepted_frames;
     uint32_t gear_changed_ms; /* Original receive time of latest selection change. */
@@ -16,6 +17,7 @@ typedef struct
     uint8_t previous_gear;    /* Latest transition's old selection, 0=STOP. */
     Friction_Submit_Result_e last_submit;
     bool initialized;
+    bool observed_online;       /* True while observed DBUS frames stay within FRICTION_REMOTE_TIMEOUT_MS; transient glitches zero sticks. */
 } FrictionRemoteBenchStatus_s;
 
 /** Friction-only composition. Init before tasks; Poll from sole motor task,

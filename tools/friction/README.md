@@ -39,3 +39,21 @@ python3 tools/offline/measurement_report.py --output build/measurement-example
 ## 离线试验与模型拟合
 
 `python3 tools/friction/run_virtual_trials.py --output build/my-virtual-trials` 运行正式控制代码的假设三轮模型，输出性能/故障报告和合成拟合数据；没有串口或电机 IO。`identify_model.py` 校验独立文件的时间/单位/激励，拟合动力学比值但不改参数。硬件元数据示例确认位默认 false。流程、指标和未验证范围见 [试验说明](../../docs/friction-trials.md)。
+
+## 换轮/换电调蓝牙半自动标定 (`wheel_tuner.py`)
+
+默认通过 `JDY-31-SPP` 蓝牙（`20:26:41:ED:CC:57` Ch1）连接，也支持 `--port /dev/ttyACM0` 走 USB CDC；仅用空载受控激励标定速度环 `Kp/Ki`，并将每套摩擦轮/电调保存为 `tools/friction/profiles/<name>.json` 档案：
+
+```bash
+# 查看已保存档案
+python3 tools/friction/wheel_tuner.py profiles list
+
+# 仅体检指定轮（在线/温度/CAN，加 --spin-check 做 600 RPM 方向检测）
+python3 tools/friction/wheel_tuner.py check --wheels 1,2 --spin-check
+
+# 对换过的轮子执行 4 阶段标定并保存档案（方向检查 -> 惯量辨识 -> Kp/Ki 寻优与 5000 RPM 复测 -> 多轮一致性验证）
+python3 tools/friction/wheel_tuner.py tune --wheels 1,2 --profile new_wheels --write-config
+
+# 若同时需要直接编译并无线烧录：加上 --flash；后续换回旧轮可直接应用档案
+python3 tools/friction/wheel_tuner.py apply --profile default_20261128 --to-board --write-config
+```

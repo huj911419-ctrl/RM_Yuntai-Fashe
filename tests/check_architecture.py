@@ -43,6 +43,8 @@ PURE_FILES = (
     "application/friction_bench/friction_monitor.h",
     "application/friction_bench/friction_log_stats.c",
     "application/friction_bench/friction_log_stats.h",
+    "application/friction_bench/pitch_aim_core.c",
+    "application/friction_bench/pitch_aim_core.h",
 )
 ADAPTER_FREE_BUSINESS = (
     "application/friction_bench/friction_parameters.c",

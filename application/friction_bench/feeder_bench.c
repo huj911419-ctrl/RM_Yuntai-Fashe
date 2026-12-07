@@ -1,0 +1,943 @@
+#include "../bench_features.h"
+#include "feeder_bench.h"
+#include "feeder_bench_config.h"
+#include "feeder_port.h"
+#include "friction.h"
+#include "friction_remote_bench.h"
+#include "friction_remote_config.h"
+#include "fire_telemetry.h"
+#include "control_platform.h"
+#include <math.h>
+#include <string.h>
+
+static FeederDrive_s drive;
+static FeederControl_s feeder;
+static FirePermission_s permission;
+
+static uint32_t transaction_id = 1U;
+static uint32_t command_ms;
+static uint32_t last_ms;
+static FeederMode_e command_mode = FEEDER_OFF;
+static bool have_command;
+static bool port_ready;
+static bool drive_configured;
+static bool feeder_configured;
+static bool permission_configured;
+static bool initialized;
+static bool remote_owner_active;
+static bool remote_armed;
+static bool remote_trigger_latched;
+static bool remote_press_pending;
+static bool remote_stop_off_sent;
+static uint32_t remote_press_since_ms;
+static bool remote_jog_active;
+static bool remote_jog_pending;
+static uint32_t remote_jog_since_ms;
+static uint32_t remote_jog_last_ms;
+static float remote_jog_rate_target;
+static float remote_jog_integral;
+static float remote_jog_rate_filt;
+static float remote_jog_effort;
+static bool remote_jog_reversing;
+static uint32_t remote_jog_reverse_since_ms;
+static bool remote_jog_jam_pending;
+static uint32_t remote_jog_jam_since_ms;
+static uint8_t remote_jog_retries;
+static bool remote_jog_jam_latched;
+static const uint32_t kJogPreFaultMask = FEEDER_JAM | FEEDER_MOVE_TIMEOUT;
+static const uint32_t kJogPostFaultMask = FEEDER_JAM | FEEDER_MOVE_TIMEOUT | FEEDER_TIMING;
+static bool remote_jog_rearm_pending;
+static bool delivery_active;
+static uint32_t delivery_start_ms;
+static uint32_t delivery_start_indexes;
+static bool delivery_waiting_confirm;
+static uint32_t delivery_done_ms;
+static uint8_t delivery_supplemental_used;
+static bool remote_shot_queued;
+static uint32_t remote_shot_queued_ms;
+static bool brake_active;
+#if FEEDER_STOP_ON_BITE && !FEEDER_BENCH_STANDALONE_DRY_RUN
+static uint32_t brake_until_ms;
+static double brake_target_rad;
+#endif
+
+static void Commit(FeederMode_e mode, uint32_t now_ms)
+{
+    transaction_id = transaction_id == UINT32_MAX ? 1U : transaction_id + 1U;
+    command_mode = mode;
+    command_ms = now_ms;
+    have_command = true;
+}
+
+static void ClearDeliveryState(void)
+{
+    delivery_active = false;
+    delivery_waiting_confirm = false;
+    delivery_supplemental_used = 0U;
+}
+
+static void StartOperatorSingle(uint32_t now_ms)
+{
+    uint32_t lock = ControlPlatformEnter();
+    brake_active = false;
+    delivery_active = !FEEDER_BENCH_STANDALONE_DRY_RUN;
+    delivery_start_ms = now_ms;
+    delivery_start_indexes = feeder.status.completed_indexes;
+    delivery_waiting_confirm = false;
+    delivery_supplemental_used = 0U;
+    Commit(FEEDER_SINGLE, now_ms);
+    ControlPlatformExit(lock);
+}
+
+
+
+static void StopJog(uint32_t now)
+{
+    if (remote_jog_active)
+    {
+        remote_jog_active = false;
+        remote_jog_rate_target = 0.0f;
+        remote_jog_integral = 0.0f;
+        remote_jog_rate_filt = 0.0f;
+        remote_jog_effort = 0.0f;
+        /* Sync FeederControl target to current angle so single-shot resumes cleanly. */
+        ClearDeliveryState();
+        brake_active = false;
+        remote_shot_queued = false;
+        Commit(FEEDER_OFF, now);
+        remote_stop_off_sent = false;
+    }
+    remote_jog_pending = false;
+    remote_jog_reversing = false;
+    remote_jog_jam_pending = false;
+    remote_jog_retries = 0U;
+}
+
+static bool StepRemoteJog(const Friction_Telemetry_s *ft, const FeederFeedback_s *feedback,
+                          bool drive_available, uint32_t now)
+{
+    if (!BENCH_FRICTION_REMOTE_ACTIVE || ft->command_source != FRICTION_SOURCE_REMOTE)
+    {
+        remote_jog_jam_latched = false;
+        remote_jog_rearm_pending = false;
+        StopJog(now);
+        return false;
+    }
+    FrictionRemoteBenchStatus_s rc;
+    FrictionRemoteBenchGetStatus(&rc);
+    bool rc_online = rc.initialized && rc.remote.online && rc.remote.input.valid &&
+                     now - rc.remote.input.received_ms <= FRICTION_REMOTE_TIMEOUT_MS;
+    bool trig_valid = false;
+    float trig = 0.0f;
+    if (rc_online)
+    {
+        if (FEEDER_REMOTE_TRIGGER_SOURCE == 0U)
+        {
+            trig_valid = rc.remote.input.wheel_valid;
+            trig = rc.remote.input.wheel * (float)FEEDER_REMOTE_TRIGGER_DIRECTION;
+        }
+        else if (FEEDER_REMOTE_TRIGGER_SOURCE <= DBUS_CHANNEL_COUNT)
+        {
+            trig_valid = true;
+            trig = rc.remote.input.channel[FEEDER_REMOTE_TRIGGER_SOURCE - 1U] *
+                   (float)FEEDER_REMOTE_TRIGGER_DIRECTION;
+        }
+    }
+    bool held_up = trig_valid && trig <= -FEEDER_REMOTE_TRIGGER_HIGH;
+    bool safe_motor = drive_available && feedback->valid &&
+                      isfinite(feedback->rate_rad_s) && isfinite(feedback->temperature_c) &&
+                      feedback->temperature_c < 80.0f;
+
+    if (!held_up)
+    {
+        const bool pre_fault_ok = (feeder.status.fault & ~kJogPreFaultMask) == 0U;
+        if (remote_jog_active && !remote_jog_jam_latched && safe_motor &&
+            pre_fault_ok && (FEEDER_BENCH_STANDALONE_DRY_RUN || ft->status.fault == 0U))
+        {
+            remote_jog_rearm_pending = true;
+        }
+        remote_jog_jam_latched = false;
+        StopJog(now);
+        return false;
+    }
+    if (!safe_motor)
+    {
+        remote_jog_rearm_pending = false;
+        StopJog(now);
+        return false;
+    }
+    if (remote_jog_jam_latched)
+    {
+        DmMitFrame_s frame;
+        if (FeederDriveStep(&drive, false, 0.0f, now, &frame))
+        {
+            (void)FeederPortSend(&frame);
+        }
+        return true;
+    }
+    if (!remote_jog_active)
+    {
+        if (!remote_jog_pending)
+        {
+            remote_jog_pending = true;
+            remote_jog_since_ms = now;
+            return false;
+        }
+        if (now - remote_jog_since_ms < FEEDER_REMOTE_DEBOUNCE_MS)
+        {
+            return false;
+        }
+        remote_jog_active = true;
+        remote_jog_pending = false;
+        remote_jog_reversing = false;
+        remote_jog_jam_pending = false;
+        remote_jog_retries = 0U;
+        remote_jog_last_ms = now;
+        remote_jog_rate_target = 0.0f;
+        remote_jog_integral = 0.0f;
+        remote_jog_rate_filt = feedback->rate_rad_s;
+    }
+
+    static const FeederConfig_s cfg = FEEDER_CONTROL_CONFIG;
+    if (remote_jog_reversing && now - remote_jog_reverse_since_ms >= cfg.reverse_ms)
+    {
+        remote_jog_reversing = false;
+        remote_jog_rate_target = 0.0f;
+        remote_jog_integral = 0.0f;
+        remote_jog_jam_pending = false;
+    }
+
+    uint32_t dt = now - remote_jog_last_ms;
+    remote_jog_last_ms = now;
+    if (dt == 0U || dt > 10U)
+    {
+        dt = 1U;
+    }
+    float seconds = (float)dt * 0.001f;
+    float desired_rate = remote_jog_reversing ? -cfg.reverse_rate_rad_s : FEEDER_JOG_RATE_RAD_S;
+    float step = FEEDER_JOG_ACCEL_RAD_S2 * seconds;
+    float diff = desired_rate - remote_jog_rate_target;
+    if (diff > step) diff = step;
+    if (diff < -step) diff = -step;
+    remote_jog_rate_target += diff;
+
+    remote_jog_rate_filt += 0.20f * (feedback->rate_rad_s - remote_jog_rate_filt);
+    float rate_err = remote_jog_rate_target - remote_jog_rate_filt;
+    float cand = remote_jog_integral + cfg.rate_ki * rate_err * seconds;
+    if (cand > cfg.integral_limit) cand = cfg.integral_limit;
+    if (cand < -cfg.integral_limit) cand = -cfg.integral_limit;
+    float raw = cfg.rate_kp * rate_err + cand;
+    if (fabsf(raw) <= cfg.effort_limit || raw * rate_err < 0.0f)
+    {
+        remote_jog_integral = cand;
+    }
+    float effort = cfg.rate_kp * rate_err + remote_jog_integral;
+    if (effort > cfg.effort_limit) effort = cfg.effort_limit;
+    if (effort < -cfg.effort_limit) effort = -cfg.effort_limit;
+
+    if (!remote_jog_reversing)
+    {
+        if (feedback->rate_rad_s >= 1.5f)
+        {
+            remote_jog_retries = 0U;
+        }
+        bool blocked = fabsf(feedback->rate_rad_s) < cfg.jam_rate_rad_s &&
+                       fabsf(effort) >= cfg.jam_effort;
+        if (!blocked)
+        {
+            remote_jog_jam_pending = false;
+        }
+        else if (!remote_jog_jam_pending)
+        {
+            remote_jog_jam_pending = true;
+            remote_jog_jam_since_ms = now;
+        }
+        else if (now - remote_jog_jam_since_ms >= cfg.jam_ms)
+        {
+            if (remote_jog_retries >= cfg.max_retries)
+            {
+                remote_jog_jam_latched = true;
+                remote_jog_rearm_pending = false;
+                StopJog(now);
+                DmMitFrame_s frame;
+                if (FeederDriveStep(&drive, false, 0.0f, now, &frame))
+                {
+                    (void)FeederPortSend(&frame);
+                }
+                return true;
+            }
+            ++remote_jog_retries;
+            remote_jog_reversing = true;
+            remote_jog_reverse_since_ms = now;
+            remote_jog_jam_pending = false;
+            remote_jog_rate_target = 0.0f;
+            remote_jog_integral = 0.0f;
+            effort = 0.0f;
+        }
+    }
+
+    remote_jog_effort = effort;
+    DmMitFrame_s frame;
+    if (FeederDriveStep(&drive, true, effort, now, &frame))
+    {
+        (void)FeederPortSend(&frame);
+    }
+    return true;
+}
+
+static void PollRemoteTrigger(const Friction_Telemetry_s *ft, bool drive_available, uint32_t now)
+{
+    if (!BENCH_FRICTION_REMOTE_ACTIVE)
+    {
+        return;
+    }
+    if (ft->command_source != FRICTION_SOURCE_REMOTE)
+    {
+        if (remote_owner_active)
+        {
+            remote_owner_active = false;
+            remote_armed = false;
+            remote_trigger_latched = false;
+            remote_press_pending = false;
+            remote_stop_off_sent = false;
+            remote_jog_rearm_pending = false;
+            remote_shot_queued = false;
+            brake_active = false;
+            ClearDeliveryState();
+            Commit(FEEDER_OFF, now);
+        }
+        return;
+    }
+    remote_owner_active = true;
+    FrictionRemoteBenchStatus_s rc;
+    FrictionRemoteBenchGetStatus(&rc);
+    bool rc_online = rc.initialized && rc.remote.online && rc.remote.input.valid &&
+                     now - rc.remote.input.received_ms <= FRICTION_REMOTE_TIMEOUT_MS;
+    bool trig_valid = false;
+    float trig = 0.0f;
+    if (rc_online)
+    {
+        if (FEEDER_REMOTE_TRIGGER_SOURCE == 0U)
+        {
+            trig_valid = rc.remote.input.wheel_valid;
+            trig = rc.remote.input.wheel * (float)FEEDER_REMOTE_TRIGGER_DIRECTION;
+        }
+        else if (FEEDER_REMOTE_TRIGGER_SOURCE <= DBUS_CHANNEL_COUNT)
+        {
+            trig_valid = true;
+            trig = rc.remote.input.channel[FEEDER_REMOTE_TRIGGER_SOURCE - 1U] *
+                   (float)FEEDER_REMOTE_TRIGGER_DIRECTION;
+        }
+    }
+    bool centered = trig_valid && fabsf(trig) <= FEEDER_REMOTE_TRIGGER_LOW;
+    bool pressed = trig_valid && trig >= FEEDER_REMOTE_TRIGGER_HIGH;
+
+    if (!rc_online || !trig_valid || rc.remote.needs_off)
+    {
+        remote_armed = false;
+        remote_trigger_latched = false;
+        remote_press_pending = false;
+        remote_stop_off_sent = false;
+        remote_jog_rearm_pending = false;
+        remote_shot_queued = false;
+        if (!have_command || command_mode != FEEDER_OFF)
+        {
+            brake_active = false;
+            ClearDeliveryState();
+            Commit(FEEDER_OFF, now);
+        }
+        return;
+    }
+
+    if (rc.remote.group == 0U)
+    {
+        remote_jog_rearm_pending = false;
+#if !FEEDER_BENCH_STANDALONE_DRY_RUN
+        remote_shot_queued = false;
+#endif
+        brake_active = false;
+        if (centered)
+        {
+            remote_armed = true;
+            remote_trigger_latched = false;
+            remote_press_pending = false;
+            if (feeder.status.state == FEEDER_FAULT)
+            {
+                remote_stop_off_sent = false;
+            }
+            /* Two-step rearm: tick 1 clears feeder FAULT -> READY; tick 2 sees
+             * feeder healthy and clears permission.needs_off -> 0. */
+            bool feeder_healthy_now = drive_available && feeder.status.fault == 0U &&
+                                      feeder.status.state == FEEDER_READY;
+            bool friction_ok = FEEDER_BENCH_STANDALONE_DRY_RUN || ft->status.fault == 0U;
+            bool stop_state_needs_off = FEEDER_BENCH_STANDALONE_DRY_RUN
+                ? (feeder.status.state == FEEDER_FAULT || feeder.status.state == FEEDER_DISABLED)
+                : (feeder.status.state != FEEDER_READY);
+            bool need_rearm_off = !have_command ||
+                                  (!FEEDER_BENCH_STANDALONE_DRY_RUN && command_mode != FEEDER_OFF) ||
+                                  (drive_available && !remote_stop_off_sent &&
+                                   (stop_state_needs_off ||
+                                    (permission.status.needs_off && feeder_healthy_now && friction_ok)));
+            if (need_rearm_off)
+            {
+                Commit(FEEDER_OFF, now);
+                if (feeder_healthy_now && friction_ok && !permission.status.needs_off)
+                {
+                    remote_stop_off_sent = true;
+                }
+            }
+            else if (feeder_healthy_now && !permission.status.needs_off)
+            {
+                remote_stop_off_sent = true;
+            }
+        }
+        else if (!FEEDER_BENCH_STANDALONE_DRY_RUN)
+        {
+            remote_armed = false;
+            remote_trigger_latched = false;
+            remote_press_pending = false;
+            remote_stop_off_sent = false;
+            if (!have_command || command_mode != FEEDER_OFF)
+            {
+                Commit(FEEDER_OFF, now);
+            }
+        }
+#if !FEEDER_BENCH_STANDALONE_DRY_RUN
+        return;
+#else
+        if (remote_shot_queued && now - remote_shot_queued_ms > FEEDER_REMOTE_QUEUE_MS)
+        {
+            remote_shot_queued = false;
+        }
+        if (remote_shot_queued && remote_armed &&
+            feeder.status.state == FEEDER_READY && !delivery_active && !brake_active &&
+            !permission.status.needs_off)
+        {
+            remote_shot_queued = false;
+            StartOperatorSingle(now);
+        }
+        if (centered)
+        {
+            return;
+        }
+#endif
+    }
+
+    /* Running group (S1 low/high). */
+    remote_stop_off_sent = false;
+    if (remote_jog_rearm_pending)
+    {
+        bool feeder_healthy_now = drive_available && feeder.status.fault == 0U &&
+                                  feeder.status.state == FEEDER_READY;
+        bool friction_ok = FEEDER_BENCH_STANDALONE_DRY_RUN || ft->status.fault == 0U;
+        if (!friction_ok || !drive_available ||
+            (feeder.status.fault & ~kJogPostFaultMask) != 0U)
+        {
+            remote_jog_rearm_pending = false;
+        }
+        else if (centered && command_ms != now)
+        {
+            if (feeder.status.state == FEEDER_FAULT ||
+                (feeder_healthy_now && permission.status.needs_off))
+            {
+                /* Tick N+1 clears jog-gap FEEDER_TIMING / prior jam -> READY;
+                 * Tick N+2 clears permission.needs_off -> 0. */
+                Commit(FEEDER_OFF, now);
+            }
+            else if (feeder_healthy_now && !permission.status.needs_off)
+            {
+                remote_armed = true;
+                remote_trigger_latched = false;
+                remote_press_pending = false;
+                remote_jog_rearm_pending = false;
+            }
+        }
+        return;
+    }
+    if (feeder.status.state == FEEDER_FAULT)
+    {
+        remote_armed = false;
+        remote_press_pending = false;
+        remote_shot_queued = false;
+        return;
+    }
+    if (!remote_armed)
+    {
+        remote_shot_queued = false;
+        return;
+    }
+    if (permission.status.needs_off)
+    {
+        remote_shot_queued = false;
+    }
+    if (remote_shot_queued && now - remote_shot_queued_ms > FEEDER_REMOTE_QUEUE_MS)
+    {
+        remote_shot_queued = false;
+    }
+
+    const bool ready_now =
+        (FEEDER_BENCH_STANDALONE_DRY_RUN || ft->readiness.all_ready != 0U) &&
+        feeder.status.state == FEEDER_READY &&
+        !delivery_active &&
+        !brake_active &&
+        !permission.status.needs_off;
+
+    if (remote_trigger_latched)
+    {
+        if (centered)
+        {
+            remote_trigger_latched = false;
+            remote_press_pending = false;
+        }
+        if (remote_shot_queued && ready_now)
+        {
+            remote_shot_queued = false;
+            StartOperatorSingle(now);
+        }
+        return;
+    }
+    if (!pressed)
+    {
+        remote_press_pending = false;
+        if (remote_shot_queued && ready_now)
+        {
+            remote_shot_queued = false;
+            StartOperatorSingle(now);
+        }
+        return;
+    }
+    if (!remote_press_pending)
+    {
+        remote_press_pending = true;
+        remote_press_since_ms = now;
+        if (remote_shot_queued && ready_now)
+        {
+            remote_shot_queued = false;
+            StartOperatorSingle(now);
+        }
+        return;
+    }
+    if (now - remote_press_since_ms >= FEEDER_REMOTE_DEBOUNCE_MS)
+    {
+        remote_trigger_latched = true;
+        remote_press_pending = false;
+        if (ready_now)
+        {
+            remote_shot_queued = false;
+            StartOperatorSingle(now);
+        }
+        else if (!permission.status.needs_off &&
+                 (FEEDER_BENCH_STANDALONE_DRY_RUN || ft->readiness.all_ready != 0U ||
+                  feeder.status.state != FEEDER_READY || delivery_active))
+        {
+            remote_shot_queued = true;
+            remote_shot_queued_ms = now;
+        }
+        return;
+    }
+    if (remote_shot_queued && ready_now)
+    {
+        remote_shot_queued = false;
+        StartOperatorSingle(now);
+    }
+}
+
+void FeederBenchInit(void)
+{
+    if (!BENCH_FEEDER_ACTIVE)
+    {
+        return;
+    }
+    static const DmMitDriveConfig_s drive_cfg = FEEDER_DRIVE_CONFIG;
+    static const FeederConfig_s feeder_cfg = FEEDER_CONTROL_CONFIG;
+    static const FirePermissionConfig_s perm_cfg = FEEDER_PERMISSION_CONFIG;
+    port_ready = FeederPortInit(FEEDER_ESC_ID, FEEDER_MASTER_ID);
+    const uint32_t now = ControlPlatformNowMs();
+    drive_configured = FeederDriveInit(&drive, &drive_cfg, FEEDER_TORQUE_LIMIT_NM, now);
+    feeder_configured = FeederControlInit(&feeder, &feeder_cfg);
+    permission_configured = FirePermissionInit(&permission, &perm_cfg);
+    /* Fail-closed: any missing confirmation leaves the state machines latched
+     * unconfigured; the drive never produces a torque frame. */
+    initialized = true;
+}
+
+void FeederBenchTask(void)
+{
+    if (!BENCH_FEEDER_ACTIVE || !initialized)
+    {
+        return;
+    }
+    const uint32_t now = ControlPlatformNowMs();
+    last_ms = now;
+
+    /* 1. Drain queued MIT feedback into the drive state machine. */
+    FeederPortCan_s can;
+    while (FeederPortPop(&can))
+    {
+        FeederDriveReceive(&drive, &can.frame, can.received_ms, now);
+    }
+
+    if (!port_ready || !drive_configured)
+    {
+        return; /* No bus or rejected drive config: no frames, ever. */
+    }
+
+    /* 2. Disk-domain feedback snapshot. */
+    FeederFeedback_s feedback;
+    FeederDriveGetFeedback(&drive, &feedback);
+
+    /* 3. Friction wheel source condition (speed readiness only, never sole grant). */
+    Friction_Telemetry_s ft;
+    FrictionGetTelemetry(&ft);
+
+    /* 4. Feeder condition: state machine READY AND motor available. */
+    const bool drive_available = FeederDriveAvailable(&drive, now);
+    const bool feeder_ready = feeder.status.state == FEEDER_READY && drive_available;
+    const FireCondition_s feeder_cond =
+    {
+        .received_ms = feedback.received_ms,
+        .valid = feedback.valid,
+        .healthy = drive_available && feeder.status.fault == 0U,
+        .ready = feeder_ready,
+    };
+
+    if (!feeder_configured || !permission_configured)
+    {
+        /* Fail-closed: keep the motor disabled even if feedback is fresh. */
+        DmMitFrame_s frame;
+        if (FeederDriveStep(&drive, false, 0.0f, now, &frame))
+        {
+            (void)FeederPortSend(&frame);
+        }
+        return;
+    }
+
+    if (StepRemoteJog(&ft, &feedback, drive_available, now))
+    {
+        return;
+    }
+
+    PollRemoteTrigger(&ft, drive_available, now);
+
+#if FEEDER_BENCH_STANDALONE_DRY_RUN
+    const FireCondition_s friction_cond =
+    {
+        .received_ms = now,
+        .valid = true,
+        .healthy = true,
+        .ready = true,
+    };
+#else
+    const bool same_granted_tx =
+        permission.status.permitted &&
+        permission.have_request &&
+        permission.last_request_id == transaction_id &&
+        have_command &&
+        command_mode == FEEDER_SINGLE;
+    const bool friction_running_healthy =
+        ft.status.fault == 0U &&
+        ft.status.enabled_mask == (uint8_t)FRICTION_ALL_MOTORS &&
+        ft.status.online_mask == (uint8_t)FRICTION_ALL_MOTORS;
+    const FireCondition_s friction_cond =
+    {
+        .received_ms = ft.sample_ms,
+        .valid = ft.initialized != 0U,
+        .healthy = ft.status.fault == 0U,
+        .ready = (ft.readiness.all_ready != 0U) ||
+                 (same_granted_tx && friction_running_healthy),
+    };
+#endif
+
+    /* 5. Per-index permission arbitration. The latched operator command is
+     * treated as freshly renewed every control cycle (same transaction ID renews
+     * its lease, per offline-control.md); a one-shot USB word never expires its
+     * own motion. Physical/operator timeout is still bounded by the feeder's
+     * move_timeout_ms and the permission's arming rules, and any fault requires a
+     * fresh explicit OFF. */
+    const FireRequest_s fire_request =
+    {
+        .id = transaction_id,
+        .received_ms = now,
+        .valid = have_command,
+        .requested = have_command && command_mode == FEEDER_SINGLE,
+    };
+    FireInputs_s inputs = {0};
+    inputs.friction = friction_cond;
+    inputs.feeder = feeder_cond;
+    FirePermissionStep(&permission, &fire_request, &inputs, now);
+
+    /* 6. Feeder progression: SINGLE / OFF only, one lease per fresh ID. */
+    const FeederRequest_s feeder_request =
+    {
+        .mode = command_mode,
+        .id = transaction_id,
+        .received_ms = now,
+        .authorized = permission.status.permitted,
+    };
+    FeederControlStep(&feeder, &feeder_request, &feedback, now);
+
+    if (feeder.status.fault != 0U || FEEDER_BENCH_STANDALONE_DRY_RUN ||
+        (have_command && command_mode == FEEDER_OFF))
+    {
+        ClearDeliveryState();
+        if (feeder.status.fault != 0U || FEEDER_BENCH_STANDALONE_DRY_RUN)
+        {
+            brake_active = false;
+        }
+    }
+    else if (delivery_active)
+    {
+        if (FireTelemetryHasBiteSince(delivery_start_ms))
+        {
+            ClearDeliveryState();
+#if FEEDER_STOP_ON_BITE && !FEEDER_BENCH_STANDALONE_DRY_RUN
+            if ((feeder.status.state == FEEDER_ADVANCE || feeder.status.state == FEEDER_SETTLE) &&
+                feedback.valid && isfinite(feedback.angle_rad))
+            {
+                brake_active = true;
+                brake_until_ms = now + FEEDER_BRAKE_MS;
+                brake_target_rad = feedback.angle_rad;
+                Commit(FEEDER_OFF, now);
+            }
+#endif
+        }
+        else if (feeder.status.state == FEEDER_READY &&
+                 feeder.status.completed_indexes != delivery_start_indexes)
+        {
+            if (!delivery_waiting_confirm)
+            {
+                delivery_waiting_confirm = true;
+                delivery_done_ms = now;
+            }
+            else if (now - delivery_done_ms >= FEEDER_BITE_CONFIRM_MS)
+            {
+                if (delivery_supplemental_used < FEEDER_MAX_SUPPLEMENTAL_INDEXES &&
+                    ft.readiness.all_ready != 0U && ft.status.fault == 0U &&
+                    drive_available && !permission.status.needs_off)
+                {
+                    ++delivery_supplemental_used;
+                    delivery_start_indexes = feeder.status.completed_indexes;
+                    delivery_waiting_confirm = false;
+                    Commit(FEEDER_SINGLE, now);
+                }
+                else
+                {
+                    ClearDeliveryState();
+                }
+            }
+        }
+    }
+
+    /* 7. Map normalized effort (active brake / light READY hold / move) to DM torque. */
+    bool drive_en = feeder.status.enabled;
+    float drive_eff = feeder.status.effort;
+#if !FEEDER_BENCH_STANDALONE_DRY_RUN
+    const bool can_hold =
+        feeder.status.fault == 0U && drive_available && feedback.valid &&
+        ft.status.fault == 0U && ft.status.enabled_mask == (uint8_t)FRICTION_ALL_MOTORS;
+    if (brake_active)
+    {
+        if (!can_hold ||
+            (feeder.status.state != FEEDER_READY && !(have_command && command_mode == FEEDER_OFF)) ||
+            (int32_t)(now - brake_until_ms) >= 0)
+        {
+            brake_active = false;
+        }
+        else
+        {
+            float brake_err = (float)(brake_target_rad - feedback.angle_rad);
+            float brake_nm = brake_err * FEEDER_BRAKE_KP_NM_RAD -
+                             feedback.rate_rad_s * FEEDER_BRAKE_KD_NM_S_RAD;
+            float brake_eff = brake_nm / FEEDER_TORQUE_LIMIT_NM;
+            if (isfinite(brake_eff))
+            {
+                drive_eff = fmaxf(-FEEDER_BRAKE_MAX_EFFORT,
+                                  fminf(FEEDER_BRAKE_MAX_EFFORT, brake_eff));
+                drive_en = true;
+            }
+        }
+    }
+#if FEEDER_HOLD_ENABLE
+    if (!brake_active && !drive_en && feeder.status.state == FEEDER_READY && can_hold)
+    {
+        float hold_err = (float)(feeder.status.target_rad - feedback.angle_rad);
+        float hold_nm = hold_err * FEEDER_HOLD_KP_NM_RAD -
+                        feedback.rate_rad_s * FEEDER_HOLD_KD_NM_S_RAD;
+        float hold_eff = hold_nm / FEEDER_TORQUE_LIMIT_NM;
+        if (isfinite(hold_eff))
+        {
+            drive_eff = fmaxf(-FEEDER_HOLD_MAX_EFFORT, fminf(FEEDER_HOLD_MAX_EFFORT, hold_eff));
+            drive_en = true;
+        }
+    }
+#endif
+#endif
+    DmMitFrame_s frame;
+    if (FeederDriveStep(&drive, drive_en, drive_eff, now, &frame))
+    {
+        (void)FeederPortSend(&frame);
+    }
+}
+
+void FeederBenchGetStatus(FeederBenchStatus_s *status)
+{
+    if (status == NULL)
+    {
+        return;
+    }
+    *status = (FeederBenchStatus_s){0};
+    if (!initialized)
+    {
+        return;
+    }
+    status->initialized = true;
+    status->drive_configured = drive_configured;
+    status->feeder_configured = feeder_configured;
+    status->permission_configured = permission_configured;
+    status->feeder = feeder.status;
+    status->permission = permission.status;
+    status->transaction_id = transaction_id;
+    status->command_mode = command_mode;
+    status->command_ms = command_ms;
+    status->have_command = have_command;
+    status->reference_id = drive.reference_id;
+    if (drive_configured)
+    {
+        const DmMitDrive_s *m = &drive.motor;
+        status->drive_state = m->state;
+        status->drive_fault = m->fault;
+        status->drive_available = DmMitDriveAvailable(m, last_ms);
+        status->drive_have_feedback = m->have_feedback;
+        status->drive_mode_confirmed = m->mode_confirmed;
+        status->disk_angle_rad = m->mechanical_rad;
+        status->disk_rate_rad_s = m->feedback.motor_velocity_rad_s *
+            (float)m->config.protocol.direction / m->config.protocol.motor_rad_per_joint_rad;
+        status->temperature_c = fmaxf(m->feedback.mos_temperature_c,
+                                      m->feedback.rotor_temperature_c);
+    }
+    FeederPortStats_s port;
+    FeederPortGetStats(&port);
+    status->port_received = port.received;
+    status->port_sent = port.sent;
+    status->port_rejected = port.rejected;
+    status->port_overflow = port.overflow;
+    status->port_initialized = port.initialized;
+    status->jog_active = remote_jog_active;
+    status->jog_reversing = remote_jog_reversing;
+    status->jog_jam_latched = remote_jog_jam_latched;
+    status->jog_retries = remote_jog_retries;
+    status->jog_effort = remote_jog_effort;
+    status->jog_rate_target = remote_jog_rate_target;
+}
+
+FeederUsbResult_e FeederUsbExecute(const char *line, uint32_t now_ms)
+{
+    if (!BENCH_FEEDER_ACTIVE)
+    {
+        return FEEDER_USB_UNAVAILABLE;
+    }
+    if (line == NULL)
+    {
+        return FEEDER_USB_SYNTAX;
+    }
+    if (strcmp(line, "feed off") == 0)
+    {
+        uint32_t lock = ControlPlatformEnter();
+        ClearDeliveryState();
+        brake_active = false;
+        remote_shot_queued = false;
+        Commit(FEEDER_OFF, now_ms);
+        ControlPlatformExit(lock);
+        return FEEDER_USB_QUEUED;
+    }
+    if (strcmp(line, "feed single") == 0)
+    {
+        StartOperatorSingle(now_ms);
+        return FEEDER_USB_QUEUED;
+    }
+    if (strcmp(line, "feed cont") == 0)
+    {
+        /* A single-index fire permission lease must never become continuous. */
+        return FEEDER_USB_UNSUPPORTED;
+    }
+    return FEEDER_USB_SYNTAX;
+}
+
+const char *FeederUsbResultName(FeederUsbResult_e result)
+{
+    static const char *const names[] = {"QUEUED", "SYNTAX", "UNAVAILABLE", "UNSUPPORTED"};
+    return (unsigned)result < sizeof(names) / sizeof(names[0]) ? names[result] : "UNKNOWN";
+}
+
+static const char *FeedStateName(FeederState_e state)
+{
+    static const char *const names[] = {"DISABLED", "READY", "ADVANCE", "REVERSE", "SETTLE", "FAULT"};
+    return (unsigned)state < sizeof(names) / sizeof(names[0]) ? names[state] : "UNKNOWN";
+}
+
+static const char *FeedHint(FeederUsbResult_e result)
+{
+    switch (result)
+    {
+        case FEEDER_USB_SYNTAX: return "格式错误；可用 feed off / feed single / feed status。";
+        case FEEDER_USB_UNAVAILABLE: return "拨弹未启用或未初始化；查 BENCH_ENABLE_FEEDER 与配置。";
+        case FEEDER_USB_UNSUPPORTED: return "单索引许可不支持连续拨弹；用 feed single，每次新事务 ID。";
+        default: return "命令已排队；用 feed status 确认，OK 不代表电机已出弹。";
+    }
+}
+
+bool FeederBenchConsoleCommand(TextConsole_s *console, const char *line, uint32_t now_ms)
+{
+    if (line == NULL || console == NULL ||
+        (strncmp(line, "feed", 4U) != 0 || (line[4] != '\0' && line[4] != ' ')))
+    {
+        return false;
+    }
+    if (strcmp(line, "feed status") == 0)
+    {
+        FeederBenchStatus_s status;
+        FeederBenchGetStatus(&status);
+        if (!status.initialized)
+        {
+            TextConsolePrint(console, "FEEDER,enabled=0; BENCH_ENABLE_FEEDER=0 or uninitialized");
+            return true;
+        }
+        TextConsolePrint(console, "FEEDER,init=%u,port=%u,drive_cfg=%u,feeder_cfg=%u,perm_cfg=%u",
+                         (unsigned)status.initialized, (unsigned)status.port_initialized,
+                         (unsigned)status.drive_configured, (unsigned)status.feeder_configured,
+                         (unsigned)status.permission_configured);
+        TextConsolePrint(console, "FEEDER_STATE,%s,fault=%lu,indexes=%lu,rejected=%lu,effort_milli=%ld,target_mrad=%ld,enabled=%u",
+                         FeedStateName(status.feeder.state), (unsigned long)status.feeder.fault,
+                         (unsigned long)status.feeder.completed_indexes,
+                         (unsigned long)status.feeder.rejected_requests,
+                         (long)TextConsoleScaled(status.feeder.effort, 1000.0),
+                         (long)TextConsoleScaled(status.feeder.target_rad, 1000.0),
+                         (unsigned)status.feeder.enabled);
+        TextConsolePrint(console, "FEEDER_DRIVE,state=%u,fault=%lu,available=%u,fb=%u,mode=%u,ref=%lu,angle_mrad=%ld,rate_mrad_s=%ld,temp_c=%ld",
+                         (unsigned)status.drive_state, (unsigned long)status.drive_fault,
+                         (unsigned)status.drive_available, (unsigned)status.drive_have_feedback,
+                         (unsigned)status.drive_mode_confirmed, (unsigned long)status.reference_id,
+                         (long)TextConsoleScaled(status.disk_angle_rad, 1000.0),
+                         (long)TextConsoleScaled(status.disk_rate_rad_s, 1000.0),
+                         (long)TextConsoleScaled(status.temperature_c, 1000.0));
+        TextConsolePrint(console, "FEEDER_PERM,permitted=%u,grant=%u,reasons=%lu,needs_off=%u",
+                         (unsigned)status.permission.permitted, (unsigned)status.permission.new_grant,
+                         (unsigned long)status.permission.reasons, (unsigned)status.permission.needs_off);
+        TextConsolePrint(console, "FEEDER_CMD,tx=%lu,mode=%u,have=%u,cmd_ms=%lu,canned=%lu/%lu/%lu/%lu",
+                         (unsigned long)status.transaction_id, (unsigned)status.command_mode,
+                         (unsigned)status.have_command, (unsigned long)status.command_ms,
+                         (unsigned long)status.port_received,
+                         (unsigned long)status.port_sent, (unsigned long)status.port_rejected,
+                         (unsigned long)status.port_overflow);
+        TextConsolePrint(console, "FEEDER_JOG,active=%u,rev=%u,jam=%u,retries=%u,effort_milli=%ld,target_mrad_s=%ld",
+                         (unsigned)status.jog_active, (unsigned)status.jog_reversing,
+                         (unsigned)status.jog_jam_latched, (unsigned)status.jog_retries,
+                         (long)TextConsoleScaled(status.jog_effort, 1000.0),
+                         (long)TextConsoleScaled(status.jog_rate_target, 1000.0));
+        return true;
+    }
+    FeederUsbResult_e result = FeederUsbExecute(line, now_ms);
+    TextConsolePrint(console, "[%s] %s: %s", result == FEEDER_USB_QUEUED ? "OK" : "ERR",
+                     FeederUsbResultName(result), FeedHint(result));
+    return true;
+}

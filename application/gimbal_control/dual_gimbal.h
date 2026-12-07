@@ -4,13 +4,16 @@
 #define DUAL_GIMBAL_H
 
 #include "dual_gimbal_types.h"
-#include "gimbal_servo.h"
+#include "gimbal_controller.h"
+#include "gimbal_coordinates.h"
 #include "gimbal_trajectory.h"
 #include "attitude.h"
 
 typedef struct
 {
-    GimbalServoConfig_s servo;
+    YawConfig lqr;
+    float gravity_cos_nm;           /* Pitch holding torque at horizontal. */
+    float gravity_sin_nm;
     GimbalTrajectoryConfig_s trajectory;
     bool limit_enabled;             /* Required for Pitch; optional continuous Yaw. */
     float mechanical_min_rad;       /* Joint relative to base, calibrated encoder. */
@@ -29,6 +32,7 @@ typedef struct
     uint32_t imu_timeout_ms;
     uint32_t motor_timeout_ms;
     uint32_t vision_timeout_ms;
+    uint8_t installed_axes;         /* Axes fitted and supervised on this build. */
     bool hardware_confirmed;        /* IDs, units, directions, limits, torque budget. */
     bool velocity_feedforward;
     bool acceleration_feedforward;
@@ -39,6 +43,7 @@ typedef struct
     double angle_rad[GIMBAL_AXES];   /* IMU, relative inertial frame. */
     float rate_rad_s[GIMBAL_AXES];   /* ZYX Euler derivatives from body rates. */
     float mechanical_rad[GIMBAL_AXES]; /* NOT interchangeable with inertial angles. */
+    float joint_velocity_rad_s[GIMBAL_AXES]; /* Encoder-relative joint rates. */
     float temperature_c[GIMBAL_AXES];
     uint32_t attitude_ms;
     uint32_t motor_ms[GIMBAL_AXES];
@@ -77,7 +82,8 @@ typedef struct
 typedef struct
 {
     DualGimbalConfig_s config;
-    GimbalServo_s servo[GIMBAL_AXES];
+    YawController yaw;
+    GimbalController pitch;
     DualGimbalStatus_s status;
     uint32_t last_ms;
     uint32_t reference_id;
@@ -95,7 +101,7 @@ bool DualGimbalInit(DualGimbal_s *gimbal, const DualGimbalConfig_s *config);
 /** Call once per control cycle. RC authorization is required even in AUTO.
  * Faults latch; fresh healthy centered OFF clears runtime faults, then a new
  * active selection is required. Axis changes require OFF. Mode changes capture
- * actual pose, reset PI and trajectory; AUTO loss disables, never auto-restarts.
+ * actual pose, reset ESO and trajectory; AUTO loss disables, never auto-restarts.
  * Feed output to an independently guarded/confirmed MIT adapter only. */
 bool DualGimbalStep(DualGimbal_s *gimbal, const DualGimbalRequest_s *request,
                     const GimbalVisionTarget_s *vision, const DualGimbalFeedback_s *feedback,
@@ -106,7 +112,7 @@ bool DualGimbalSetAttitude(DualGimbalFeedback_s *feedback, const AttitudeOutput_
                            uint32_t reference_id, float minimum_cos_pitch);
 /** Owner-only immediate stop; input recovery cannot undo this without centered OFF. */
 void DualGimbalInhibit(DualGimbal_s *gimbal, uint32_t fault);
-/** Owner-only during drive startup: track actual pose with zero PI/trajectory
+/** Owner-only during drive startup: track actual pose with zero ESO/trajectory
  * output while preserving authorization. Does not grant actuator permission. */
 void DualGimbalAwaitDrives(DualGimbal_s *gimbal, const DualGimbalFeedback_s *feedback);
 

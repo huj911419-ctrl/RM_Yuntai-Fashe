@@ -111,7 +111,7 @@ void DmMitDriveReceive(DmMitDrive_s *d, const DmMitFrame_s *frame, uint32_t stam
             delta = remainder(delta, d->config.position_wrap_rad);
         }
         uint32_t gap = stamp - d->feedback.received_ms;
-        double budget = d->config.protocol.vmax_rad_s * (gap * 0.001) +
+        double budget = d->config.protocol.vmax_rad_s * (((double)gap + 1.0) * 0.001) +
                         4.0 * d->config.protocol.pmax_rad / 65535.0;
         if (gap > d->config.feedback_timeout_ms || fabs(delta) > budget)
         {

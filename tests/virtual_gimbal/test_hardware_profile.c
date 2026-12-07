@@ -20,7 +20,7 @@ int main(void)
     {
         assert(c.drive[i].protocol.esc_id == UINT16_MAX && c.drive[i].protocol.master_id == UINT16_MAX);
         assert(!c.drive[i].encoder_confirmed && !c.drive[i].protocol.protocol_confirmed);
-        assert(c.drive[i].protocol.motor_torque_limit_nm == 0.0f && c.drive[i].protocol.joint_torque_limit_nm == 0.0f);
+        assert(c.drive[i].protocol.motor_torque_limit_nm > 0.0f && c.drive[i].protocol.joint_torque_limit_nm > 0.0f);
         assert(!DmMitConfigValid(&c.drive[i].protocol));
     }
     const DmMitConfig_s *pitch = &c.drive[GIMBAL_PITCH].protocol;

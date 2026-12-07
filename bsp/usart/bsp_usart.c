@@ -14,6 +14,7 @@
 #include "memory.h"
 #if defined(ROBOT_FRICTION_BENCH)
 #include "friction_remote_port.h"
+#include "bt_console_port.h"
 #include "usart.h"
 #endif
 
@@ -137,6 +138,10 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 {
 #if defined(ROBOT_FRICTION_BENCH)
     if (huart == &huart5 && FrictionRcPortOnError())
+    {
+        return;
+    }
+    if (huart == &huart7 && BtConsolePortOnError())
     {
         return;
     }

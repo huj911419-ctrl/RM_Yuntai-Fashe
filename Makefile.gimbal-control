@@ -1,3 +1,0 @@
-# Dual runtime with physical adapter; uncommissioned profile still forbids output.
-override ROBOT := gimbal_controlled
-include Makefile

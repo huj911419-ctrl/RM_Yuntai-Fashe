@@ -4,6 +4,9 @@
 #include "friction_debug.h"
 #include "friction_config.h"
 #include "friction_remote_bench.h"
+#include "feeder_bench.h"
+#include "pitch_aim.h"
+#include "fire_telemetry.h"
 #include "diagnostics.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -19,13 +22,34 @@ static void MotorTask(void *argument)
 {
     (void)argument;
     TickType_t wake = xTaskGetTickCount();
+    bool have_hal_tick = false;
+    uint32_t last_hal_ms = 0U;
     for (;;)
     {
+        if (have_hal_tick)
+        {
+            TickType_t spin_start = xTaskGetTickCount();
+            while (HAL_GetTick() == last_hal_ms &&
+                   (TickType_t)(xTaskGetTickCount() - spin_start) < pdMS_TO_TICKS(2U))
+            {
+            }
+        }
         if (BENCH_FRICTION_ACTIVE)
         {
             FrictionRemoteBenchPoll(HAL_GetTick());
             FrictionTask();
         }
+        if (BENCH_FEEDER_ACTIVE)
+        {
+            FeederBenchTask();
+        }
+        if (BENCH_FRICTION_PITCH_ACTIVE)
+        {
+            PitchAimTask();
+        }
+        FireTelemetryStep(HAL_GetTick());
+        last_hal_ms = HAL_GetTick();
+        have_hal_tick = true;
         /* Only the control task feeds IWDG: a stalled controller must reset. */
         HAL_IWDG_Refresh(&hiwdg1);
         if ((TickType_t)(xTaskGetTickCount() - wake) >= pdMS_TO_TICKS(FRICTION_PERIOD_MS))
@@ -146,12 +170,12 @@ static void DiagnosticTask(void *argument)
 
 void RobotOSTaskInit(void)
 {
-    if (BENCH_ENABLE_USB)
+    if (BENCH_ENABLE_USB || BENCH_BT_UART7_ACTIVE)
     {
         DiagnosticsTaskStart();
     }
     configASSERT(pdMS_TO_TICKS(FRICTION_PERIOD_MS) > 0);
-    BaseType_t motor_ok = xTaskCreate(MotorTask, "BenchService", 512, NULL, tskIDLE_PRIORITY + 3, NULL);
+    BaseType_t motor_ok = xTaskCreate(MotorTask, "BenchService", 1024, NULL, tskIDLE_PRIORITY + 3, NULL);
     BaseType_t diag_ok = pdPASS;
     if (BENCH_ENABLE_VOFA || BENCH_ENABLE_RTT_COMMAND || BENCH_ENABLE_RTT_LOG)
     {

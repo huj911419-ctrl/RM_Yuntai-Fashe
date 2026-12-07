@@ -4,7 +4,7 @@
 #define DUAL_RUNTIME_H
 #include "dual_gimbal.h"
 #include "dual_remote.h"
-#include "gimbal_vision.h"
+#include "host_track.h"
 #include "dm_mit_drive.h"
 #include "loop_stats.h"
 
@@ -16,7 +16,6 @@ typedef struct
 {
     DualGimbalConfig_s control;
     DualRemoteConfig_s remote;
-    GimbalVisionConfig_s vision;
     DmMitDriveConfig_s drive[2];
     float minimum_cos_pitch;
     bool installation_confirmed;
@@ -28,7 +27,7 @@ typedef struct
     DualGimbalStatus_s control;
     DualGimbalRequest_s remote;
     DbusInput_s dbus;
-    GimbalVisionTarget_s vision;
+    GimbalVisionTarget_s host_target;
     DmMitDriveState_e drive_state[2];
     uint32_t drive_fault[2];
     DmMitFeedback_s motor[2];
@@ -37,16 +36,15 @@ typedef struct
     bool motor_configured[2];
     bool motor_seen[2];
     bool mode_confirmed[2];
-    bool vision_configured;
-    bool vision_loss_latched;
+    bool host_track_session; /* Opened at centered OFF for the current attitude reference. */
     AttitudeOutput_s attitude;
     uint32_t attitude_reference_id;
     bool attitude_valid_for_control;
     LoopStats_s timing;
     uint32_t cycles;
     uint32_t remote_bytes;
-    uint32_t vision_bytes;
-    uint32_t vision_updates;
+    uint32_t host_track_bytes;
+    uint32_t host_track_updates;
     uint32_t tx_batches;
     uint32_t tx_failures;
     uint32_t transport_history;
@@ -54,14 +52,16 @@ typedef struct
     uint8_t motor_running_mask;
     bool configuration_valid;
     bool output_gate;
-    bool motors_confirmed_off; /* Both fresh healthy OFF feedback; calibration only. */
+    bool motors_confirmed_off; /* Fresh healthy OFF feedback for every installed axis; calibration only. */
 } DualRuntimeStatus_s;
 typedef struct
 {
     DualRuntimeConfig_s config;
     DualGimbal_s control;
     DualRemote_s remote;
-    GimbalVision_s vision;
+    HostTrackParser_s host_parser;
+    uint32_t host_earliest_ms; /* First permitted IRQ timestamp in the current session. */
+    uint32_t host_frame_start_ms;
     DmMitDrive_s drive[2];
     DualGimbalFeedback_s feedback;
     DualRuntimeStatus_s status;
@@ -81,16 +81,14 @@ bool DualRuntimeInit(DualRuntime_s *runtime, const DualRuntimeConfig_s *config,
 /** All Receive/Set/Step calls belong to ONE task. IRQs must enqueue timestamped
  * bytes/frames first; these functions do not synchronize concurrent callers. */
 void DualRuntimeRemoteByte(DualRuntime_s *runtime, uint8_t byte, uint32_t received_ms);
-void DualRuntimeVisionByte(DualRuntime_s *runtime, uint8_t byte, uint32_t received_ms);
+void DualRuntimeHostTrackByte(DualRuntime_s *runtime, uint8_t byte, uint32_t received_ms);
 void DualRuntimeCan(DualRuntime_s *runtime, const DmMitFrame_s *frame, uint32_t received_ms, uint32_t now_ms);
 void DualRuntimeAttitude(DualRuntime_s *runtime, const AttitudeOutput_s *attitude,
                          uint32_t reference_id, bool valid_for_control);
+void DualRuntimeHostTrackFault(DualRuntime_s *runtime, uint32_t reason);
 void DualRuntimeTransportFault(DualRuntime_s *runtime, uint32_t reason);
 void DualRuntimeStep(DualRuntime_s *runtime, uint32_t now_ms);
-/** OFF-only explicit visual contract/reference-session change. It does not
- * reset the IMU or encoder reference, or clear controller/drive faults. */
-bool DualRuntimeVisionSession(DualRuntime_s *runtime, const GimbalVisionConfig_s *config, uint32_t now_ms);
-/** RAM gain update only. Six values: Yaw/Pitch angle P, rate P, rate I.
+/** RAM gain update only. Yaw/Pitch LQR k_position, k_velocity, k_integral (SI).
  * Numeric software cap 10000 is not an approved physical tuning range.
  * Does not change hardware flags, limits, faults, output gate or driver state. */
 bool DualRuntimeGainsValid(const float gains[6]);

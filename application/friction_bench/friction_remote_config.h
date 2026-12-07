@@ -14,8 +14,8 @@
 #define FRICTION_REMOTE_HIGH_S1 2U
 #define FRICTION_REMOTE_GEAR_S2 {2U, 3U, 1U}
 #define FRICTION_REMOTE_GEAR_RPM { \
-    {1000.0f, 2000.0f, 3000.0f}, \
-    {5000.0f, 6000.0f, 7000.0f} }
+    {2500.0f, 3000.0f, 3500.0f}, \
+    {4000.0f, 4500.0f, 5000.0f} }
 /* Retain CH1 in the legacy FRRC log for observation, never as a control input. */
 #define FRICTION_REMOTE_CHANNEL 1U
 #define FRICTION_REMOTE_STICK_DIRECTION 1

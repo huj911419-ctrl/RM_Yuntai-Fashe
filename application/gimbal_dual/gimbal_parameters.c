@@ -27,7 +27,7 @@ bool GimbalParameterCommand(TextConsole_s *out, const char *line, uint32_t now)
 {
     if (parameter_link.state == NULL)
     {
-        const ParameterLinkPort_s p = {.profile = "gimbal",
+        const ParameterLinkPort_s p = {.profile = "gimbal_lqr",
                                        .count = 6U,
                                        .read = ParameterRead,
                                        .admit = ParameterAdmission,

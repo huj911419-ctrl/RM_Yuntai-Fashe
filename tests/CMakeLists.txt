@@ -68,6 +68,7 @@ target_sources(portable_control PRIVATE
     ${REPO}/module/gimbal_trajectory/gimbal_trajectory.c
     ${REPO}/module/dm_mit/dm_mit.c
     ${REPO}/module/dm_mit_drive/dm_mit_drive.c
+    ${REPO}/module/feeder_drive/feeder_drive.c
     ${REPO}/application/gimbal_dual/dual_runtime.c
     ${REPO}/module/imu_pipeline/imu_pipeline.c
     ${REPO}/application/gimbal_control/dual_gimbal.c
@@ -78,7 +79,8 @@ target_sources(portable_control PRIVATE
 target_include_directories(portable_control PUBLIC
     ${REPO}/module/gimbal_servo ${REPO}/module/gimbal_trajectory
     ${REPO}/module/dm_mit ${REPO}/module/master_machine ${REPO}/module/referee
-    ${REPO}/module/dm_mit_drive ${REPO}/module/imu_pipeline ${REPO}/application/gimbal_dual)
+    ${REPO}/module/dm_mit_drive ${REPO}/module/imu_pipeline ${REPO}/application/gimbal_dual
+    ${REPO}/module/feeder_drive)
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(portable_control PRIVATE -Wall -Wextra -Werror -pedantic)
@@ -115,6 +117,7 @@ control_test(dual_gimbal ${REPO}/tests/gimbal_dual/test_dual.c)
 target_include_directories(dual_gimbal PRIVATE ${REPO}/application/gimbal_dual)
 control_test(dual_gimbal_inputs ${REPO}/tests/gimbal_dual/test_inputs.c)
 control_test(dm_mit ${REPO}/tests/gimbal_dual/test_mit.c)
+control_test(feeder_drive ${REPO}/tests/feeder/test_feeder_drive.c)
 control_test(dual_gimbal_simulation ${REPO}/tests/gimbal_dual/test_simulation.c)
 
 add_executable(vision_replay ${REPO}/tests/vision/replay_vision.c
@@ -167,6 +170,19 @@ control_test(friction_log_stats ${REPO}/tests/diagnostics/test_friction_log_stat
 control_test(friction_recorder ${REPO}/tests/friction_recorder/test_recorder.c)
 control_test(usb_console_port ${REPO}/tests/diagnostics/test_usb_console_port.c ${REPO}/bsp/usb_console_port/usb_console_port.c)
 target_include_directories(usb_console_port PRIVATE ${REPO}/tests/diagnostics/stubs ${REPO}/bsp/usb_console_port)
+control_test(bt_console_port
+    ${REPO}/tests/diagnostics/test_bt_console_port.c
+    ${REPO}/bsp/bt_console_port/bt_console_port.c
+    ${REPO}/application/diagnostics/diagnostics.c
+    ${REPO}/application/runtime/runtime_events.c)
+target_include_directories(bt_console_port PRIVATE
+    ${REPO}/tests/diagnostics/bt_stubs
+    ${REPO}/bsp/bt_console_port
+    ${REPO}/application/diagnostics
+    ${REPO}/application/runtime
+    ${REPO}/bsp/board_status
+    ${REPO}/bsp/usb_console_port
+    ${REPO}/bsp/control_platform)
 control_test(diagnostics
     ${REPO}/tests/diagnostics/test_diagnostics.c
     ${REPO}/application/diagnostics/diagnostics.c
@@ -228,6 +244,18 @@ target_include_directories(pid_saturation PRIVATE
 target_compile_options(pid_saturation PRIVATE -Wall -Wextra -Werror -UNDEBUG)
 target_link_libraries(pid_saturation PRIVATE m)
 add_test(NAME pid_saturation COMMAND pid_saturation)
+
+add_executable(pitch_aim
+    ${REPO}/tests/friction_bench/test_pitch_aim.c
+    ${REPO}/application/friction_bench/pitch_aim_core.c
+    ${REPO}/module/gimbal_trajectory/gimbal_trajectory.c)
+target_include_directories(pitch_aim PRIVATE
+    ${REPO}/application/friction_bench
+    ${REPO}/module/gimbal_trajectory
+    ${REPO}/module/gimbal_lqr_eso/include)
+target_link_libraries(pitch_aim PRIVATE gimbal_lqr_core)
+target_compile_options(pitch_aim PRIVATE -Wall -Wextra -Werror -pedantic -UNDEBUG)
+add_test(NAME pitch_aim COMMAND pitch_aim)
 
 foreach(variant configured unconfigured)
     set(name friction_${variant})

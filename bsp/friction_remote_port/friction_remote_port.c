@@ -1,5 +1,8 @@
 #include "friction_remote_port.h"
 #include "usart.h"
+#if defined(ROBOT_FRICTION_BENCH)
+#include "bt_console_port.h"
+#endif
 
 #define RC_QUEUE_SIZE 128U
 static FrictionRcByte_s queue[RC_QUEUE_SIZE];
@@ -33,6 +36,12 @@ bool FrictionRcPortInit(void)
 
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *handle)
 {
+#if defined(ROBOT_FRICTION_BENCH)
+    if (handle == &huart7 && BtConsolePortOnRxCplt())
+    {
+        return;
+    }
+#endif
     if (!enabled || handle != &huart5)
     {
         return;

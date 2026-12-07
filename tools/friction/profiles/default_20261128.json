@@ -1,0 +1,35 @@
+{
+  "schema": "friction-wheel-profile/1",
+  "name": "default_20261128",
+  "created_at": "2026-11-28T00:00:00",
+  "notes": "Verified baseline defaults from application/friction_bench/friction_config.h",
+  "wheels": {
+    "1": {
+      "can_bus": 1,
+      "id": 1,
+      "direction": 1,
+      "kp": 2.4,
+      "ki": 0.3,
+      "kd": 0.0,
+      "current_limit": 14000.0
+    },
+    "2": {
+      "can_bus": 1,
+      "id": 2,
+      "direction": 1,
+      "kp": 3.2,
+      "ki": 0.3,
+      "kd": 0.0,
+      "current_limit": 14000.0
+    },
+    "3": {
+      "can_bus": 1,
+      "id": 3,
+      "direction": 1,
+      "kp": 4.0,
+      "ki": 0.6,
+      "kd": 0.0,
+      "current_limit": 14000.0
+    }
+  }
+}

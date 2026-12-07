@@ -1,35 +1,86 @@
 #include "hardware_config.h"
 #include "gimbal_dual_config.h"
-#include "bench_features.h"
+#include "gimbal_imu_config.h"
+#include <float.h>
 
 DualRuntimeConfig_s GimbalHardwareConfig(void)
 {
-    DualRuntimeConfig_s config = {0};
-    config.control = GimbalDualUncommissionedConfig();
-    config.remote = (DualRemoteConfig_s){.channel = {0U, 1U}, .direction = {1, 1},
-        .max_rate_rad_s = {1.0f, 1.0f}, .deadband = 80.0f / 660.0f, .expo = 0.5f, .timeout_ms = 100U,
-        .manual_only = true};
-    config.minimum_cos_pitch = 0.2f;
-    config.installation_confirmed = false;
-    /* Keep false until the separately recorded calibration/commissioning is
-     * complete. The observe image additionally compiles OUT hardware sending. */
-    config.output_enabled = false;
-    for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
+    const uint8_t axes = (BENCH_ENABLE_YAW << GIMBAL_YAW) | (BENCH_ENABLE_PITCH << GIMBAL_PITCH);
+    const bool enabled = GIMBAL_ENABLE_MOTOR_OUTPUT && axes && BENCH_ENABLE_REMOTE && BENCH_ATTITUDE_ACTIVE;
+    DualRuntimeConfig_s c = {
+        .control = {.installed_axes = axes, .hardware_confirmed = enabled, .max_step_ms = 10U,
+            .remote_timeout_ms = 100U, .imu_timeout_ms = 20U, .motor_timeout_ms = 100U,
+            .vision_timeout_ms = 100U, .velocity_feedforward = true},
+        .remote = {.channel = {0U, 1U}, .direction = {1, 1}, .max_rate_rad_s = {1.0f, 1.0f},
+            .deadband = 80.0f / 660.0f, .expo = 0.5f, .timeout_ms = 100U, .manual_only = !BENCH_ENABLE_HOST_TRACK},
+        .minimum_cos_pitch = 0.2f, .installation_confirmed = GIMBAL_IMU_MOUNTING_CONFIRMED,
+        .output_enabled = enabled
+    };
+
+    c.drive[GIMBAL_PITCH] = (DmMitDriveConfig_s){
+        .protocol = {.esc_id = GIMBAL_PITCH_ESC_ID, .master_id = GIMBAL_PITCH_MASTER_ID,
+            .pmax_rad = GIMBAL_PITCH_MIT_PMAX_RAD, .vmax_rad_s = GIMBAL_PITCH_MIT_VMAX_RAD_S,
+            .tmax_nm = GIMBAL_PITCH_MIT_TMAX_NM, .motor_torque_limit_nm = GIMBAL_PITCH_MOTOR_LIMIT_NM,
+            .joint_torque_limit_nm = GIMBAL_PITCH_JOINT_LIMIT_NM, .direction = GIMBAL_PITCH_DIRECTION,
+            .motor_rad_per_joint_rad = GIMBAL_PITCH_TRANSMISSION},
+        .position_zero_motor_rad = GIMBAL_PITCH_ZERO_MOTOR_RAD, .position_wrap_rad = GIMBAL_PITCH_WRAP_MOTOR_RAD,
+        .temperature_limit_c = GIMBAL_PITCH_TEMPERATURE_C};
+    c.drive[GIMBAL_YAW] = (DmMitDriveConfig_s){
+        .protocol = {.esc_id = GIMBAL_YAW_ESC_ID, .master_id = GIMBAL_YAW_MASTER_ID,
+            .pmax_rad = GIMBAL_YAW_MIT_PMAX_RAD, .vmax_rad_s = GIMBAL_YAW_MIT_VMAX_RAD_S,
+            .tmax_nm = GIMBAL_YAW_MIT_TMAX_NM, .motor_torque_limit_nm = GIMBAL_YAW_MOTOR_LIMIT_NM,
+            .joint_torque_limit_nm = GIMBAL_YAW_JOINT_LIMIT_NM, .direction = GIMBAL_YAW_DIRECTION,
+            .motor_rad_per_joint_rad = GIMBAL_YAW_TRANSMISSION},
+        .position_zero_motor_rad = GIMBAL_YAW_ZERO_MOTOR_RAD, .position_wrap_rad = GIMBAL_YAW_WRAP_MOTOR_RAD,
+        .temperature_limit_c = GIMBAL_YAW_TEMPERATURE_C};
+
+    for (unsigned i = 0; i < GIMBAL_AXES; ++i)
     {
-        config.drive[i].protocol.esc_id = UINT16_MAX;
-        config.drive[i].protocol.master_id = UINT16_MAX;
-        config.drive[i].protocol.command_timeout_ms = 10U;
-        config.drive[i].feedback_timeout_ms = 100U;
-        config.drive[i].setup_timeout_ms = 2000U;
-        config.drive[i].retry_ms = 20U;
+        DmMitDriveConfig_s *drive = &c.drive[i];
+        drive->protocol.protocol_confirmed = enabled && (axes & (1U << i));
+        drive->encoder_confirmed = drive->protocol.protocol_confirmed;
+        drive->protocol.command_timeout_ms = 10U;
+        drive->feedback_timeout_ms = c.control.motor_timeout_ms;
+        drive->setup_timeout_ms = 2000U;
+        drive->retry_ms = 20U;
+
+        DualGimbalAxisConfig_s *axis = &c.control.axis[i];
+        axis->trajectory = (GimbalTrajectoryConfig_s){.max_rate_rad_s = c.remote.max_rate_rad_s[i],
+            .acceleration_rad_s2 = 3.0f, .deceleration_rad_s2 = 5.0f, .tracking_window_rad = 0.2f};
+        axis->maximum_tracking_error_rad = 0.5f;
+        axis->maximum_measured_rate_rad_s = 6.0f;
+        axis->maximum_temperature_c = drive->temperature_limit_c;
+        axis->limit_enabled = true;
+        axis->lqr = (YawConfig){.integral_limit_nm = 0.05f, .antiwindup_rate_s = 2.0f,
+            .coulomb_velocity_rad_s = 0.04f, .eso_bandwidth_rad_s = 20.0f, .eso_gain = 0.3f,
+            .disturbance_limit_nm = 0.15f, .compensation_limit_nm = 0.08f, .compensation_slew_nm_s = 3.0f,
+            .torque_limit_nm = drive->protocol.joint_torque_limit_nm, .torque_slew_nm_s = 8.0f,
+            .dt_min_s = 0.001f, .dt_max_s = 0.010f, .feedback_timeout_s = 0.020f, .reference_timeout_s = 0.10f,
+            .position_min_rad = -FLT_MAX, .position_max_rad = FLT_MAX,
+            .velocity_limit_rad_s = axis->maximum_measured_rate_rad_s,
+            .tracking_error_limit_rad = axis->maximum_tracking_error_rad};
     }
-    config.drive[GIMBAL_PITCH].protocol.pmax_rad = GIMBAL_PITCH_MIT_PMAX_RAD;
-    config.drive[GIMBAL_PITCH].protocol.vmax_rad_s = GIMBAL_PITCH_MIT_VMAX_RAD_S;
-    config.drive[GIMBAL_PITCH].protocol.tmax_nm = GIMBAL_PITCH_MIT_TMAX_NM;
-    if (!BENCH_ENABLE_YAW || !BENCH_ENABLE_PITCH || !BENCH_ENABLE_REMOTE || !BENCH_ATTITUDE_ACTIVE)
-    {
-        config.control.hardware_confirmed = false;
-        config.output_enabled = false;
-    }
-    return config;
+
+    DualGimbalAxisConfig_s *pitch = &c.control.axis[GIMBAL_PITCH];
+    pitch->mechanical_min_rad = GIMBAL_PITCH_MIN_RAD;
+    pitch->mechanical_max_rad = GIMBAL_PITCH_MAX_RAD;
+    pitch->soft_margin_rad = GIMBAL_PITCH_MARGIN_RAD;
+    pitch->gravity_cos_nm = GIMBAL_PITCH_GRAVITY_COS_NM;
+    pitch->gravity_sin_nm = GIMBAL_PITCH_GRAVITY_SIN_NM;
+    pitch->lqr.inertia_kg_m2 = GIMBAL_PITCH_INERTIA_KG_M2;
+    pitch->lqr.damping_nm_s_rad = GIMBAL_PITCH_DAMPING_NM_S_RAD;
+    pitch->lqr.k_position = GIMBAL_PITCH_K_POSITION;
+    pitch->lqr.k_velocity = GIMBAL_PITCH_K_VELOCITY;
+    pitch->lqr.k_integral = GIMBAL_PITCH_K_INTEGRAL;
+
+    DualGimbalAxisConfig_s *yaw = &c.control.axis[GIMBAL_YAW];
+    yaw->mechanical_min_rad = GIMBAL_YAW_MIN_RAD;
+    yaw->mechanical_max_rad = GIMBAL_YAW_MAX_RAD;
+    yaw->soft_margin_rad = GIMBAL_YAW_MARGIN_RAD;
+    yaw->lqr.inertia_kg_m2 = GIMBAL_YAW_INERTIA_KG_M2;
+    yaw->lqr.damping_nm_s_rad = GIMBAL_YAW_DAMPING_NM_S_RAD;
+    yaw->lqr.k_position = GIMBAL_YAW_K_POSITION;
+    yaw->lqr.k_velocity = GIMBAL_YAW_K_VELOCITY;
+    yaw->lqr.k_integral = GIMBAL_YAW_K_INTEGRAL;
+    return c;
 }

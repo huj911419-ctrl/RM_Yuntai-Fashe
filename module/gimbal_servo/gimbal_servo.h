@@ -42,6 +42,8 @@ typedef struct
     bool acceleration_feedforward;
 } GimbalServoInput_s;
 
+#ifndef GIMBAL_SERVO_OUTPUT_DEFINED
+#define GIMBAL_SERVO_OUTPUT_DEFINED
 typedef struct
 {
     double error_rad;
@@ -54,6 +56,7 @@ typedef struct
     float torque_nm;
     bool saturated;
 } GimbalServoOutput_s;
+#endif
 
 typedef struct
 {

@@ -1,15 +1,8 @@
 #include "dual_gimbal_port.h"
+#include "bench_features.h"
 #include "fdcan.h"
 #include "usart.h"
 #include <string.h>
-
-#ifndef GIMBAL_CONTROLLED_BUILD
-#define GIMBAL_CONTROLLED_BUILD 0
-#endif
-#if defined(ROBOT_GIMBAL_OBSERVE)
-#undef GIMBAL_CONTROLLED_BUILD
-#define GIMBAL_CONTROLLED_BUILD 0
-#endif
 
 enum { CAN_CAPACITY = 64U, BYTE_CAPACITY = 256U };
 typedef struct
@@ -22,6 +15,9 @@ typedef struct
 static DualPortCan_s can_queue[CAN_CAPACITY];
 static volatile unsigned can_head, can_tail;
 static ByteQueue_s remote;
+#if BENCH_ENABLE_HOST_TRACK
+static ByteQueue_s host_track;
+#endif
 static volatile uint32_t faults;
 static DualPortStats_s stats;
 static bool initialized, can_enabled;
@@ -39,15 +35,38 @@ static void Fault(uint32_t value)
     __set_PRIMASK(lock);
 }
 
+bool DualPortBindHostTrackUart(UART_HandleTypeDef *uart)
+{
+#if BENCH_ENABLE_HOST_TRACK
+    if (initialized || host_track.uart != NULL || uart == NULL || uart == &huart5 ||
+        uart->Instance == NULL || uart->Instance == UART5 ||
+        uart->Init.WordLength != UART_WORDLENGTH_8B || uart->Init.Parity != UART_PARITY_NONE ||
+        uart->Init.StopBits != UART_STOPBITS_1)
+        return false;
+    host_track.uart = uart;
+    stats.host_track_bound = true;
+    return true;
+#else
+    (void)uart;
+    return false;
+#endif
+}
+
 bool DualPortInit(bool use_can, bool use_remote, bool output_allowed)
 {
     if (initialized)
     {
         return false;
     }
+#if BENCH_ENABLE_HOST_TRACK
+    if (host_track.uart == NULL)
+        (void)DualPortBindHostTrackUart(&huart10);
+    if (host_track.uart == NULL || HAL_UART_Receive_IT(host_track.uart, &host_track.rx, 1U) != HAL_OK)
+        Fault(DUAL_PORT_HOST_TRACK);
+#endif
     initialized = true;
     can_enabled = use_can;
-    stats.output_allowed = GIMBAL_CONTROLLED_BUILD && output_allowed && use_can;
+    stats.output_allowed = output_allowed && use_can;
     bool ok = true;
     if (use_can)
     {
@@ -79,13 +98,6 @@ bool DualPortInit(bool use_can, bool use_remote, bool output_allowed)
 bool DualPortSendBatch(void *context, const DmMitFrame_s frames[2], uint8_t mask, bool emergency)
 {
     (void)context;
-#if !GIMBAL_CONTROLLED_BUILD
-    (void)frames;
-    (void)mask;
-    (void)emergency;
-    ++stats.rejected;
-    return false; /* Compile-time gate, including enable/parameter/disable commands. */
-#else
     if (!stats.output_allowed || frames == NULL || mask == 0U || mask > 3U)
     {
         ++stats.rejected;
@@ -159,7 +171,6 @@ bool DualPortSendBatch(void *context, const DmMitFrame_s frames[2], uint8_t mask
         ++stats.sent;
     }
     return true;
-#endif
 }
 
 static void Monitor(const FDCAN_RxHeaderTypeDef *header, const uint8_t data[8], uint32_t stamp)
@@ -234,50 +245,77 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *handle, uint32_t events)
     }
 }
 
-void HAL_UART_RxCpltCallback(UART_HandleTypeDef *uart)
+static void ReceiveByte(ByteQueue_s *queue, uint32_t fault, uint32_t *count)
 {
-    if (uart != remote.uart || uart == NULL)
+    unsigned next = (queue->head + 1U) % BYTE_CAPACITY;
+    if (next == queue->tail)
     {
-        return;
-    }
-    unsigned next = (remote.head + 1U) % BYTE_CAPACITY;
-    if (next == remote.tail)
-    {
-        Fault(DUAL_PORT_REMOTE | DUAL_PORT_OVERFLOW);
+        Fault(fault | DUAL_PORT_OVERFLOW);
     }
     else
     {
-        remote.data[remote.head] = (DualPortByte_s){.byte = remote.rx, .received_ms = HAL_GetTick()};
+        queue->data[queue->head] = (DualPortByte_s){.byte = queue->rx, .received_ms = HAL_GetTick()};
         __DMB();
-        remote.head = next;
+        queue->head = next;
     }
-    ++stats.remote_bytes;
-    if (HAL_UART_Receive_IT(uart, &remote.rx, 1U) != HAL_OK)
+    ++*count;
+    if (HAL_UART_Receive_IT(queue->uart, &queue->rx, 1U) != HAL_OK)
     {
-        Fault(DUAL_PORT_REMOTE);
+        Fault(fault);
     }
+}
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *uart)
+{
+    if (uart == NULL)
+        return;
+    if (uart == remote.uart)
+        ReceiveByte(&remote, DUAL_PORT_REMOTE, &stats.remote_bytes);
+#if BENCH_ENABLE_HOST_TRACK
+    else if (uart == host_track.uart)
+        ReceiveByte(&host_track, DUAL_PORT_HOST_TRACK, &stats.host_track_bytes);
+#endif
 }
 
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *uart)
 {
-    if (uart == remote.uart && uart != NULL)
-    {
+    if (uart == NULL)
+        return;
+    if (uart == remote.uart)
         Fault(DUAL_PORT_REMOTE);
+#if BENCH_ENABLE_HOST_TRACK
+    else if (uart == host_track.uart)
+        Fault(DUAL_PORT_HOST_TRACK);
+#endif
+}
+
+static bool PopByte(ByteQueue_s *queue, DualPortByte_s *out)
+{
+    uint32_t lock = __get_PRIMASK();
+    __disable_irq();
+    bool found = queue->head != queue->tail;
+    if (found)
+    {
+        *out = queue->data[queue->tail];
+        queue->tail = (queue->tail + 1U) % BYTE_CAPACITY;
     }
+    __set_PRIMASK(lock);
+    return found;
 }
 
 bool DualPortPopRemote(DualPortByte_s *out)
 {
-    uint32_t lock = __get_PRIMASK();
-    __disable_irq();
-    bool found = remote.head != remote.tail;
-    if (found)
-    {
-        *out = remote.data[remote.tail];
-        remote.tail = (remote.tail + 1U) % BYTE_CAPACITY;
-    }
-    __set_PRIMASK(lock);
-    return found;
+    return PopByte(&remote, out);
+}
+
+bool DualPortPopHostTrack(DualPortByte_s *out)
+{
+#if BENCH_ENABLE_HOST_TRACK
+    return PopByte(&host_track, out);
+#else
+    (void)out;
+    return false;
+#endif
 }
 
 bool DualPortPopCan(DualPortCan_s *out)
@@ -300,11 +338,15 @@ uint32_t DualPortTakeFaults(void)
     __disable_irq();
     uint32_t result = faults;
     faults = 0U;
-    if (result)
+    if (result & (DUAL_PORT_CAN | DUAL_PORT_REMOTE))
     {
         can_tail = can_head;
         remote.tail = remote.head;
     }
+#if BENCH_ENABLE_HOST_TRACK
+    if (result)
+        host_track.tail = host_track.head;
+#endif
     __set_PRIMASK(lock);
     if ((result & DUAL_PORT_REMOTE) && remote.uart != NULL)
     {
@@ -314,6 +356,14 @@ uint32_t DualPortTakeFaults(void)
             Fault(DUAL_PORT_REMOTE);
         }
     }
+#if BENCH_ENABLE_HOST_TRACK
+    if ((result & DUAL_PORT_HOST_TRACK) && host_track.uart != NULL)
+    {
+        (void)HAL_UART_AbortReceive(host_track.uart);
+        if (HAL_UART_Receive_IT(host_track.uart, &host_track.rx, 1U) != HAL_OK)
+            Fault(DUAL_PORT_HOST_TRACK);
+    }
+#endif
     return result;
 }
 

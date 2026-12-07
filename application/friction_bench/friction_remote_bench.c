@@ -6,10 +6,13 @@
 
 #define RC_POLL_BYTE_BUDGET 64U
 static FrictionRemote_s remote;
+static DbusDecoder_s observer_decoder;
+static DbusInput_s observed_last_valid;
 static FrictionRemoteBenchStatus_s published;
 static uint32_t observed_epoch;
 static uint32_t handoff_ms;
 static bool handoff_filter;
+static bool observed_clean;
 static bool initialized;
 static uint32_t accepted_frames;
 static uint32_t gear_changed_ms;
@@ -26,6 +29,9 @@ void FrictionRemoteBenchInit(void)
     }
     const FrictionRemoteConfig_s config = FRICTION_REMOTE_CONFIG;
     const Friction_Control_Config_s limits = FRICTION_CONTROL_CONFIG;
+    DbusDecoderInit(&observer_decoder);
+    observed_last_valid = (DbusInput_s){0};
+    observed_clean = false;
     initialized = config.max_rpm <= limits.max_rpm && config.timeout_ms < limits.command_timeout_ms &&
                   FrictionRemoteInit(&remote, &config);
     if (initialized)
@@ -63,6 +69,8 @@ void FrictionRemoteBenchPoll(uint32_t now_ms)
     if (FrictionRcPortTakeFaults() != 0U)
     {
         FrictionRemoteInvalidate(&remote);
+        DbusDecoderInvalidate(&observer_decoder);
+        observed_clean = false;
     }
     if (sample.status.fault && sample.status.rearm_required)
     {
@@ -78,6 +86,15 @@ void FrictionRemoteBenchPoll(uint32_t now_ms)
     }
     for (unsigned count = 0U; count < RC_POLL_BYTE_BUDGET && FrictionRcPortPop(&byte); ++count)
     {
+        if (DbusDecoderPush(&observer_decoder, byte.byte, byte.received_ms))
+        {
+            observed_last_valid = observer_decoder.input;
+            observed_clean = true;
+        }
+        else if (!observer_decoder.input.valid)
+        {
+            observed_clean = false;
+        }
         /* Queued bytes from before a handoff cannot grant fresh consent. */
         if (!handoff_filter || (uint32_t)(byte.received_ms - handoff_ms) < 0x80000000U)
         {
@@ -87,6 +104,8 @@ void FrictionRemoteBenchPoll(uint32_t now_ms)
     if (FrictionRcPortTakeFaults() != 0U)
     {
         FrictionRemoteInvalidate(&remote);
+        DbusDecoderInvalidate(&observer_decoder);
+        observed_clean = false;
     }
     if (sample.command_source != FRICTION_SOURCE_REMOTE)
     {
@@ -132,8 +151,31 @@ void FrictionRemoteBenchPoll(uint32_t now_ms)
             accepted_frames += last_submit == FRICTION_SUBMIT_ACCEPTED && request.new_frame;
         }
     }
+    bool obs_online = observed_last_valid.valid &&
+                      (now_ms - observed_last_valid.received_ms <= FRICTION_REMOTE_TIMEOUT_MS);
+    DbusInput_s obs_pub = observed_last_valid;
+    if (!obs_online)
+    {
+        observed_last_valid.valid = false;
+        observed_last_valid.wheel_valid = false;
+        observed_clean = false;
+        obs_pub.valid = false;
+        obs_pub.wheel_valid = false;
+    }
+    else if (!observed_clean)
+    {
+        for (unsigned i = 0U; i < DBUS_CHANNEL_COUNT; ++i)
+        {
+            obs_pub.channel[i] = 0.0f;
+        }
+        obs_pub.wheel = 0.0f;
+        obs_pub.wheel_valid = false;
+    }
     FrictionRemoteBenchStatus_s status = {
-        .remote = remote.status, .sample_ms = now_ms, .initialized = initialized,
+        .remote = remote.status,
+        .observed_input = obs_pub,
+        .sample_ms = now_ms, .initialized = initialized,
+        .observed_online = obs_online,
         .accepted_frames = accepted_frames, .last_submit = last_submit,
         .gear_changed_ms = gear_changed_ms, .gear_changes = gear_changes, .previous_gear = previous_gear,
     };

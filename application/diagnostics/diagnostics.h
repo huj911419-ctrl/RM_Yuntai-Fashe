@@ -16,6 +16,12 @@ typedef bool (*DiagnosticsCommand_f)(TextConsole_s *console, const char *line, u
 bool DiagnosticsInit(const char *profile_name, DiagnosticsReport_f report);
 bool DiagnosticsInitWithCommands(const char *profile_name, DiagnosticsReport_f report,
                                  DiagnosticsCommand_f command);
+/** Optional second console channel (e.g. Bluetooth UART) polled on the same
+ * diagnostic task so command handlers remain single-owner and race-free.
+ * Caller owns storage lifetime. Call after DiagnosticsInitWithCommands()
+ * and before DiagnosticsTaskStart(). */
+bool DiagnosticsAttachSecondaryConsole(TextConsole_s *console_storage,
+                                       const TextConsolePort_s *port);
 void DiagnosticsPoll(uint32_t now_ms);
 /** Optional read-only application presentation for status/normal streaming.
  * Task owner only, or before scheduler start; same report budget as Init.

@@ -138,14 +138,14 @@ static void TestParameters(void)
     assert(GimbalParameterRead(values,&revision,&pending));assert(!pending&&revision==0);
     values[0]*=0.9f; values[4]*=0.9f;
     char line[80];snprintf(line,sizeof(line),"param begin 51 0 %08lx",(unsigned long)ParameterLinkChecksum(values,6));
-    Param("param info","profile=gimbal count=6");Param(line,"STAGING");
+    Param("param info","profile=gimbal_lqr count=6");Param(line,"STAGING");
     for(unsigned i=0;i<6U;++i) {uint32_t bits;memcpy(&bits,&values[i],4);
         snprintf(line,sizeof(line),"param field 51 %u %08lx",i,(unsigned long)bits);Param(line,"result=OK");}
     Param("param commit 51","QUEUED");Param("param state 51","QUEUED");
     VirtualTick(&v);VirtualTick(&v);GimbalTask();Param("param state 51","APPLIED");
     DualRuntimeStatus_s after;GimbalGetStatus(&after);
     assert(after.control.needs_off && !after.control.enabled_mask && !after.motor_on_mask);
-    assert(after.configuration.control.axis[0].servo.angle_kp_s==values[0]);
+    assert(after.configuration.control.axis[0].lqr.k_position==values[0]);
     assert(after.output_gate==before.output_gate && after.configuration_valid==before.configuration_valid);
     assert(memcmp(after.configuration.drive,before.configuration.drive,sizeof(before.configuration.drive))==0);
     VirtualTick(&v);VirtualTick(&v);GimbalTask();GimbalGetStatus(&after);

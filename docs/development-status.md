@@ -1,6 +1,18 @@
 # 离线开发进度与长期约定
 
-最近更新于 2026-12-01。
+最近更新于 2026-12-05。
+
+- **解耦 Pitch DBUS 观测通道与摩擦轮控制权切换，并加固堵转与下限位稳定性。** 在 `friction_remote_bench.{c,h}` 新增独立只读 `observed_input`/`observed_online` 通道，避免 `source usb` / `source remote` 触发 `FrictionRemoteInvalidate` 连带把 `pitch_aim` 判为遥控离线而瞬间断电砸底；同时移除 `pitch_aim_core.c` 软限位夹紧时的整器清零并将 `PITCH_AIM_MIN_RAD` 放宽至 `-0.85f`；`tools/friction/auto_fire_5000.py` 增加 0.5 s 堵转急停与 Pitch 掉使能预检并固定根目录 `logs/` 输出。主机测试（`test_pitch_aim`、`test_bt_console_port`、`test_application`）、`check_architecture.py`（102 文件）、`make -f Makefile.friction -j8`（`text=177632, data=1516, bss=116712`）、`make -f Makefile.gimbal -j8` 与 `flash-tools flash-powerdebugger` 无线烧录及回读校验通过；实板带弹运行待后续执行。
+
+- **新增实弹发射 1-kHz 窗口遥测 `fire_telemetry` 与蓝牙实时记录器 `tools/friction/bt_fire_logger.py`。** 已在源码中恢复 `FEEDER_BENCH_STANDALONE_DRY_RUN=0`（单发需等三摩擦轮就绪），并新增 `application/friction_bench/fire_telemetry.{c,h}`（汇总三轮 1-ms 最小/最大转速与电流峰值、拨盘扭矩峰值、Pitch 俯仰晃动与误差，提供 `flog`/`flog reset`）。同时 `tools/friction/bt_fire_logger.py` 已实现双协议自动兼容（支持 `flog` 及既有板载 `log 2`+`feed status`+`pitch status` 回退），已在实机 `JDY-31-SPP` 上验证通过。
+
+- **`friction_bench` 接入 UART7 蓝牙串口双通道控制台（`115200 bps` 8N1）并放宽 Pitch 下限。** 新增 `bsp/bt_console_port/bt_console_port.{c,h}`（中断收发、`PE7` 开启上拉、`BT_CONSOLE_TX_GAP_MS=40U` 分包节流防 `JDY-31-SPP` 缓冲溢出，`BENCH_ENABLE_BT_UART7=1` / `BT_UART7_BAUDRATE=115200U`），并通过 `DiagnosticsAttachSecondaryConsole()` 与原生 USB CDC 并行挂载到同一 `DiagnosticsPoll()` 诊断任务；同时将 `pitch_aim_config.h` 的 `PITCH_AIM_MIN_RAD` 从 `-0.72f` 放宽至 `-0.80f`（消除自然下垂 `-720 mrad` 触发 `0x10` 越限）。已通过主机 C11 单测（含 TX 节流与双通道隔离）、`check_architecture.py`（102 文件）、ARM 编译、`flash-tools flash-powerdebugger` 无线烧录与校验，以及实板 `JDY-31-SPP`（`20:26:41:ED:CC:57` RFCOMM Channel 1 直连）实时回读验证：`pitch status` 显示 `min_mrad=-800`、`active=0x2`（无越限），`status raw` 完整返回 3,525 字节至 `=== end #6 complete=1 ===`。
+
+**`friction_bench` 临时接入 Pitch 枪管俯仰指向控制。** 在不改动 `gimbal_dual`、三摩擦轮与 4310 拨弹盘的前提下，新增 `bsp/pitch_port`（FDCAN2 `0x04`/`0x54`，与拨弹共用 CAN2）、可移植纯控制核心 `application/friction_bench/pitch_aim_core.{c,h}`（复用 `gimbal_trajectory` + `gimbal_lqr_eso` 的 `gimbal_controller`）及 `pitch_aim.{c,h}`，由 DT7 右摇杆上下（`CH1`）速度模式控制俯仰、松手保持。2026-12-03 实机上板完成验证：读取电机内部寄存器 `PMAX=3.14 rad / VMAX=30 rad/s / TMAX=10 Nm`，实测水平零点 `0.326 rad`、无扶持自然最低 `-0.662 rad`、最高 `+0.784 rad`，修正 `dm_mit_drive.c` 1 kHz 同毫秒量化跳变误报（`DM_DRIVE_POSITION`）后通过 USB 从最低位无扶持抬起过水平至 `+0.224 rad`（稳态水平力矩实测 `1.18 Nm`，温度 `25°C`，`fault=0x0`），已将 `PITCH_AIM_GRAVITY_COS_NM=1.18f`、`kp=12.0 / kv=0.50 / ki=1.5` 与 `MIN_RAD=-0.72f` 写入默认配置并编译烧录。
+
+---
+
+（以下为此前记录：最近更新于 2026-12-01。）
 
 新增主机用例 `virtual_lqr_camera`，每 2 ms 在合成负载上运行原版 Yaw 与 Pitch 控制器。覆盖 Pitch 单轴、双轴分开给定参考角、固定负载扰动、软限位、姿态超时、锁存与显式复位后的零力矩预热。该用例直接使用仿真参数，不绑定 DT7、CAN 或实机。当前固件配置记录了用户给定的 Pitch MIT 量程，两轴输出力矩预算均为零。[测试源码](../tests/virtual_gimbal/test_lqr_camera.c)
 

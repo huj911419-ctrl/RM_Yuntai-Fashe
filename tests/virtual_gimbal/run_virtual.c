@@ -95,7 +95,7 @@ int main(int argc, char **argv)
         {
             for (unsigned axis = 0U; axis < 2U; ++axis)
             {
-                config.control.axis[axis].servo.angle_kp_s = (float)Number(value, 1.0, 20.0);
+                config.control.axis[axis].lqr.k_position = (float)Number(value, 1.0, 20.0);
             }
         }
         else if (!strcmp(key, "--rate-kp") || !strcmp(key, "--rate-ki"))
@@ -104,11 +104,11 @@ int main(int argc, char **argv)
             {
                 if (!strcmp(key, "--rate-kp"))
                 {
-                    config.control.axis[axis].servo.rate_kp_nm_s = (float)Number(value, 0.01, 2.0);
+                    config.control.axis[axis].lqr.k_velocity = (float)Number(value, 0.01, 2.0);
                 }
                 else
                 {
-                    config.control.axis[axis].servo.rate_ki_nm = (float)Number(value, 0, 2.0);
+                    config.control.axis[axis].lqr.k_integral = (float)Number(value, 0, 2.0);
                 }
             }
         }
@@ -122,7 +122,7 @@ int main(int argc, char **argv)
         }
         else if (!strcmp(key, "--gravity"))
         {
-            config.control.axis[1].servo.gravity.enabled = Number(value, 0, 1) != 0;
+            config.control.axis[1].gravity_cos_nm = (float)(plant.gravity_nm * Number(value, 0, 1));
         }
         else if (!strcmp(key, "--velocity"))
         {
@@ -131,8 +131,6 @@ int main(int argc, char **argv)
         else if (!strcmp(key, "--acceleration"))
         {
             config.control.acceleration_feedforward = Number(value, 0, 1) != 0;
-            config.control.axis[0].servo.inertia_enabled = config.control.acceleration_feedforward;
-            config.control.axis[1].servo.inertia_enabled = config.control.acceleration_feedforward;
         }
         else if (!strcmp(key, "--load"))
         {
@@ -220,9 +218,9 @@ int main(int argc, char **argv)
     }
     if (!strcmp(scenario, "saturation"))
     {
-        config.control.axis[0].servo.rate_kp_nm_s = 0.5f;
-        config.control.axis[0].servo.torque_limit_nm = 0.2f;
-        config.control.axis[0].servo.integral_limit_nm = 0.1f;
+        config.control.axis[0].lqr.k_velocity = 0.5f;
+        config.control.axis[0].lqr.torque_limit_nm = 0.2f;
+        config.control.axis[0].lqr.integral_limit_nm = 0.1f;
     }
     if (!strcmp(fault, "limit"))
     {
@@ -378,8 +376,8 @@ int main(int argc, char **argv)
             max_integral = fmax(max_integral, fabs(s->control.axis[axis].integral_nm));
             bool sat = s->control.axis[axis].saturated || v.actuator_saturated[axis];
             saturated += sat;
-            assert(isfinite(actual_angle) && fabs(s->control.axis[axis].torque_nm) <= config.control.axis[axis].servo.torque_limit_nm + 1e-6);
-            assert(fabs(s->control.axis[axis].integral_nm) <= config.control.axis[axis].servo.integral_limit_nm + 1e-6);
+            assert(isfinite(actual_angle) && fabs(s->control.axis[axis].torque_nm) <= config.control.axis[axis].lqr.torque_limit_nm + 1e-6);
+            assert(fabs(s->control.axis[axis].integral_nm) <= config.control.axis[axis].lqr.integral_limit_nm + 1e-6);
             if (s->control.enabled_mask == 0U)
             {
                 assert(s->control.axis[axis].torque_nm == 0.0f);
@@ -395,7 +393,7 @@ int main(int argc, char **argv)
                     s->control.axis[axis].gravity_nm, s->timing.last_interval_ms, v.runtime.drive[axis].feedback_count,
                     axis == 0U ? s->attitude.yaw_unwrapped_rad : s->attitude.pitch_rad,
                     s->remote.rate_rad_s[axis], v.motor[axis].enabled, s->drive_fault[axis],
-                    fabs(s->control.axis[axis].integral_nm) >= config.control.axis[axis].servo.integral_limit_nm - 1e-6);
+                    fabs(s->control.axis[axis].integral_nm) >= config.control.axis[axis].lqr.integral_limit_nm - 1e-6);
             }
         }
     }
