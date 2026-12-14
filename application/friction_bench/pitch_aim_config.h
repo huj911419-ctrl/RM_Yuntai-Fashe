@@ -23,7 +23,7 @@
 #define PITCH_AIM_TRANSMISSION           1.0f
 #define PITCH_AIM_ZERO_MOTOR_RAD         0.326f
 #define PITCH_AIM_WRAP_MOTOR_RAD         6.28f
-#define PITCH_AIM_TORQUE_LIMIT_NM        3.0f
+#define PITCH_AIM_TORQUE_LIMIT_NM        4.0f
 #define PITCH_AIM_TEMPERATURE_C          60.0f
 #define PITCH_AIM_FEEDBACK_TIMEOUT_MS    100U
 #define PITCH_AIM_SETUP_TIMEOUT_MS       3000U
@@ -39,9 +39,9 @@
 #define PITCH_AIM_DAMPING_NM_S_RAD       0.02f
 #define PITCH_AIM_COULOMB_NM             0.0f
 #define PITCH_AIM_COULOMB_VELOCITY_RAD_S 0.04f
-#define PITCH_AIM_K_POSITION             12.0f
-#define PITCH_AIM_K_VELOCITY             0.50f
-#define PITCH_AIM_K_INTEGRAL             1.5f
+#define PITCH_AIM_K_POSITION             18.0f
+#define PITCH_AIM_K_VELOCITY             0.70f
+#define PITCH_AIM_K_INTEGRAL             2.5f
 #define PITCH_AIM_INTEGRAL_LIMIT_NM      1.5f
 #define PITCH_AIM_ANTIWINDUP_RATE_S      2.0f
 #define PITCH_AIM_ESO_BANDWIDTH_RAD_S    20.0f
@@ -49,7 +49,7 @@
 #define PITCH_AIM_DISTURBANCE_LIMIT_NM   2.0f
 #define PITCH_AIM_COMPENSATION_LIMIT_NM  1.0f
 #define PITCH_AIM_COMPENSATION_SLEW_NM_S 3.0f
-#define PITCH_AIM_TORQUE_SLEW_NM_S       12.0f
+#define PITCH_AIM_TORQUE_SLEW_NM_S       80.0f
 #define PITCH_AIM_GRAVITY_COS_NM         1.18f
 #define PITCH_AIM_GRAVITY_SIN_NM         0.0f
 

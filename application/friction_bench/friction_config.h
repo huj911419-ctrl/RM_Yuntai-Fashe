@@ -7,16 +7,17 @@
  * Same ID on different buses is legal; duplicate IDs on one bus are rejected.
  * Direction +1/-1 maps positive RPM to the desired contact-surface direction.
  * Gains use degree/s error, current limits use C620 command units, NOT amperes.
- * Startup defaults use the 2026-11-28 per-wheel auto-tune verified at 3000 &
- * 5000 RPM: F1 (2.40, 0.30), F2 (3.20, 0.30), F3 (4.00, 0.60), ramp 2000 RPM/s.
+ * 2026-12-12 optimization: match all three wheels at Kp=4.00, Ki=0.50
+ * (raw/(deg/s)), current_limit=15500 (Ti=8.0 s) to equalize F1/F2/F3 stiffness
+ * without the +124 RPM post-bite overshoot observed at Ki=2.00.
  * Loaded-shot muzzle-speed and sustained thermal validation remain.
  * These defaults do not enable motors or restore a previous speed command.
  */
 #ifndef FRICTION_MOTOR_CONFIGS
 #define FRICTION_MOTOR_CONFIGS { \
-    {.can_bus = 1, .id = 1, .direction = 1, .kp = 2.32f, .ki = 0.19f, .current_limit = 14000.0f}, \
-    {.can_bus = 1, .id = 2, .direction = 1, .kp = 3.02f, .ki = 0.36f, .current_limit = 14000.0f}, \
-    {.can_bus = 1, .id = 3, .direction = 1, .kp = 2.73f, .ki = 0.33f, .current_limit = 14000.0f}  \
+    {.can_bus = 1, .id = 1, .direction = 1, .kp = 4.00f, .ki = 0.50f, .current_limit = 15500.0f}, \
+    {.can_bus = 1, .id = 2, .direction = 1, .kp = 4.00f, .ki = 0.50f, .current_limit = 15500.0f}, \
+    {.can_bus = 1, .id = 3, .direction = 1, .kp = 4.00f, .ki = 0.50f, .current_limit = 15500.0f}  \
 }
 #endif
 
@@ -40,11 +41,11 @@
 
 /* Bench speed-stability thresholds, NOT calibrated launch thresholds.
  * Reaching the final target is required; tracking a still-rising ramp is not.
- * Hysteresis: enter at max(10 rpm, 2%), leave at max(20 rpm, 4%). */
+ * Hysteresis: enter at max(10 rpm, 2%), leave at max(20 rpm, 3%). */
 #define FRICTION_READY_CONFIG { \
     .minimum_target = 100.0f, .reference_tolerance = 1.0f, \
     .enter_absolute_error = 10.0f, .enter_relative_error = 0.02f, \
-    .exit_absolute_error = 20.0f, .exit_relative_error = 0.04f, \
+    .exit_absolute_error = 20.0f, .exit_relative_error = 0.03f, \
     .dwell_ms = 200U, .maximum_sample_gap_ms = 5U \
 }
 

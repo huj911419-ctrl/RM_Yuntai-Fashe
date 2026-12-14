@@ -7,6 +7,7 @@
 #include "feeder_bench.h"
 #include "pitch_aim.h"
 #include "fire_telemetry.h"
+#include "hardware_health.h"
 #include "diagnostics.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -48,6 +49,7 @@ static void MotorTask(void *argument)
             PitchAimTask();
         }
         FireTelemetryStep(HAL_GetTick());
+        HardwareHealthStep(HAL_GetTick());
         last_hal_ms = HAL_GetTick();
         have_hal_tick = true;
         /* Only the control task feeds IWDG: a stalled controller must reset. */

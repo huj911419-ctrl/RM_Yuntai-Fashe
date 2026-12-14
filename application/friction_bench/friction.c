@@ -456,8 +456,9 @@ static void ApplyTuning(const Friction_Tuning_s *tuning)
 }
 
 static void PublishTelemetry(uint8_t applied_tuning, const Friction_Tuning_s *tuning,
-                              uint16_t tune_sequence, uint32_t sampled_generation,
-                              Friction_Command_Source_e sampled_source, uint32_t sampled_epoch)
+                             uint16_t tune_sequence, uint32_t sampled_generation,
+                             Friction_Command_Source_e sampled_source, uint32_t sampled_epoch,
+                             uint8_t sampled_source_requires_off)
 {
     /* Only this task writes telemetry. Build the sample before taking the short
      * publication lock; readers can only access it through the snapshot APIs. */
@@ -469,6 +470,7 @@ static void PublishTelemetry(uint8_t applied_tuning, const Friction_Tuning_s *tu
     sample.command_generation = sampled_generation;
     sample.command_source = sampled_source;
     sample.source_epoch = sampled_epoch;
+    sample.source_requires_off = sampled_source_requires_off;
     if (applied_tuning)
     {
         sample.tuning = *tuning;
@@ -520,7 +522,14 @@ static void PublishTelemetry(uint8_t applied_tuning, const Friction_Tuning_s *tu
 #if BENCH_ENABLE_USB && BENCH_FRICTION_ACTIVE
     if (initialized && sample.status.fault==0U && (sample.status.online_mask & BENCH_FRICTION_MASK)==BENCH_FRICTION_MASK)
         recorder.info.armed=true;
-    FrictionRecorderPush(&recorder, &record, sample.status.fault & ~FRICTION_FAULT_CONFIG);
+    uint32_t recorder_fault = sample.status.fault & ~FRICTION_FAULT_CONFIG;
+    if (sample.source_requires_off && sample.status.requested_mask == 0U &&
+        sample.status.enabled_mask == 0U &&
+        recorder_fault == FRICTION_FAULT_COMMAND)
+    {
+        recorder_fault = 0U;
+    }
+    FrictionRecorderPush(&recorder, &record, recorder_fault);
     if (recorder.info.pending) FrictionRecorderFreeze(&recorder);
 #endif
     if (applied_tuning)
@@ -544,6 +553,7 @@ void FrictionTask(void)
     uint32_t sampled_generation;
     uint32_t sampled_epoch;
     Friction_Command_Source_e sampled_source;
+    uint8_t sampled_source_requires_off;
     uint8_t stopped;
     Friction_Tuning_s tuning;
     uint16_t tune_sequence;
@@ -562,6 +572,7 @@ void FrictionTask(void)
     sampled_generation = generation;
     sampled_epoch = source_epoch;
     sampled_source = command_source;
+    sampled_source_requires_off = source_requires_off;
     stopped = stop_pending;
     stop_pending = 0;
     if (stopped)
@@ -638,7 +649,8 @@ void FrictionTask(void)
         FrictionMonitorUpdate(&monitor, &control.status, ControlPlatformNowMs());
     }
 
-    PublishTelemetry(apply_tuning, &tuning, tune_sequence, sampled_generation, sampled_source, sampled_epoch);
+    PublishTelemetry(apply_tuning, &tuning, tune_sequence, sampled_generation,
+                     sampled_source, sampled_epoch, sampled_source_requires_off);
     RuntimeEventsObserve(RUNTIME_FRICTION_FAULT, control.status.fault);
     RuntimeEventsObserve(RUNTIME_FRICTION_ENABLE, control.status.enabled_mask);
     RuntimeEventsObserve(RUNTIME_FRICTION_ONLINE, control.status.online_mask);

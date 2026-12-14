@@ -14,6 +14,7 @@
 #include "feeder_bench.h"
 #include "pitch_aim.h"
 #include "fire_telemetry.h"
+#include "hardware_health.h"
 #include "text_console.h"
 #include "bt_console_port.h"
 #include <string.h>
@@ -46,6 +47,10 @@ static bool RobotConsoleCommand(TextConsole_s *console, const char *line, uint32
     {
         return true;
     }
+    if (HardwareHealthConsoleCommand(console, line, now_ms))
+    {
+        return true;
+    }
     if (FrictionUsbConsoleCommand(console, line, now_ms))
     {
 #if BENCH_BT_UART7_ACTIVE
@@ -58,6 +63,7 @@ static bool RobotConsoleCommand(TextConsole_s *console, const char *line, uint32
         if (strcmp(line, "help") == 0)
         {
             TextConsolePrint(console, "[FLOG] send 'flog' for 1kHz-window 5-motor firing telemetry");
+            TextConsolePrint(console, "[HW] hw / check 一键硬件体检; hw reset 清历史闪断计数");
         }
         return true;
     }
@@ -114,6 +120,7 @@ void RobotInit(void)
      * when PITCH_AIM_ENABLE_OUTPUT == 0 until zero/limits are measured. */
     PitchAimInit();
     FireTelemetryInit();
+    HardwareHealthInit();
     RobotOSTaskInit();
     if (BENCH_ENABLE_RTT_LOG)
     {

@@ -417,6 +417,12 @@ def parse_args() -> argparse.Namespace:
         help="Max extra seconds to wait for feeder/wheels READY after --interval",
     )
     parser.add_argument("--rpm", type=int, default=DEFAULT_RPM, help="Target friction wheel RPM")
+    parser.add_argument(
+        "--scope-delay",
+        type=float,
+        default=SCOPE_FREEZE_DELAY_S,
+        help="Seconds after final shot trigger before freezing 1-kHz scope",
+    )
     return parser.parse_args()
 
 
@@ -485,6 +491,7 @@ def main() -> int:
     shot_interval_s = max(0.8, args.interval)
     ready_wait_s = max(0.0, args.ready_wait)
     target_rpm = max(1000, min(7000, args.rpm))
+    scope_delay_s = max(0.05, args.scope_delay)
 
     logs_dir = Path(__file__).resolve().parents[2] / "logs"
     logs_dir.mkdir(parents=True, exist_ok=True)
@@ -625,7 +632,7 @@ def main() -> int:
             print(f"[AUTO] Shot #{shot_num}/{shot_count} triggered at t={t_shot - t0:.2f}s | pre_rpms={pre_rpms}", flush=True)
 
             freeze_done = shot_num != shot_count
-            next_freeze_try = t_shot + SCOPE_FREEZE_DELAY_S
+            next_freeze_try = t_shot + scope_delay_s
             freeze_tries = 0
             bite_flog_sent = False
             bite_record: tuple[dict, dict] | None = None
@@ -764,7 +771,7 @@ def main() -> int:
                 print(f"[AUTO] Scope info: first={first_seq} next={next_seq} frozen={frozen}", flush=True)
 
         if frozen == 1 and next_seq > first_seq:
-            start_seq = max(first_seq, next_seq - 160)
+            start_seq = first_seq
             fscope_rows: dict[tuple[int, int], dict[str, float | int]] = {}
             with scope_log.open("w", encoding="utf-8") as sf:
                 for seq in range(start_seq, next_seq, 2):

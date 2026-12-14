@@ -92,7 +92,7 @@
  * 允许通过 USB feed off -> feed single 单独测试拨盘 60° 步进响应。
  * 严禁装弹时置 1；单测完成后改回 0 恢复摩擦轮联锁。 */
 #ifndef FEEDER_BENCH_STANDALONE_DRY_RUN
-#define FEEDER_BENCH_STANDALONE_DRY_RUN 1
+#define FEEDER_BENCH_STANDALONE_DRY_RUN 0
 #endif
 
 #endif

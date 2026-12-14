@@ -38,6 +38,8 @@ C_SOURCES += \
     application/friction_bench/pitch_aim.c \
     application/friction_bench/shot_event_log.c \
     application/friction_bench/fire_telemetry.c \
+    application/friction_bench/hardware_health_core.c \
+    application/friction_bench/hardware_health.c \
     bsp/pitch_port/pitch_port.c \
     module/gimbal_trajectory/gimbal_trajectory.c \
     module/gimbal_lqr_eso/src/yaw_controller.c \
