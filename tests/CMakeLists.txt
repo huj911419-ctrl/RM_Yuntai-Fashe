@@ -70,6 +70,7 @@ target_sources(portable_control PRIVATE
     ${REPO}/module/dm_mit_drive/dm_mit_drive.c
     ${REPO}/module/ht_fdcan/ht_fdcan.c
     ${REPO}/module/ht_fdcan/ht_fdcan_drive.c
+    ${REPO}/module/yaw_velocity_cascade/yaw_velocity_cascade.c
     ${REPO}/module/feeder_drive/feeder_drive.c
     ${REPO}/application/gimbal_dual/dual_runtime.c
     ${REPO}/module/imu_pipeline/imu_pipeline.c
@@ -81,7 +82,7 @@ target_sources(portable_control PRIVATE
 target_include_directories(portable_control PUBLIC
     ${REPO}/module/gimbal_servo ${REPO}/module/gimbal_trajectory
     ${REPO}/module/dm_mit ${REPO}/module/master_machine ${REPO}/module/referee
-    ${REPO}/module/dm_mit_drive ${REPO}/module/ht_fdcan ${REPO}/module/imu_pipeline ${REPO}/application/gimbal_dual
+    ${REPO}/module/dm_mit_drive ${REPO}/module/ht_fdcan ${REPO}/module/yaw_velocity_cascade ${REPO}/module/imu_pipeline ${REPO}/application/gimbal_dual
     ${REPO}/module/feeder_drive)
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -121,6 +122,9 @@ control_test(dual_gimbal_inputs ${REPO}/tests/gimbal_dual/test_inputs.c)
 control_test(dm_mit ${REPO}/tests/gimbal_dual/test_mit.c)
 control_test(ht_fdcan ${REPO}/tests/ht_fdcan/test_ht_fdcan.c)
 control_test(ht_fdcan_drive ${REPO}/tests/ht_fdcan/test_ht_fdcan_drive.c)
+control_test(yaw_velocity_cascade ${REPO}/tests/yaw_velocity_cascade/test_yaw_velocity_cascade.c)
+control_test(yaw_c2_integration ${REPO}/tests/gimbal_dual/test_yaw_c2_integration.c)
+target_include_directories(yaw_c2_integration PRIVATE ${REPO}/application/gimbal_dual)
 control_test(feeder_drive ${REPO}/tests/feeder/test_feeder_drive.c)
 control_test(dual_gimbal_simulation ${REPO}/tests/gimbal_dual/test_simulation.c)
 

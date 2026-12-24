@@ -261,6 +261,15 @@ static void Motors(TextConsole_s *out, uint32_t now)
             Milli(state.configuration.control.axis[i].soft_margin_rad), Milli(state.configuration.control.axis[i].lqr.torque_limit_nm));
     }
     TextConsolePrint(out, "[hint MOTOR] 无seen不能把零值当反馈；未配置时参数/限位不生效，过期ON位不是当前使能证明。");
+    if (state.configuration.control.yaw_control_mode == GIMBAL_YAW_CTRL_VELOCITY_CASCADE)
+    {
+        TextConsolePrint(out, "[yaw_c2] ht_state=%u ht_fault=0x%lx model_ok=%u tqe_valid=%u vcmd_mrad_s=%ld base_mrad_s=%ld kp_out_m=%ld",
+            (unsigned)state.yaw_ht_state, (unsigned long)state.yaw_ht_fault,
+            state.yaw_ht_model_confirmed, state.yaw_ht_torque_valid,
+            Milli(state.control.axis[GIMBAL_YAW].velocity_cmd_rad_s),
+            Milli(state.control.axis[GIMBAL_YAW].base_rate_est_rad_s),
+            Milli(state.configuration.control.yaw_velocity.kp_out_s));
+    }
     TextConsolePrint(out, "[hint STAGE] STOPPING等OFF，CHECK_MODE等MIT回读，STARTING等新鲜ON；查询不会推进握手。");
 }
 

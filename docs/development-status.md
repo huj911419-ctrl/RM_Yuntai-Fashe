@@ -1,6 +1,13 @@
 # 离线开发进度与长期约定
 
-最近更新于 2026-12-05。
+最近更新于 2026-12-25。
+
+- **双轴云台正式接入 Yaw C2（`0x1C` 速度级联 + 三维底座角速度前馈）控制架构，维持输出默认锁闭。**
+  - 先将此前未提交改动分两笔干净提交并推送 `origin/main`：`548e5d2`（`friction_bench` 咬弹后慢速预上膛与射击日志）、`b152ca3`（`ht_fdcan` 离线编解码、状态机与 P0 安全证据）。
+  - 新增纯 C11 可移植外环模块 `module/yaw_velocity_cascade/{yaw_velocity_cascade.h,yaw_velocity_cascade.c,README.md}`：实现 $\omega_{\text{cmd}} = \omega_r - (\omega_{\text{imu},z}^W - \dot{q}_y) + K_p(\psi_r - \psi_{\text{imu}})$（不含外环积分、不混用力矩 ESO）、ZYX 三维世界系 Z 轴角速度投影、可选一阶低通、速度限幅（默认额定 `50 rpm`、硬上限 `65 rpm`）、加速度斜率限制、软/硬限位与故障锁存。
+  - 在 `application/gimbal_control` 和 `application/gimbal_dual` 中接入 `GIMBAL_YAW_CTRL_VELOCITY_CASCADE` 路径，默认配置写入已实测的 `HTDW-5036-02-CNE` 参数（`motor_id=1`, `"5036_02"`, `kp_out=4.5 s⁻¹`, `vel_limit=50 rpm`, `tqe_limit=5.5 Nm`, `time_out_max=100 ms`），Pitch 继续保留达妙 `DM4310` MIT 纯力矩 LQR + 重力补偿。`GIMBAL_ENABLE_MOTOR_OUTPUT`、`GIMBAL_YAW_HT_PROTOCOL_CONFIRMED`、`GIMBAL_YAW_HT_ENCODER_CONFIRMED` 均保持 `0`，`send_ht = NULL`，未标定实机前默认拒绝输出。
+  - 新增 `tests/yaw_velocity_cascade/test_yaw_velocity_cascade.c` 和 `tests/gimbal_dual/test_yaw_c2_integration.c`（覆盖 3D 底座 `30/45 rpm @ 35°` 俯仰稳定、`mode=0x06` 过渡态、1 拍延迟 `0x15` 故障锁存与恢复、双轴联停及 RAM 调参），并更新 `tests/CMakeLists.txt`、`tests/check_architecture.py`、`tools/offline/verify_portable_arm.py` 与 `module/ht_fdcan/README.md`（补录 `tqe_limit: 3.0 -> 5.5 Nm` 与 64.79 s 满载实测）。
+  - 待实物完成：两颗 `DM4310` 与 `HT5036` 的 `CAN2` 统一 `1M/5M FD` 共线、DM4310 `TIMEOUT` 保护启用、满载逐拍波形辨识、`enc_out` 核实与 `bsp/` CAN2 FD 发送端口绑定。
 
 - **解耦 Pitch DBUS 观测通道与摩擦轮控制权切换，并加固堵转与下限位稳定性。** 在 `friction_remote_bench.{c,h}` 新增独立只读 `observed_input`/`observed_online` 通道，避免 `source usb` / `source remote` 触发 `FrictionRemoteInvalidate` 连带把 `pitch_aim` 判为遥控离线而瞬间断电砸底；同时移除 `pitch_aim_core.c` 软限位夹紧时的整器清零并将 `PITCH_AIM_MIN_RAD` 放宽至 `-0.85f`；`tools/friction/auto_fire_5000.py` 增加 0.5 s 堵转急停与 Pitch 掉使能预检并固定根目录 `logs/` 输出。主机测试（`test_pitch_aim`、`test_bt_console_port`、`test_application`）、`check_architecture.py`（102 文件）、`make -f Makefile.friction -j8`（`text=177632, data=1516, bss=116712`）、`make -f Makefile.gimbal -j8` 与 `flash-tools flash-powerdebugger` 无线烧录及回读校验通过；实板带弹运行待后续执行。
 

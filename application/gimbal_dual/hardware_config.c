@@ -2,6 +2,7 @@
 #include "gimbal_dual_config.h"
 #include "gimbal_imu_config.h"
 #include <float.h>
+#include <stddef.h>
 
 DualRuntimeConfig_s GimbalHardwareConfig(void)
 {
@@ -10,9 +11,50 @@ DualRuntimeConfig_s GimbalHardwareConfig(void)
     DualRuntimeConfig_s c = {
         .control = {.installed_axes = axes, .hardware_confirmed = enabled, .max_step_ms = 10U,
             .remote_timeout_ms = 100U, .imu_timeout_ms = 20U, .motor_timeout_ms = 100U,
-            .vision_timeout_ms = 100U, .velocity_feedforward = true},
+            .vision_timeout_ms = 100U, .velocity_feedforward = true,
+            .yaw_control_mode = GIMBAL_YAW_CONTROL_MODE,
+            .yaw_velocity = {.kp_out_s = GIMBAL_YAW_VEL_KP_OUT_S,
+                .velocity_limit_rad_s = GIMBAL_YAW_VEL_LIMIT_RAD_S,
+                .velocity_slew_rad_s2 = GIMBAL_YAW_VEL_SLEW_RAD_S2,
+                .base_rate_lpf_tau_s = GIMBAL_YAW_VEL_BASE_LPF_TAU_S,
+                .tracking_error_limit_rad = 0.5f,
+                .maximum_measured_rate_rad_s = 6.0f,
+                .dt_min_s = 0.001f, .dt_max_s = 0.010f,
+                .feedback_timeout_s = 0.020f, .reference_timeout_s = 0.100f,
+                .limit_enabled = false,
+                .velocity_feedforward = true, .base_rate_feedforward = true}},
         .remote = {.channel = {0U, 1U}, .direction = {1, 1}, .max_rate_rad_s = {1.0f, 1.0f},
             .deadband = 80.0f / 660.0f, .expo = 0.5f, .timeout_ms = 100U, .manual_only = !BENCH_ENABLE_HOST_TRACK},
+        .yaw_ht_drive = {
+            .control_mode = HT_CTRL_VELOCITY,
+            .protocol = {
+                .motor_id = GIMBAL_YAW_HT_MOTOR_ID,
+                .expected_model = GIMBAL_YAW_HT_MODEL,
+                .control_format = HT_FORMAT_TINT32,
+                .use_brs = true,
+                .motor_rad_per_joint_rad = GIMBAL_YAW_HT_TRANSMISSION,
+                .direction = GIMBAL_YAW_HT_DIRECTION,
+                .velocity_limit_rad_s = GIMBAL_YAW_VEL_LIMIT_RAD_S,
+                .torque_ff_limit_nm = GIMBAL_YAW_HT_TORQUE_LIMIT_NM,
+                .kp_limit = 0.0f, .kd_limit = 0.0f,
+                .command_timeout_ms = 10U,
+                .transport_confirmed = enabled && GIMBAL_YAW_HT_PROTOCOL_CONFIRMED,
+                .velocity_protocol_confirmed = enabled && GIMBAL_YAW_HT_PROTOCOL_CONFIRMED,
+                .mit_protocol_confirmed = false,
+                .global_torque_limit_confirmed = enabled && GIMBAL_YAW_HT_PROTOCOL_CONFIRMED,
+                .comm_timeout_confirmed = enabled && GIMBAL_YAW_HT_PROTOCOL_CONFIRMED},
+            .power_up_delay_ms = 500U,
+            .feedback_timeout_ms = GIMBAL_YAW_HT_TIMEOUT_MS,
+            .setup_timeout_ms = 2000U,
+            .retry_ms = 20U,
+            .stop_velocity_limit_rad_s = 0.5f,
+            .stop_torque_limit_nm = 0.5f,
+            .run_velocity_limit_rad_s = GIMBAL_YAW_VEL_LIMIT_RAD_S,
+            .run_torque_limit_nm = GIMBAL_YAW_HT_TORQUE_LIMIT_NM,
+            .max_position_error_rad = 0.5f,
+            .position_zero_rad = 0.0f,
+            .encoder_confirmed = enabled && GIMBAL_YAW_HT_ENCODER_CONFIRMED},
+        .send_ht = NULL, /* Bound once physical CAN2 FD coexistence port is commissioned. */
         .minimum_cos_pitch = 0.2f, .installation_confirmed = GIMBAL_IMU_MOUNTING_CONFIRMED,
         .output_enabled = enabled
     };
@@ -74,6 +116,7 @@ DualRuntimeConfig_s GimbalHardwareConfig(void)
     pitch->lqr.k_integral = GIMBAL_PITCH_K_INTEGRAL;
 
     DualGimbalAxisConfig_s *yaw = &c.control.axis[GIMBAL_YAW];
+    yaw->limit_enabled = (GIMBAL_YAW_CONTROL_MODE != GIMBAL_YAW_CTRL_VELOCITY_CASCADE);
     yaw->mechanical_min_rad = GIMBAL_YAW_MIN_RAD;
     yaw->mechanical_max_rad = GIMBAL_YAW_MAX_RAD;
     yaw->soft_margin_rad = GIMBAL_YAW_MARGIN_RAD;

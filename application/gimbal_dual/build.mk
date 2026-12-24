@@ -10,6 +10,8 @@ C_SOURCES += \
     bsp/dual_gimbal_port/dual_gimbal_port.c bsp/imu_port/imu_port.c \
     module/bmi088_sensor/bmi088_sensor.c module/attitude/attitude.c module/imu_pipeline/imu_pipeline.c \
     module/dbus_input/dbus_input.c module/dm_mit/dm_mit.c module/dm_mit_drive/dm_mit_drive.c \
+    module/ht_fdcan/ht_fdcan.c module/ht_fdcan/ht_fdcan_drive.c \
+    module/yaw_velocity_cascade/yaw_velocity_cascade.c \
     module/gimbal_trajectory/gimbal_trajectory.c \
     module/host_track/host_track.c module/referee/crc_ref.c \
     application/gimbal_control/dual_gimbal.c \
@@ -23,7 +25,7 @@ C_INCLUDES += -Imodule/control_recorder
 C_INCLUDES += \
     -Ibsp/control_platform -Ibsp/dual_gimbal_port -Ibsp/imu_port \
     -Imodule/imu_sample -Imodule/bmi088_sensor -Imodule/attitude -Imodule/imu_pipeline -Imodule/dbus_input \
-    -Imodule/dm_mit -Imodule/dm_mit_drive -Imodule/gimbal_trajectory \
+    -Imodule/dm_mit -Imodule/dm_mit_drive -Imodule/ht_fdcan -Imodule/yaw_velocity_cascade -Imodule/gimbal_trajectory \
     -Imodule/host_track -Imodule/referee
 include application/diagnostics/build.mk
 

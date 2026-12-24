@@ -6,17 +6,22 @@
 #include "dual_remote.h"
 #include "host_track.h"
 #include "dm_mit_drive.h"
+#include "ht_fdcan_drive.h"
 #include "loop_stats.h"
 
 /** Copies the selected frames before return. One owner for BOTH motors on CAN1.
  * emergency contains only disable frames and cancels this pair's pending TX.
  * False (including partial acceptance) requires immediate pair shutdown. */
 typedef bool (*DualRuntimeSend_f)(void *context, const DmMitFrame_s frames[2], uint8_t mask, bool emergency);
+/** Optional HighTorque S2 CAN-FD sender for Yaw C2 (0x1C) mode. */
+typedef bool (*DualRuntimeSendHt_f)(void *context, const HtFdcanFrame_s *frame, bool emergency);
 typedef struct
 {
     DualGimbalConfig_s control;
     DualRemoteConfig_s remote;
     DmMitDriveConfig_s drive[2];
+    HtFdcanDriveConfig_s yaw_ht_drive;
+    DualRuntimeSendHt_f send_ht;
     float minimum_cos_pitch;
     bool installation_confirmed;
     bool output_enabled; /* Additional deployment gate; false means zero send calls. */
@@ -36,6 +41,13 @@ typedef struct
     bool motor_configured[2];
     bool motor_seen[2];
     bool mode_confirmed[2];
+    HtFdcanDriveState_e yaw_ht_state;
+    uint32_t yaw_ht_fault;
+    HtFdcanFeedback_s yaw_ht_motor;
+    bool yaw_ht_configured;
+    bool yaw_ht_seen;
+    bool yaw_ht_model_confirmed;
+    bool yaw_ht_torque_valid;
     bool host_track_session; /* Opened at centered OFF for the current attitude reference. */
     AttitudeOutput_s attitude;
     uint32_t attitude_reference_id;
@@ -63,6 +75,7 @@ typedef struct
     uint32_t host_earliest_ms; /* First permitted IRQ timestamp in the current session. */
     uint32_t host_frame_start_ms;
     DmMitDrive_s drive[2];
+    HtFdcanDrive_s yaw_ht;
     DualGimbalFeedback_s feedback;
     DualRuntimeStatus_s status;
     DualRuntimeSend_f send;
@@ -83,6 +96,7 @@ bool DualRuntimeInit(DualRuntime_s *runtime, const DualRuntimeConfig_s *config,
 void DualRuntimeRemoteByte(DualRuntime_s *runtime, uint8_t byte, uint32_t received_ms);
 void DualRuntimeHostTrackByte(DualRuntime_s *runtime, uint8_t byte, uint32_t received_ms);
 void DualRuntimeCan(DualRuntime_s *runtime, const DmMitFrame_s *frame, uint32_t received_ms, uint32_t now_ms);
+void DualRuntimeHtCan(DualRuntime_s *runtime, const HtFdcanFrame_s *frame, uint32_t received_ms, uint32_t now_ms);
 void DualRuntimeAttitude(DualRuntime_s *runtime, const AttitudeOutput_s *attitude,
                          uint32_t reference_id, bool valid_for_control);
 void DualRuntimeHostTrackFault(DualRuntime_s *runtime, uint32_t reason);

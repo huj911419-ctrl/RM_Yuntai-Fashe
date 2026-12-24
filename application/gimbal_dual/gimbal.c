@@ -177,6 +177,14 @@ bool GimbalParameterRead(float values[6], uint32_t *revision, bool *pending)
     uint32_t lock = ControlPlatformEnter();
     for (unsigned i = 0; i < 2U; ++i)
     {
+        if (i == GIMBAL_YAW &&
+            published.configuration.control.yaw_control_mode == GIMBAL_YAW_CTRL_VELOCITY_CASCADE)
+        {
+            values[0] = published.configuration.control.yaw_velocity.kp_out_s;
+            values[1] = 0.0f;
+            values[2] = 0.0f;
+            continue;
+        }
         const YawConfig *c = &published.configuration.control.axis[i].lqr;
         values[i * 3U] = c->k_position;
         values[i * 3U + 1U] = c->k_velocity;

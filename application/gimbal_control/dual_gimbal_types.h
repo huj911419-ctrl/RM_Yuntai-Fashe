@@ -6,6 +6,7 @@
 
 enum { GIMBAL_YAW = 0, GIMBAL_PITCH = 1, GIMBAL_AXES = 2, GIMBAL_BOTH_AXES = 3 };
 typedef enum { DUAL_GIMBAL_OFF, DUAL_GIMBAL_MANUAL, DUAL_GIMBAL_AUTO } DualGimbalMode_e;
+typedef enum { GIMBAL_YAW_CTRL_TORQUE_LQR = 0, GIMBAL_YAW_CTRL_VELOCITY_CASCADE = 1 } GimbalYawControlMode_e;
 typedef enum { GIMBAL_FRAME_UNCONFIRMED, GIMBAL_FRAME_RELATIVE_INERTIAL } GimbalTargetFrame_e;
 
 typedef struct
@@ -49,6 +50,8 @@ typedef struct
     float gravity_nm;
     float inertia_nm;
     float torque_nm;
+    float velocity_cmd_rad_s;
+    float base_rate_est_rad_s;
     bool saturated;
 } GimbalServoOutput_s;
 #endif

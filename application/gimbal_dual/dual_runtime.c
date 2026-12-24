@@ -3,9 +3,14 @@
 #include <math.h>
 #include <string.h>
 
+static bool YawUsesHt(const DualRuntimeConfig_s *c)
+{
+    return c->control.yaw_control_mode == GIMBAL_YAW_CTRL_VELOCITY_CASCADE;
+}
+
 static bool DistinctIds(const DualRuntimeConfig_s *c)
 {
-    if (c->control.installed_axes != GIMBAL_BOTH_AXES)
+    if (c->control.installed_axes != GIMBAL_BOTH_AXES || YawUsesHt(c))
     {
         return true; /* Each installed drive validates its own ID pair. */
     }
@@ -39,6 +44,19 @@ bool DualRuntimeInit(DualRuntime_s *r, const DualRuntimeConfig_s *c,
     {
         if (!(c->control.installed_axes & (1U << i)))
         {
+            continue;
+        }
+        if (i == GIMBAL_YAW && YawUsesHt(c))
+        {
+            bool ht_ok = HtFdcanDriveInit(&r->yaw_ht, &c->yaw_ht_drive, now);
+            r->status.yaw_ht_configured = r->yaw_ht.configured;
+            r->status.motor_configured[i] = r->yaw_ht.configured;
+            valid = ht_ok &&
+                c->yaw_ht_drive.control_mode == HT_CTRL_VELOCITY &&
+                (!c->output_enabled || HtFdcanDriveOutputAllowed(&r->yaw_ht)) &&
+                c->control.yaw_velocity.velocity_limit_rad_s <= c->yaw_ht_drive.protocol.velocity_limit_rad_s &&
+                c->remote.max_rate_rad_s[i] <= c->control.axis[i].trajectory.max_rate_rad_s &&
+                c->send_ht != NULL && valid;
             continue;
         }
         valid = DmMitDriveInit(&r->drive[i], &c->drive[i], now) && valid;
@@ -118,8 +136,22 @@ void DualRuntimeCan(DualRuntime_s *r, const DmMitFrame_s *frame, uint32_t stamp,
 {
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
+        if (i == GIMBAL_YAW && YawUsesHt(&r->config))
+        {
+            continue;
+        }
         DmMitDriveReceive(&r->drive[i], frame, stamp, now);
     }
+}
+
+void DualRuntimeHtCan(DualRuntime_s *r, const HtFdcanFrame_s *frame, uint32_t stamp, uint32_t now)
+{
+    if (r == NULL || !YawUsesHt(&r->config) ||
+        !(r->config.control.installed_axes & (1U << GIMBAL_YAW)))
+    {
+        return;
+    }
+    HtFdcanDriveReceive(&r->yaw_ht, frame, stamp, now);
 }
 
 void DualRuntimeAttitude(DualRuntime_s *r, const AttitudeOutput_s *a, uint32_t reference, bool valid)
@@ -201,6 +233,34 @@ static void MotorFeedback(DualRuntime_s *r, uint32_t now)
         {
             continue;
         }
+        if (i == GIMBAL_YAW && YawUsesHt(&r->config))
+        {
+            const HtFdcanDrive_s *ht = &r->yaw_ht;
+            bool avail = HtFdcanDriveAvailable(ht, now);
+            r->status.motors_confirmed_off = r->status.motors_confirmed_off &&
+                avail && ht->state == HT_DRIVE_READY;
+            if (ht->have_feedback && ht->feedback.mode == HT_MODE_VEL &&
+                ht->feedback.fault_code == 0U &&
+                now - ht->feedback.received_ms <= ht->config.feedback_timeout_ms)
+            {
+                r->status.motor_on_mask |= 1U << i;
+            }
+            if (avail)
+            {
+                r->feedback.drive_ready_mask |= 1U << i;
+                if (ht->state == HT_DRIVE_RUNNING && ht->feedback.mode == HT_MODE_VEL)
+                {
+                    r->status.motor_running_mask |= 1U << i;
+                }
+            }
+            r->feedback.mechanical_rad[i] = (float)ht->mechanical_rad;
+            r->feedback.joint_velocity_rad_s[i] = ht->mechanical_velocity_rad_s;
+            r->feedback.motor_ms[i] = ht->feedback.received_ms;
+            /* HighTorque S2 0x0B state feedback omits temperature; thermal checks
+             * stay enforced by the motor firmware unless an auxiliary telemetry channel is added. */
+            r->feedback.temperature_c[i] = 0.0f;
+            continue;
+        }
         const DmMitDrive_s *d = &r->drive[i];
         r->status.motors_confirmed_off = r->status.motors_confirmed_off &&
             DmMitDriveAvailable(d, now) && d->state == DM_MIT_READY && !d->feedback.on;
@@ -240,6 +300,46 @@ static uint8_t DisablePair(DualRuntime_s *r, DmMitFrame_s frames[2])
     return mask;
 }
 
+static void FaultPair(DualRuntime_s *r)
+{
+    for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
+    {
+        if (i == GIMBAL_YAW && YawUsesHt(&r->config))
+        {
+            if (r->yaw_ht.configured)
+            {
+                HtFdcanDriveFault(&r->yaw_ht, HT_FAULT_TX);
+            }
+            continue;
+        }
+        if (r->drive[i].configured)
+        {
+            DmMitDriveFault(&r->drive[i], DM_DRIVE_TX);
+        }
+    }
+    DualGimbalInhibit(&r->control, DUAL_FAULT_TRANSPORT);
+}
+
+static void SendEmergencyPair(DualRuntime_s *r)
+{
+    DmMitFrame_s stop[2];
+    uint8_t mask = DisablePair(r, stop);
+    if (mask != 0U && r->send(r->context, stop, mask, true))
+    {
+        ++r->status.tx_batches;
+    }
+    if (YawUsesHt(&r->config) && (r->config.control.installed_axes & (1U << GIMBAL_YAW)) &&
+        r->config.send_ht != NULL)
+    {
+        HtFdcanFrame_s ht_stop;
+        if (HtFdcanDriveEmergencyStop(&r->yaw_ht, &ht_stop) &&
+            r->config.send_ht(r->context, &ht_stop, true))
+        {
+            ++r->status.tx_batches;
+        }
+    }
+}
+
 static void Submit(DualRuntime_s *r, const DmMitFrame_s frames[2], uint8_t mask, bool emergency)
 {
     if (mask == 0U || !r->status.output_gate)
@@ -252,20 +352,30 @@ static void Submit(DualRuntime_s *r, const DmMitFrame_s frames[2], uint8_t mask,
         return;
     }
     ++r->status.tx_failures;
-    for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
-    {
-        if (r->drive[i].configured)
-        {
-            DmMitDriveFault(&r->drive[i], DM_DRIVE_TX);
-        }
-    }
-    DualGimbalInhibit(&r->control, DUAL_FAULT_TRANSPORT);
-    DmMitFrame_s stop[2];
-    mask = DisablePair(r, stop);
+    FaultPair(r);
     /* One bounded emergency attempt. Never retry in a loop or wait for CAN. */
-    if (!emergency && mask != 0U && r->send(r->context, stop, mask, true))
+    if (!emergency)
+    {
+        SendEmergencyPair(r);
+    }
+}
+
+static void SubmitHt(DualRuntime_s *r, const HtFdcanFrame_s *frame, bool emergency)
+{
+    if (frame == NULL || !r->status.output_gate || r->config.send_ht == NULL)
+    {
+        return;
+    }
+    if (r->config.send_ht(r->context, frame, emergency))
     {
         ++r->status.tx_batches;
+        return;
+    }
+    ++r->status.tx_failures;
+    FaultPair(r);
+    if (!emergency)
+    {
+        SendEmergencyPair(r);
     }
 }
 
@@ -286,6 +396,11 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
     {
         for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
         {
+            if (i == GIMBAL_YAW && YawUsesHt(&r->config))
+            {
+                (void)HtFdcanDriveRecoverOff(&r->yaw_ht, now);
+                continue;
+            }
             (void)DmMitDriveRecoverOff(&r->drive[i], now);
         }
     }
@@ -314,12 +429,25 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
         DualGimbalAwaitDrives(&r->control, &r->feedback);
     }
     DmMitFrame_s frames[2] = {0};
+    HtFdcanFrame_s ht_frame = {0};
+    bool send_ht_frame = false;
     uint8_t mask = 0U;
     bool drive_fault = false;
+    bool yaw_ht = YawUsesHt(&r->config) && (r->config.control.installed_axes & (1U << GIMBAL_YAW));
     if (r->status.output_gate)
     {
         for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
         {
+            if (i == GIMBAL_YAW && yaw_ht)
+            {
+                if (HtFdcanDriveStepVelocity(&r->yaw_ht, (enabled & (1U << i)) != 0U,
+                    r->control.status.axis[i].velocity_cmd_rad_s, r->control.status.sample_ms, now, &ht_frame))
+                {
+                    send_ht_frame = true;
+                }
+                drive_fault = drive_fault || r->yaw_ht.fault != 0U;
+                continue;
+            }
             if (DmMitDriveStep(&r->drive[i], (enabled & (1U << i)) != 0U,
                 r->control.status.axis[i].torque_nm, r->control.status.sample_ms, now, &frames[i]))
             {
@@ -338,17 +466,44 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
     {
         for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
         {
+            if (i == GIMBAL_YAW && yaw_ht)
+            {
+                HtFdcanFrame_s unused_ht;
+                (void)HtFdcanDriveStepVelocity(&r->yaw_ht, false, 0.0f, now, now, &unused_ht);
+                send_ht_frame = HtFdcanDriveEmergencyStop(&r->yaw_ht, &ht_frame);
+                continue;
+            }
             DmMitFrame_s unused;
             (void)DmMitDriveStep(&r->drive[i], false, 0.0f, now, now, &unused);
         }
         mask = DisablePair(r, frames);
     }
     Submit(r, frames, mask, emergency);
+    if (send_ht_frame)
+    {
+        SubmitHt(r, &ht_frame, emergency);
+    }
     r->transport_stop_pending = false;
     r->status.control = r->control.status;
     r->status.dbus = r->remote.decoder.input;
+    r->status.yaw_ht_state = r->yaw_ht.state;
+    r->status.yaw_ht_fault = r->yaw_ht.fault;
+    r->status.yaw_ht_motor = r->yaw_ht.feedback;
+    r->status.yaw_ht_seen = r->yaw_ht.have_feedback;
+    r->status.yaw_ht_model_confirmed = r->yaw_ht.model_confirmed;
+    r->status.yaw_ht_torque_valid = HtFdcanDriveTorqueValid(&r->yaw_ht, now);
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
+        if (i == GIMBAL_YAW && yaw_ht)
+        {
+            r->status.drive_state[i] = DM_MIT_UNCONFIGURED;
+            r->status.drive_fault[i] = r->yaw_ht.fault;
+            r->status.mechanical_rad[i] = (float)r->yaw_ht.mechanical_rad;
+            r->status.feedback_count[i] = r->yaw_ht.feedback_count;
+            r->status.motor_seen[i] = r->yaw_ht.have_feedback;
+            r->status.mode_confirmed[i] = r->yaw_ht.model_confirmed;
+            continue;
+        }
         r->status.drive_state[i] = r->drive[i].state;
         r->status.drive_fault[i] = r->drive[i].fault;
         r->status.motor[i] = r->drive[i].feedback;
@@ -383,11 +538,21 @@ bool DualRuntimeTuningStopped(const DualRuntimeStatus_s *s, uint32_t now)
         if (!s->motors_confirmed_off)
             return false;
         for (unsigned i = 0; i < 2U; ++i)
-            if ((s->configuration.control.installed_axes & (1U << i)) &&
-                (!s->motor_seen[i] || s->motor[i].on || s->drive_fault[i] ||
+        {
+            if (!(s->configuration.control.installed_axes & (1U << i)))
+                continue;
+            if (i == GIMBAL_YAW && YawUsesHt(&s->configuration))
+            {
+                if (!s->yaw_ht_seen || s->yaw_ht_fault != 0U || s->yaw_ht_state != HT_DRIVE_READY ||
+                    now - s->yaw_ht_motor.received_ms > s->configuration.yaw_ht_drive.feedback_timeout_ms)
+                    return false;
+                continue;
+            }
+            if (!s->motor_seen[i] || s->motor[i].on || s->drive_fault[i] ||
                 s->drive_state[i] != DM_MIT_READY ||
-                now - s->motor[i].received_ms > s->configuration.drive[i].feedback_timeout_ms))
+                now - s->motor[i].received_ms > s->configuration.drive[i].feedback_timeout_ms)
                 return false;
+        }
     }
     return true;
 }
@@ -396,10 +561,21 @@ bool DualRuntimeApplyGains(DualRuntime_s *r, const float gains[6], uint32_t now)
     if (r == NULL || !DualRuntimeGainsValid(gains) || !DualRuntimeTuningStopped(&r->status, now))
         return false;
     /* Validate both candidate configurations before modifying a live axis. */
+    bool yaw_vc_mode = YawUsesHt(&r->config);
+    YawVelCascadeConfig_s yaw_vc_candidate = r->control.config.yaw_velocity;
     YawConfig candidate[GIMBAL_AXES];
     for (unsigned i = 0; i < GIMBAL_AXES; ++i)
     {
         candidate[i] = r->control.config.axis[i].lqr;
+        if (i == GIMBAL_YAW && yaw_vc_mode)
+        {
+            yaw_vc_candidate.kp_out_s = gains[0];
+            if ((r->config.control.installed_axes & (1U << i)) && !YawVelCascadeConfigValid(&yaw_vc_candidate))
+            {
+                return false;
+            }
+            continue;
+        }
         candidate[i].k_position = gains[i * 3U];
         candidate[i].k_velocity = gains[i * 3U + 1U];
         candidate[i].k_integral = gains[i * 3U + 2U];
@@ -408,13 +584,25 @@ bool DualRuntimeApplyGains(DualRuntime_s *r, const float gains[6], uint32_t now)
             return false;
         }
     }
+    if (yaw_vc_mode)
+    {
+        r->control.config.yaw_velocity = yaw_vc_candidate;
+        r->config.control.yaw_velocity = yaw_vc_candidate;
+        r->status.configuration.control.yaw_velocity = yaw_vc_candidate;
+        if (r->control.yaw_cascade.initialized)
+        {
+            (void)YawVelCascadeInit(&r->control.yaw_cascade, &yaw_vc_candidate);
+        }
+    }
     for (unsigned i = 0; i < GIMBAL_AXES; ++i)
     {
+        if (i == GIMBAL_YAW && yaw_vc_mode)
+            continue;
         r->control.config.axis[i].lqr = candidate[i];
         r->config.control.axis[i].lqr = candidate[i];
         r->status.configuration.control.axis[i].lqr = candidate[i];
     }
-    if (r->control.yaw.initialized)
+    if (!yaw_vc_mode && r->control.yaw.initialized)
     {
         (void)yaw_controller_init(&r->control.yaw, &candidate[GIMBAL_YAW]);
     }

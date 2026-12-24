@@ -8,6 +8,8 @@ static void ResetAxis(DualGimbal_s *g, unsigned axis)
 {
     if (axis == GIMBAL_PITCH)
         gimbal_controller_reset(&g->pitch);
+    else if (g->config.yaw_control_mode == GIMBAL_YAW_CTRL_VELOCITY_CASCADE)
+        YawVelCascadeReset(&g->yaw_cascade);
     else
         yaw_controller_reset(&g->yaw);
     memset(&g->status.axis[axis], 0, sizeof(g->status.axis[axis]));
@@ -68,12 +70,15 @@ bool DualGimbalInit(DualGimbal_s *g, const DualGimbalConfig_s *c)
         c->imu_timeout_ms >= c->max_step_ms && c->imu_timeout_ms <= 1000U &&
         c->motor_timeout_ms >= c->max_step_ms && c->motor_timeout_ms <= 1000U &&
         c->vision_timeout_ms >= c->max_step_ms && c->vision_timeout_ms <= 1000U &&
-        c->installed_axes != 0U && c->installed_axes <= GIMBAL_BOTH_AXES;
+        c->installed_axes != 0U && c->installed_axes <= GIMBAL_BOTH_AXES &&
+        (unsigned)c->yaw_control_mode <= GIMBAL_YAW_CTRL_VELOCITY_CASCADE;
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
         if (!(c->installed_axes & (1U << i)))
             continue;
         const DualGimbalAxisConfig_s *a = &c->axis[i];
+        bool yaw_velocity_mode = (i == GIMBAL_YAW) &&
+            (c->yaw_control_mode == GIMBAL_YAW_CTRL_VELOCITY_CASCADE);
         if (i == GIMBAL_PITCH)
         {
             GimbalConfig pitch = {.control = a->lqr, .pitch_enabled = true,
@@ -82,12 +87,25 @@ bool DualGimbalInit(DualGimbal_s *g, const DualGimbalConfig_s *c)
                 .joint_margin_rad = a->soft_margin_rad};
             valid = gimbal_controller_init(&g->pitch, &pitch) && a->limit_enabled && valid;
         }
+        else if (yaw_velocity_mode)
+        {
+            valid = YawVelCascadeInit(&g->yaw_cascade, &c->yaw_velocity) && valid;
+            valid = valid && c->yaw_velocity.limit_enabled == a->limit_enabled;
+            if (a->limit_enabled)
+            {
+                valid = valid &&
+                    c->yaw_velocity.mechanical_min_rad == a->mechanical_min_rad &&
+                    c->yaw_velocity.mechanical_max_rad == a->mechanical_max_rad &&
+                    c->yaw_velocity.soft_margin_rad == a->soft_margin_rad;
+            }
+        }
         else
         {
             valid = yaw_controller_init(&g->yaw, &a->lqr) && valid;
         }
+        float speed_cap = yaw_velocity_mode ? c->yaw_velocity.velocity_limit_rad_s : a->lqr.velocity_limit_rad_s;
         valid = valid && GimbalTrajectoryConfigValid(&a->trajectory) &&
-            a->trajectory.max_rate_rad_s <= a->lqr.velocity_limit_rad_s &&
+            a->trajectory.max_rate_rad_s <= speed_cap &&
             isfinite(a->maximum_measured_rate_rad_s) && a->maximum_measured_rate_rad_s > 0.0f &&
             isfinite(a->maximum_temperature_c) && a->maximum_temperature_c > 0.0f &&
             isfinite(a->maximum_tracking_error_rad) && a->maximum_tracking_error_rad > 0.0f &&
@@ -115,6 +133,8 @@ bool DualGimbalSetAttitude(DualGimbalFeedback_s *f, const AttitudeOutput_s *a,
         return false;
     }
     f->attitude_valid = false;
+    f->world_yaw_rate_valid = false;
+    f->world_yaw_rate_rad_s = 0.0f;
     if (a == NULL || !a->valid || !a->heading_valid || !a->yaw_continuous || a->fault != 0U ||
         a->state != ATTITUDE_TRACKING || !isfinite(a->roll_rad) || !isfinite(a->pitch_rad) ||
         !isfinite(a->yaw_unwrapped_rad) || !isfinite(a->gyro_rad_s[0]) ||
@@ -135,6 +155,8 @@ bool DualGimbalSetAttitude(DualGimbalFeedback_s *f, const AttitudeOutput_s *a,
     f->angle_rad[GIMBAL_PITCH] = a->pitch_rad;
     f->rate_rad_s[GIMBAL_YAW] = (float)((sr * a->gyro_rad_s[1] + cr * a->gyro_rad_s[2]) / cp);
     f->rate_rad_s[GIMBAL_PITCH] = (float)(cr * a->gyro_rad_s[1] - sr * a->gyro_rad_s[2]);
+    f->world_yaw_rate_valid = YawVelCascadeEstimateWorldRate3D(
+        a->roll_rad, a->pitch_rad, a->gyro_rad_s, &f->world_yaw_rate_rad_s);
     f->attitude_ms = a->sample_ms;
     f->reference_id = reference_id;
     f->attitude_valid = isfinite(f->rate_rad_s[0]) && isfinite(f->rate_rad_s[1]);
@@ -280,6 +302,49 @@ static uint32_t AxisStep(DualGimbal_s *g, unsigned i, const DualGimbalRequest_s 
         }
         if (f->mechanical_rad[i] <= low) lower = 0.0f;
         if (f->mechanical_rad[i] >= high) upper = 0.0f;
+    }
+    if (i == GIMBAL_YAW && g->config.yaw_control_mode == GIMBAL_YAW_CTRL_VELOCITY_CASCADE)
+    {
+        float world_rate = f->world_yaw_rate_valid ? f->world_yaw_rate_rad_s : f->rate_rad_s[GIMBAL_YAW];
+        YawVelCascadeFeedback_s vc_fb = {
+            .world_angle_rad = f->angle_rad[GIMBAL_YAW],
+            .world_rate_rad_s = world_rate,
+            .mechanical_rad = f->mechanical_rad[GIMBAL_YAW],
+            .joint_velocity_rad_s = f->joint_velocity_rad_s[GIMBAL_YAW],
+            .age_s = (g->last_ms - f->attitude_ms) / 1000.0f,
+            .valid = true
+        };
+        YawVelCascadeReference_s vc_ref = {
+            .position_rad = t->angle_rad,
+            .velocity_rad_s = reference_rate,
+            .age_s = 0.0f,
+            .valid = true
+        };
+        YawVelCascadeOutput_s vc_out;
+        YawVelCascadeStatus_e vc_status = YawVelCascadeStep(&g->yaw_cascade, &vc_fb, &vc_ref, dt, &vc_out);
+        switch (vc_status)
+        {
+            case YAW_VC_OK: break;
+            case YAW_VC_BAD_TIMING: return DUAL_FAULT_TIMING;
+            case YAW_VC_POSITION_LIMIT: return DUAL_FAULT_LIMIT;
+            case YAW_VC_VELOCITY_LIMIT: return DUAL_FAULT_MOTOR;
+            case YAW_VC_TRACKING_LIMIT: return DUAL_FAULT_TRACKING;
+            default: return DUAL_FAULT_DATA;
+        }
+        g->status.axis[GIMBAL_YAW] = (GimbalServoOutput_s){
+            .error_rad = vc_out.position_error_rad,
+            .target_rate_rad_s = vc_ref.velocity_rad_s,
+            .filtered_rate_rad_s = vc_fb.world_rate_rad_s,
+            .integral_nm = 0.0f,
+            .feedback_nm = 0.0f,
+            .gravity_nm = 0.0f,
+            .inertia_nm = 0.0f,
+            .torque_nm = 0.0f,
+            .velocity_cmd_rad_s = vc_out.velocity_cmd_rad_s,
+            .base_rate_est_rad_s = vc_out.base_rate_est_rad_s,
+            .saturated = vc_out.flags != 0U
+        };
+        return 0U;
     }
     YawReference reference = {
         .position_rad = (float)t->angle_rad,

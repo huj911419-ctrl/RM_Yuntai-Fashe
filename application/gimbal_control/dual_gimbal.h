@@ -7,6 +7,7 @@
 #include "gimbal_controller.h"
 #include "gimbal_coordinates.h"
 #include "gimbal_trajectory.h"
+#include "yaw_velocity_cascade.h"
 #include "attitude.h"
 
 typedef struct
@@ -36,12 +37,16 @@ typedef struct
     bool hardware_confirmed;        /* IDs, units, directions, limits, torque budget. */
     bool velocity_feedforward;
     bool acceleration_feedforward;
+    GimbalYawControlMode_e yaw_control_mode;
+    YawVelCascadeConfig_s yaw_velocity;
 } DualGimbalConfig_s;
 
 typedef struct
 {
     double angle_rad[GIMBAL_AXES];   /* IMU, relative inertial frame. */
     float rate_rad_s[GIMBAL_AXES];   /* ZYX Euler derivatives from body rates. */
+    float world_yaw_rate_rad_s;      /* Exact world-Z angular rate from 3D R_WS * gyro. */
+    bool world_yaw_rate_valid;
     float mechanical_rad[GIMBAL_AXES]; /* NOT interchangeable with inertial angles. */
     float joint_velocity_rad_s[GIMBAL_AXES]; /* Encoder-relative joint rates. */
     float temperature_c[GIMBAL_AXES];
@@ -83,6 +88,7 @@ typedef struct
 {
     DualGimbalConfig_s config;
     YawController yaw;
+    YawVelCascade_s yaw_cascade;
     GimbalController pitch;
     DualGimbalStatus_s status;
     uint32_t last_ms;

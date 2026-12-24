@@ -17,6 +17,7 @@ MODULES = (
     ("shot_tracker", "shot_tracker"),
     ("ht_fdcan", "ht_fdcan"),
     ("ht_fdcan", "ht_fdcan_drive"),
+    ("yaw_velocity_cascade", "yaw_velocity_cascade"),
 )
 
 
@@ -38,6 +39,7 @@ def main():
                    "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
                    "-I"+str(ROOT/"module/shot_measurement"),
                    "-I"+str(ROOT/"module/ht_fdcan"),
+                   "-I"+str(ROOT/"module/yaw_velocity_cascade"),
                    "-c", str(source), "-o", str(target)]
         subprocess.run(command, check=True)
         report["objects"][name] = {"command": command, "bytes": target.stat().st_size,

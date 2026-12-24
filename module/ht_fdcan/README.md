@@ -22,9 +22,12 @@
      - `conf.servo.tqe_limit` 单位为 **`Nm`**，对 **`0x1C` 与 `0x21` 同时强制生效**（设 `0.12 Nm` 时 `0x21 (+0.40 Nm)` 和 `0x1C (+3 rpm)` 均被钳制在 `0.107~0.137 Nm` 不动；放回 `0.50 Nm` 立刻恢复 `3.0 rpm` 平稳旋转）。
   3. **已写入 Flash 并通过 24 V 冷启动验证**（`03 03 02` ACK `03 00` + `03 03 01` 软重启 + 全树 `conf` 对比零副改动 + 拔插 24 V 电源复读）：
      - `conf.servo.time_out_max = 100`（`100 ms`）
-     - `conf.servo.tqe_limit = 3.0`（`3.0 Nm` 台架保守上限；装云台带载时可按需调至额定 `6.0 Nm`）
+     - `conf.servo.tqe_limit = 3.0`（`3.0 Nm` 台架保守上限；2026-12-24 满载阶段经 DM-MC02 `CAN2` 升至 **`5.5 Nm`** 并软重启校验 `FLASH_UPDATE=PASS`）
      - `conf.servo.vel_limit = 1.1`（`1.1 rev/s = 66 rpm`，挡在 24 V 饱和震荡区 `83 rpm` 以下）
-  4. **启动过渡态 `mode = 0x06`（`CALIB_CUR_ZERO`）**：官方 `ht_motor_debug_pro` v0.9.0 确认为相电流零偏校准态（约 `4 ms`），同时解释了首次上电 `STOP` 偏置 `-295 mNm` 在进过一次运行态后回零至 `-8~+13 mNm`。状态机仅在 `STARTING` 窗口内允许 `HT_MODE_CALIB_CUR_ZERO` 并标记力矩无效，`RUNNING` 态出现立即锁存 `HT_FAULT_MODE`；**严禁固定减去 `350 mNm`**。
+  4. **满载云台连续运行证据（2026-12-24，`FD_BRS 1M/5M + TINT32`，500 Hz `0x1C`）**：
+     - `±30°`、周期 `3.0 s`（`Kp_out=4.5 s⁻¹`，`tqe_limit=5.5 Nm`）连续运行 **`64.79 s`（`32395/32395` 零丢包）**，`rtt_max=223 μs`，`TEC=0 REC=0 BO=0`。
+     - 实际摆幅 `-30.32° ~ +31.02°`，RMS 跟踪误差 **`0.39°`**，峰值转速 `14.91 rpm`，峰值力矩 **`3.740 Nm`**（距 `5.5 Nm` 余量 `1.76 Nm`）；SWD 暂停 >100 ms 实证满载下 `100 ms` 看门狗仍可靠触发停机。
+  5. **启动过渡态 `mode = 0x06`（`CALIB_CUR_ZERO`）**：官方 `ht_motor_debug_pro` v0.9.0 确认为相电流零偏校准态（约 `4 ms`），同时解释了首次上电 `STOP` 偏置 `-295 mNm` 在进过一次运行态后回零至 `-8~+13 mNm`。状态机仅在 `STARTING` 窗口内允许 `HT_MODE_CALIB_CUR_ZERO` 并标记力矩无效，`RUNNING` 态出现立即锁存 `HT_FAULT_MODE`；**严禁固定减去 `350 mNm`**。
 
 ## 2. 帧格式与标度（29 位扩展 CAN-FD 帧，小端序）
 

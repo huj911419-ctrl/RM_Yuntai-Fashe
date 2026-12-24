@@ -12,6 +12,26 @@
 #endif
 
 #include <stdint.h>
+#include "dual_gimbal_types.h"
+
+/* Yaw control mode: C2 velocity cascade (0x1C) on HighTorque S2 HTDW-5036-02-CNE.
+ * Physical CAN2 FD commissioning gates remain 0 until coexistence & zero are verified. */
+#ifndef GIMBAL_YAW_CONTROL_MODE
+#define GIMBAL_YAW_CONTROL_MODE             GIMBAL_YAW_CTRL_VELOCITY_CASCADE
+#endif
+
+#define GIMBAL_YAW_HT_MOTOR_ID              1U
+#define GIMBAL_YAW_HT_MODEL                 "5036_02"
+#define GIMBAL_YAW_VEL_KP_OUT_S             4.5f
+#define GIMBAL_YAW_VEL_LIMIT_RAD_S          5.2359878f /* 50 rpm rated baseline */
+#define GIMBAL_YAW_VEL_SLEW_RAD_S2          15.0f
+#define GIMBAL_YAW_VEL_BASE_LPF_TAU_S       0.0f
+#define GIMBAL_YAW_HT_TORQUE_LIMIT_NM       5.5f       /* Verified Flash limit (rated 6.0 Nm) */
+#define GIMBAL_YAW_HT_TIMEOUT_MS            100U       /* Verified Flash comm timeout */
+#define GIMBAL_YAW_HT_DIRECTION             1
+#define GIMBAL_YAW_HT_TRANSMISSION          1.0f
+#define GIMBAL_YAW_HT_PROTOCOL_CONFIRMED    0
+#define GIMBAL_YAW_HT_ENCODER_CONFIRMED     0
 
 /* Pitch: DM4310. ESC_ID is the command ID; MASTER_ID receives feedback.
  * Zero-width travel and unassigned IDs deliberately fail validation. */
