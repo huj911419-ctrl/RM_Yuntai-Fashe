@@ -8,7 +8,16 @@ import shutil
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
-MODULES = ("bench_trial", "fire_budget", "feeder_control", "fire_permission", "shot_measurement", "shot_tracker")
+MODULES = (
+    ("bench_trial", "bench_trial"),
+    ("fire_budget", "fire_budget"),
+    ("feeder_control", "feeder_control"),
+    ("fire_permission", "fire_permission"),
+    ("shot_measurement", "shot_measurement"),
+    ("shot_tracker", "shot_tracker"),
+    ("ht_fdcan", "ht_fdcan"),
+    ("ht_fdcan", "ht_fdcan_drive"),
+)
 
 
 def main():
@@ -22,12 +31,14 @@ def main():
     args.output.mkdir(parents=True, exist_ok=False)
     report = {"hardware_io": False, "linked_to_firmware": False,
               "compiler": subprocess.check_output([compiler, "--version"], text=True).splitlines()[0], "objects": {}}
-    for name in MODULES:
-        source = ROOT/"module"/name/(name+".c")
+    for directory, name in MODULES:
+        source = ROOT/"module"/directory/(name+".c")
         target = args.output/(name+".o")
         command = [compiler, "-mcpu=cortex-m7", "-mthumb", "-mfpu=fpv5-d16", "-mfloat-abi=hard",
                    "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                   "-I"+str(ROOT/"module/shot_measurement"), "-c", str(source), "-o", str(target)]
+                   "-I"+str(ROOT/"module/shot_measurement"),
+                   "-I"+str(ROOT/"module/ht_fdcan"),
+                   "-c", str(source), "-o", str(target)]
         subprocess.run(command, check=True)
         report["objects"][name] = {"command": command, "bytes": target.stat().st_size,
                                    "sha256": hashlib.sha256(target.read_bytes()).hexdigest(),

@@ -1,0 +1,574 @@
+#include "ht_fdcan_drive.h"
+
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+static int32_t ReadI32LE(const uint8_t *src)
+{
+    uint32_t raw = (uint32_t)src[0] | ((uint32_t)src[1] << 8U) |
+                   ((uint32_t)src[2] << 16U) | ((uint32_t)src[3] << 24U);
+    int32_t value;
+    memcpy(&value, &raw, sizeof(value));
+    return value;
+}
+
+static void WriteI32LE(uint8_t *dst, int32_t value)
+{
+    uint32_t raw;
+    memcpy(&raw, &value, sizeof(raw));
+    dst[0] = (uint8_t)(raw & 0xFFU);
+    dst[1] = (uint8_t)((raw >> 8U) & 0xFFU);
+    dst[2] = (uint8_t)((raw >> 16U) & 0xFFU);
+    dst[3] = (uint8_t)((raw >> 24U) & 0xFFU);
+}
+
+typedef struct
+{
+    uint8_t id;
+    char model[17];
+    uint8_t mode;
+    uint8_t fault_code;
+    bool ever_enabled;
+    uint8_t transition_ticks; /* Simulates bench-observed mode=0x06 startup frames. */
+    double position_rad;
+    double velocity_rad_s;
+    double torque_nm;
+    double boot_bias_nm;      /* Real bench boot STOP reading (~-295 mNm). */
+    double rest_bias_nm;      /* Post-enable resting reading (~0 mNm). */
+    double inertia;
+    double damping;
+    double p_des_rad;
+    double v_des_rad_s;
+    double tqe_ff_nm;
+    double kp_si;
+    double kd_si;
+    bool respond_to_query;
+} VirtualS2Motor_s;
+
+static void VirtualMotorInit(VirtualS2Motor_s *m, const char *model)
+{
+    memset(m, 0, sizeof(*m));
+    m->id = 1U;
+    strncpy(m->model, model, sizeof(m->model) - 1U);
+    m->mode = HT_MODE_STOP;
+    m->fault_code = HT_ERR_NONE;
+    m->boot_bias_nm = -0.295;
+    m->rest_bias_nm = 0.002;
+    m->torque_nm = m->boot_bias_nm;
+    m->inertia = 0.05;
+    m->damping = 0.25;
+    m->respond_to_query = true;
+}
+
+static void VirtualMotorStep(VirtualS2Motor_s *m, double dt_s)
+{
+    if (m->fault_code != HT_ERR_NONE)
+    {
+        m->velocity_rad_s = 0.0;
+        m->torque_nm = m->rest_bias_nm;
+        return;
+    }
+    if (m->mode == HT_MODE_TRANSITION_06)
+    {
+        m->velocity_rad_s = 0.0;
+        m->torque_nm = -0.312; /* Bench-observed transient pulse during mode=0x06. */
+        return;
+    }
+    if (m->mode == HT_MODE_VEL)
+    {
+        m->velocity_rad_s = m->v_des_rad_s;
+        m->position_rad += m->velocity_rad_s * dt_s;
+        m->torque_nm = 0.20 + 0.02 * m->velocity_rad_s;
+        return;
+    }
+    if (m->mode == HT_MODE_MIT)
+    {
+        double tau = m->kp_si * (m->p_des_rad - m->position_rad) +
+                     m->kd_si * (m->v_des_rad_s - m->velocity_rad_s) +
+                     m->tqe_ff_nm;
+        if (tau > 6.0) tau = 6.0;
+        if (tau < -6.0) tau = -6.0;
+        double acc = (tau - m->damping * m->velocity_rad_s) / m->inertia;
+        m->velocity_rad_s += acc * dt_s;
+        m->position_rad += m->velocity_rad_s * dt_s;
+        m->torque_nm = tau;
+        return;
+    }
+    m->velocity_rad_s = 0.0;
+    m->torque_nm = m->ever_enabled ? m->rest_bias_nm : m->boot_bias_nm;
+}
+
+static bool VirtualMotorHandleTx(VirtualS2Motor_s *m, const HtFdcanFrame_s *tx,
+                                 HtFdcanFrame_s *rx)
+{
+    memset(rx, 0, sizeof(*rx));
+    if (!m->respond_to_query || !tx->fd_frame)
+    {
+        return false;
+    }
+    if (tx->id == HtFdcanTxId(HT_FDCAN_TYPE_TINT16, m->id) &&
+        tx->length == 2U && tx->data[0] == HT_MODE_QUERY && tx->data[1] == HT_QUERY_MODEL)
+    {
+        uint8_t len = (uint8_t)strlen(m->model);
+        rx->id = HtFdcanRxId(HT_FDCAN_TYPE_TINT16, m->id);
+        rx->length = 12U;
+        rx->fd_frame = true;
+        rx->brs = tx->brs;
+        rx->data[0] = HT_QUERY_MODEL;
+        rx->data[1] = len;
+        memcpy(&rx->data[2], m->model, len);
+        return true;
+    }
+    if (tx->id == HtFdcanTxId(HT_FDCAN_TYPE_TINT32, m->id))
+    {
+        if (tx->length == 2U && tx->data[1] == HT_QUERY_STATE)
+        {
+            if (tx->data[0] == HT_MODE_STOP)
+            {
+                m->mode = HT_MODE_STOP;
+                m->transition_ticks = 0U;
+                m->kp_si = 0.0;
+                m->kd_si = 0.0;
+                m->tqe_ff_nm = 0.0;
+                m->v_des_rad_s = 0.0;
+                m->torque_nm = m->ever_enabled ? m->rest_bias_nm : m->boot_bias_nm;
+            }
+            else if (tx->data[0] != HT_MODE_QUERY)
+            {
+                return false;
+            }
+        }
+        else if (tx->length == 6U && tx->data[0] == HT_MODE_VEL && tx->data[1] == HT_QUERY_STATE)
+        {
+            m->v_des_rad_s = ((double)ReadI32LE(&tx->data[2]) / HT_FDCAN_TINT32_VEL_SCALE) * HT_FDCAN_TWO_PI;
+            if (m->fault_code == HT_ERR_NONE)
+            {
+                if (!m->ever_enabled)
+                {
+                    m->ever_enabled = true;
+                    m->transition_ticks = 2U;
+                }
+                if (m->transition_ticks > 0U)
+                {
+                    --m->transition_ticks;
+                    m->mode = HT_MODE_TRANSITION_06;
+                    m->torque_nm = -0.312;
+                }
+                else
+                {
+                    m->mode = HT_MODE_VEL;
+                }
+            }
+        }
+        else if (tx->length == 24U && tx->data[0] == HT_MODE_MIT && tx->data[1] == HT_QUERY_STATE)
+        {
+            m->p_des_rad = ((double)ReadI32LE(&tx->data[2]) / HT_FDCAN_TINT32_POS_SCALE) * HT_FDCAN_TWO_PI;
+            m->v_des_rad_s = ((double)ReadI32LE(&tx->data[6]) / HT_FDCAN_TINT32_VEL_SCALE) * HT_FDCAN_TWO_PI;
+            m->tqe_ff_nm = (double)ReadI32LE(&tx->data[10]) / HT_FDCAN_TINT32_TQE_SCALE;
+            /* Invert SDK v4.1.0 turn-based wire gain back to SI Nm/rad. */
+            m->kp_si = ((double)ReadI32LE(&tx->data[14]) / HT_FDCAN_TINT32_GAIN_SCALE) / HT_FDCAN_TWO_PI;
+            m->kd_si = ((double)ReadI32LE(&tx->data[18]) / HT_FDCAN_TINT32_GAIN_SCALE) / HT_FDCAN_TWO_PI;
+            if (m->fault_code == HT_ERR_NONE)
+            {
+                if (!m->ever_enabled)
+                {
+                    m->ever_enabled = true;
+                    m->transition_ticks = 2U;
+                }
+                if (m->transition_ticks > 0U)
+                {
+                    --m->transition_ticks;
+                    m->mode = HT_MODE_TRANSITION_06;
+                    m->torque_nm = -0.312;
+                }
+                else
+                {
+                    m->mode = HT_MODE_MIT;
+                }
+            }
+        }
+        else
+        {
+            return false;
+        }
+        rx->id = HtFdcanRxId(HT_FDCAN_TYPE_TINT32, m->id);
+        rx->length = 16U;
+        rx->fd_frame = true;
+        rx->brs = tx->brs;
+        rx->data[0] = HT_QUERY_STATE;
+        rx->data[1] = m->mode;
+        rx->data[2] = m->fault_code;
+        WriteI32LE(&rx->data[3], (int32_t)llround((m->position_rad / HT_FDCAN_TWO_PI) * HT_FDCAN_TINT32_POS_SCALE));
+        WriteI32LE(&rx->data[7], (int32_t)llround((m->velocity_rad_s / HT_FDCAN_TWO_PI) * HT_FDCAN_TINT32_VEL_SCALE));
+        WriteI32LE(&rx->data[11], (int32_t)llround(m->torque_nm * HT_FDCAN_TINT32_TQE_SCALE));
+        return true;
+    }
+    return false;
+}
+
+static HtFdcanDriveConfig_s MakeDriveConfig(HtFdcanControlMode_e mode, bool confirmed)
+{
+    HtFdcanDriveConfig_s c = {
+        .control_mode = mode,
+        .protocol = {
+            .motor_id = 1U,
+            .expected_model = "5036_02",
+            .control_format = HT_FORMAT_TINT32,
+            .use_brs = true,
+            .motor_rad_per_joint_rad = 1.0f,
+            .direction = 1,
+            .velocity_limit_rad_s = HT_FDCAN_RATED_SPEED_RAD_S,
+            .torque_ff_limit_nm = 2.0f,
+            .kp_limit = 20.0f,
+            .kd_limit = 2.0f,
+            .command_timeout_ms = 20U,
+            .transport_confirmed = true,
+            .velocity_protocol_confirmed = confirmed,
+            .mit_protocol_confirmed = confirmed,
+            .global_torque_limit_confirmed = confirmed,
+            .comm_timeout_confirmed = confirmed
+        },
+        .power_up_delay_ms = 500U,
+        .feedback_timeout_ms = 50U,
+        .setup_timeout_ms = 2000U,
+        .retry_ms = 10U,
+        .stop_velocity_limit_rad_s = 0.2f,
+        .stop_torque_limit_nm = 0.50f,
+        .run_velocity_limit_rad_s = 12.0f,
+        .run_torque_limit_nm = 6.0f,
+        .max_position_error_rad = 1.0f,
+        .position_zero_rad = 0.0f,
+        .encoder_confirmed = confirmed
+    };
+    return c;
+}
+
+static bool StepDrive(HtFdcanDrive_s *d, bool enable, float vel, const HtFdcanMitCommand_s *cmd,
+                      uint32_t command_ms, uint32_t now_ms, HtFdcanFrame_s *tx)
+{
+    if (d->config.control_mode == HT_CTRL_VELOCITY)
+    {
+        return HtFdcanDriveStepVelocity(d, enable, vel, command_ms, now_ms, tx);
+    }
+    return HtFdcanDriveStepMit(d, enable, cmd, command_ms, now_ms, tx);
+}
+
+static void DriveToReady(HtFdcanDrive_s *d, VirtualS2Motor_s *m, uint32_t *now_ms)
+{
+    HtFdcanFrame_s tx, rx;
+    for (uint32_t i = 0U; i < 499U; ++i)
+    {
+        assert(!StepDrive(d, false, 0.0f, NULL, *now_ms, *now_ms, &tx));
+        assert(d->state == HT_DRIVE_POWER_WAIT);
+        ++(*now_ms);
+    }
+    assert(!StepDrive(d, false, 0.0f, NULL, *now_ms, *now_ms, &tx));
+    ++(*now_ms);
+
+    bool saw_model_query = false;
+    bool saw_stop_cmd = false;
+    bool saw_post_stop_query = false;
+    for (uint32_t step = 0U; step < 60U && d->state != HT_DRIVE_READY; ++step)
+    {
+        if (StepDrive(d, false, 0.0f, NULL, *now_ms, *now_ms, &tx))
+        {
+            if (tx.id == 0x00018001UL && tx.data[0] == HT_MODE_QUERY && tx.data[1] == HT_QUERY_MODEL)
+            {
+                saw_model_query = true;
+            }
+            if (tx.id == 0x00028001UL && tx.data[0] == HT_MODE_STOP)
+            {
+                saw_stop_cmd = true;
+            }
+            if (saw_stop_cmd && tx.id == 0x00028001UL && tx.data[0] == HT_MODE_QUERY)
+            {
+                saw_post_stop_query = true;
+            }
+            if (VirtualMotorHandleTx(m, &tx, &rx))
+            {
+                HtFdcanDriveReceive(d, &rx, *now_ms + 1U, *now_ms + 1U);
+            }
+        }
+        *now_ms += 2U;
+    }
+    assert(saw_model_query && saw_stop_cmd && saw_post_stop_query);
+    assert(d->state == HT_DRIVE_READY && d->model_confirmed && d->fault == 0U);
+    /* Initial boot STOP reading (-295 mNm) must NEVER be flagged torque-valid. */
+    assert(!HtFdcanDriveTorqueValid(d, *now_ms));
+}
+
+static void TestC2VelocityLifecycleAndMode06(void)
+{
+    HtFdcanDrive_s d;
+    VirtualS2Motor_s m;
+    HtFdcanDriveConfig_s c = MakeDriveConfig(HT_CTRL_VELOCITY, true);
+    HtFdcanFrame_s tx, rx;
+    uint32_t now = 0U;
+
+    VirtualMotorInit(&m, "5036_02");
+    assert(HtFdcanDriveInit(&d, &c, now));
+    assert(HtFdcanDriveOutputAllowed(&d));
+    DriveToReady(&d, &m, &now);
+
+    /* READY -> STARTING: first 0x1C frame primes at 0.0 rad/s. */
+    assert(HtFdcanDriveStepVelocity(&d, true, 2.0f, now, now, &tx));
+    assert(d.state == HT_DRIVE_STARTING && tx.data[0] == HT_MODE_VEL && ReadI32LE(&tx.data[2]) == 0);
+    assert(VirtualMotorHandleTx(&m, &tx, &rx) && rx.data[1] == HT_MODE_TRANSITION_06);
+    HtFdcanDriveReceive(&d, &rx, now + 1U, now + 1U);
+    assert(d.state == HT_DRIVE_STARTING && d.fault == 0U);
+    assert(!HtFdcanDriveTorqueValid(&d, now + 1U)); /* Torque invalid during mode=0x06! */
+
+    /* Second transition frame stays in STARTING with torque invalid. */
+    now += 10U;
+    assert(HtFdcanDriveStepVelocity(&d, true, 2.0f, now, now, &tx));
+    assert(VirtualMotorHandleTx(&m, &tx, &rx) && rx.data[1] == HT_MODE_TRANSITION_06);
+    HtFdcanDriveReceive(&d, &rx, now + 1U, now + 1U);
+    assert(d.state == HT_DRIVE_STARTING && !HtFdcanDriveTorqueValid(&d, now + 1U));
+
+    /* Third frame settles into mode=0x1C -> RUNNING with valid torque! */
+    now += 10U;
+    assert(HtFdcanDriveStepVelocity(&d, true, 2.0f, now, now, &tx));
+    assert(VirtualMotorHandleTx(&m, &tx, &rx) && rx.data[1] == HT_MODE_VEL);
+    HtFdcanDriveReceive(&d, &rx, now + 1U, now + 1U);
+    assert(d.state == HT_DRIVE_RUNNING && HtFdcanDriveTorqueValid(&d, now + 1U));
+
+    /* Track 3.0 rad/s cleanly. */
+    for (int i = 0; i < 5; ++i)
+    {
+        now += 2U;
+        assert(HtFdcanDriveStepVelocity(&d, true, 3.0f, now, now, &tx));
+        assert(VirtualMotorHandleTx(&m, &tx, &rx));
+        VirtualMotorStep(&m, 0.002);
+        HtFdcanDriveReceive(&d, &rx, now, now);
+    }
+    assert(fabsf(d.mechanical_velocity_rad_s - 3.0f) < 0.05f);
+
+    /* Seeing mode=0x06 inside steady RUNNING must immediately fault HT_FAULT_MODE. */
+    m.mode = HT_MODE_TRANSITION_06;
+    now += 2U;
+    assert(HtFdcanDriveStepVelocity(&d, true, 3.0f, now, now, &tx));
+    assert(VirtualMotorHandleTx(&m, &tx, &rx));
+    rx.data[1] = HT_MODE_TRANSITION_06;
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.state == HT_DRIVE_FAULT && (d.fault & HT_FAULT_MODE) != 0U);
+    assert(!HtFdcanDriveTorqueValid(&d, now));
+
+    /* Wrong Step function mismatch latches HT_FAULT_CONFIG and emits STOP. */
+    HtFdcanMitCommand_s dummy = {0};
+    assert(HtFdcanDriveStepMit(&d, false, &dummy, now, now, &tx));
+    assert((d.fault & HT_FAULT_CONFIG) != 0U && tx.data[0] == HT_MODE_STOP);
+}
+
+static void TestP0TimeoutAndModelGates(void)
+{
+    HtFdcanDrive_s d;
+    VirtualS2Motor_s m;
+    HtFdcanFrame_s tx, rx;
+    uint32_t now = 0U;
+
+    /* TINT16 rejected by drive state machine. */
+    HtFdcanDriveConfig_s bad_fmt = MakeDriveConfig(HT_CTRL_VELOCITY, true);
+    bad_fmt.protocol.control_format = HT_FORMAT_TINT16;
+    assert(!HtFdcanDriveInit(&d, &bad_fmt, now) && d.fault == HT_FAULT_CONFIG);
+
+    /* Missing comm_timeout_confirmed locks out BOTH C2 (0x1C) and C1 (0x21). */
+    for (int mode = HT_CTRL_VELOCITY; mode <= HT_CTRL_MIT; ++mode)
+    {
+        HtFdcanDriveConfig_s c = MakeDriveConfig((HtFdcanControlMode_e)mode, true);
+        c.protocol.comm_timeout_confirmed = false;
+        VirtualMotorInit(&m, "5036_02");
+        now = 0U;
+        assert(HtFdcanDriveInit(&d, &c, now));
+        assert(!HtFdcanDriveOutputAllowed(&d));
+        DriveToReady(&d, &m, &now);
+
+        HtFdcanMitCommand_s cmd = {.position_rad = 0.0f, .kp = 1.0f, .kd = 0.1f};
+        assert(StepDrive(&d, true, 1.0f, &cmd, now, now, &tx));
+        assert(d.state == HT_DRIVE_FAULT && (d.fault & HT_FAULT_OUTPUT_LOCKED) != 0U);
+        assert(tx.data[0] == HT_MODE_STOP);
+    }
+
+    /* Model mismatch unrecoverable. */
+    HtFdcanDriveConfig_s c = MakeDriveConfig(HT_CTRL_VELOCITY, true);
+    VirtualMotorInit(&m, "5036_01");
+    now = 0U;
+    assert(HtFdcanDriveInit(&d, &c, now));
+    now = 500U;
+    assert(HtFdcanDriveStepVelocity(&d, false, 0.0f, now, now, &tx));
+    assert(VirtualMotorHandleTx(&m, &tx, &rx));
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.state == HT_DRIVE_FAULT && (d.fault & HT_FAULT_MODEL) != 0U);
+    assert(!HtFdcanDriveRecoverOff(&d, now));
+}
+
+static void TestC1MitMultiTurnAndFaultRecovery(void)
+{
+    HtFdcanDrive_s d;
+    VirtualS2Motor_s m;
+    HtFdcanDriveConfig_s c = MakeDriveConfig(HT_CTRL_MIT, true);
+    HtFdcanFrame_s tx, rx;
+    uint32_t now = UINT32_MAX - 250U;
+
+    VirtualMotorInit(&m, "5036_02");
+    assert(HtFdcanDriveInit(&d, &c, now));
+    DriveToReady(&d, &m, &now);
+
+    /* Zero-gain zero-torque prime transitions through 2 mode=0x06 frames -> RUNNING. */
+    HtFdcanMitCommand_s cmd = {.position_rad = 0.0f, .kp = 4.0f, .kd = 0.4f};
+    for (int i = 0; i < 3; ++i)
+    {
+        assert(HtFdcanDriveStepMit(&d, true, &cmd, now, now, &tx));
+        assert(tx.id == 0x00028001UL && tx.length == 24U && tx.data[0] == HT_MODE_MIT);
+        assert(ReadI32LE(&tx.data[10]) == 0 && ReadI32LE(&tx.data[14]) == 0 && ReadI32LE(&tx.data[18]) == 0);
+        assert(VirtualMotorHandleTx(&m, &tx, &rx));
+        HtFdcanDriveReceive(&d, &rx, now + 1U, now + 1U);
+        now += 10U;
+    }
+    assert(d.state == HT_DRIVE_RUNNING && HtFdcanDriveTorqueValid(&d, now));
+
+    /* Track smooth multi-turn Yaw ramp past +4.2 rev without int16 wrap. */
+    double target = 0.0;
+    const double goal = 4.2 * HT_FDCAN_TWO_PI;
+    for (uint32_t i = 0U; i < 3200U; ++i)
+    {
+        now += 2U;
+        if (target < goal)
+        {
+            target += 0.01;
+            if (target > goal) target = goal;
+        }
+        cmd = (HtFdcanMitCommand_s){
+            .position_rad = (float)target,
+            .velocity_rad_s = (target < goal) ? 5.0f : 0.0f,
+            .torque_ff_nm = 0.0f,
+            .kp = 6.0f,
+            .kd = 0.8f
+        };
+        assert(HtFdcanDriveStepMit(&d, true, &cmd, now, now, &tx));
+        assert(VirtualMotorHandleTx(&m, &tx, &rx));
+        VirtualMotorStep(&m, 0.002);
+        HtFdcanDriveReceive(&d, &rx, now, now);
+    }
+    assert(fabs(d.mechanical_rad - goal) < 0.05);
+
+    /* Tracking window violation -> HT_FAULT_TRACKING -> recover after healthy STOP. */
+    cmd.position_rad = (float)(goal + 2.0);
+    assert(HtFdcanDriveStepMit(&d, true, &cmd, now, now, &tx));
+    assert(d.state == HT_DRIVE_FAULT && (d.fault & HT_FAULT_TRACKING) != 0U && tx.data[0] == HT_MODE_STOP);
+    assert(VirtualMotorHandleTx(&m, &tx, &rx));
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(HtFdcanDriveRecoverOff(&d, now) && d.state == HT_DRIVE_READY);
+
+    /* Motor errors 0x15 / 0x0F preserved, recoverable only when fault_code clears in STOP. */
+    m.fault_code = HT_ERR_COMM_TIMEOUT;
+    assert(HtFdcanDriveStepMit(&d, false, NULL, now + 10U, now + 10U, &tx));
+    assert(VirtualMotorHandleTx(&m, &tx, &rx));
+    HtFdcanDriveReceive(&d, &rx, now + 10U, now + 10U);
+    assert(d.last_motor_fault_code == HT_ERR_COMM_TIMEOUT && !HtFdcanDriveRecoverOff(&d, now + 10U));
+
+    m.fault_code = HT_ERR_NONE;
+    assert(HtFdcanDriveStepMit(&d, false, NULL, now + 20U, now + 20U, &tx));
+    assert(VirtualMotorHandleTx(&m, &tx, &rx));
+    HtFdcanDriveReceive(&d, &rx, now + 20U, now + 20U);
+    assert(HtFdcanDriveRecoverOff(&d, now + 20U));
+
+    /* Impossible position jump -> unrecoverable HT_FAULT_POSITION. */
+    m.position_rad += 5.0;
+    assert(HtFdcanDriveStepMit(&d, false, NULL, now + 30U, now + 30U, &tx));
+    assert(VirtualMotorHandleTx(&m, &tx, &rx));
+    HtFdcanDriveReceive(&d, &rx, now + 30U, now + 30U);
+    assert(d.state == HT_DRIVE_FAULT && (d.fault & HT_FAULT_POSITION) != 0U);
+    assert(!HtFdcanDriveRecoverOff(&d, now + 30U));
+}
+
+static void TestLatchedTimeoutOneFrameStopClear(void)
+{
+    HtFdcanDrive_s d;
+    VirtualS2Motor_s m;
+    HtFdcanDriveConfig_s c = MakeDriveConfig(HT_CTRL_VELOCITY, true);
+    HtFdcanFrame_s tx, rx;
+    uint32_t now = 0U;
+
+    VirtualMotorInit(&m, "5036_02");
+    assert(HtFdcanDriveInit(&d, &c, now));
+    DriveToReady(&d, &m, &now);
+
+    /* Transition through CALIB_CUR_ZERO (0x06) into RUNNING. */
+    for (int i = 0; i < 3; ++i)
+    {
+        assert(HtFdcanDriveStepVelocity(&d, true, 1.0f, now, now, &tx));
+        assert(VirtualMotorHandleTx(&m, &tx, &rx));
+        HtFdcanDriveReceive(&d, &rx, now + 1U, now + 1U);
+        now += 10U;
+    }
+    assert(d.state == HT_DRIVE_RUNNING && HtFdcanDriveTorqueValid(&d, now));
+
+    /* Motor trips latched timeout: mode=0x04 (HT_MODE_FAULT), fault=0x15. */
+    m.mode = HT_MODE_FAULT;
+    m.fault_code = HT_ERR_COMM_TIMEOUT;
+    m.velocity_rad_s = 0.0;
+    m.torque_nm = 0.0;
+    assert(HtFdcanDriveStepVelocity(&d, true, 1.0f, now, now, &tx));
+    assert(VirtualMotorHandleTx(&m, &tx, &rx));
+    assert(rx.data[1] == HT_MODE_FAULT && rx.data[2] == HT_ERR_COMM_TIMEOUT);
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.state == HT_DRIVE_FAULT && d.last_motor_fault_code == HT_ERR_COMM_TIMEOUT);
+    assert(!HtFdcanDriveTorqueValid(&d, now));
+    assert(!HtFdcanDriveRecoverOff(&d, now));
+
+    /* Step 1 in FAULT emits STOP (0x01/0x0B). Simulate S2 v0.8.1 1-frame status latency:
+     * reply to STOP still reports 0x04/0x15, while motor clears internally to 0x01/0x00. */
+    now += 10U;
+    assert(HtFdcanDriveStepVelocity(&d, false, 0.0f, now, now, &tx));
+    assert(tx.data[0] == HT_MODE_STOP && tx.data[1] == HT_QUERY_STATE);
+    HtFdcanFrame_s lagged = {
+        .id = HtFdcanRxId(HT_FDCAN_TYPE_TINT32, m.id),
+        .length = 16U, .fd_frame = true, .brs = tx.brs,
+        .data = {HT_QUERY_STATE, HT_MODE_FAULT, HT_ERR_COMM_TIMEOUT}
+    };
+    m.mode = HT_MODE_STOP;
+    m.fault_code = HT_ERR_NONE;
+    HtFdcanDriveReceive(&d, &lagged, now, now);
+    assert(d.state == HT_DRIVE_FAULT && !HtFdcanDriveRecoverOff(&d, now));
+
+    /* Step 2 MUST emit QUERY_STATE (0x00/0x0B) — lagged 0x15 must not break alternation. */
+    now += 10U;
+    assert(HtFdcanDriveStepVelocity(&d, false, 0.0f, now, now, &tx));
+    assert(tx.data[0] == HT_MODE_QUERY && tx.data[1] == HT_QUERY_STATE);
+    assert(VirtualMotorHandleTx(&m, &tx, &rx));
+    assert(rx.data[1] == HT_MODE_STOP && rx.data[2] == HT_ERR_NONE);
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(HtFdcanDriveRecoverOff(&d, now) && d.state == HT_DRIVE_READY);
+
+    /* Persistent fault must strictly alternate STOP -> QUERY_STATE -> STOP -> QUERY_STATE. */
+    m.mode = HT_MODE_FAULT;
+    m.fault_code = HT_ERR_COMM_TIMEOUT;
+    now += 10U;
+    assert(HtFdcanDriveStepVelocity(&d, false, 0.0f, now, now, &tx));
+    assert(VirtualMotorHandleTx(&m, &tx, &rx));
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.state == HT_DRIVE_FAULT);
+
+    const uint8_t expected_modes[4] = {HT_MODE_STOP, HT_MODE_QUERY, HT_MODE_STOP, HT_MODE_QUERY};
+    for (int i = 0; i < 4; ++i)
+    {
+        now += 10U;
+        assert(HtFdcanDriveStepVelocity(&d, false, 0.0f, now, now, &tx));
+        assert(tx.data[0] == expected_modes[i] && tx.data[1] == HT_QUERY_STATE);
+        assert(VirtualMotorHandleTx(&m, &tx, &rx));
+        HtFdcanDriveReceive(&d, &rx, now, now);
+        assert(!HtFdcanDriveRecoverOff(&d, now));
+    }
+}
+
+int main(void)
+{
+    TestC2VelocityLifecycleAndMode06();
+    TestP0TimeoutAndModelGates();
+    TestC1MitMultiTurnAndFaultRecovery();
+    TestLatchedTimeoutOneFrameStopClear();
+    puts("PASS ht_fdcan_drive: C2 primary, CALIB_CUR_ZERO guard, torque validity, P0 timeout lockout, 1-frame STOP clear, C1 multi-turn");
+    return 0;
+}
