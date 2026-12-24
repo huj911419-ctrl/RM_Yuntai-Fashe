@@ -220,19 +220,26 @@ void ShotEventLogStep(ShotEventLog_s *log, const ShotEventSample_s *sample)
     ShotEventActive_s *a = &log->current;
     if (a->active)
     {
-        if (sample->disk_angle_rad > a->rec.max_angle_rad)
+        if (sample->prestage_active)
         {
-            a->rec.max_angle_rad = sample->disk_angle_rad;
-        }
-        float abs_eff = fabsf(sample->effort);
-        if (abs_eff > a->rec.eff_pk)
-        {
-            a->rec.eff_pk = abs_eff;
+            a->prestage_seen = true;
         }
         float abs_rate = fabsf(sample->disk_rate_rad_s);
-        if (abs_rate > a->rec.rate_pk)
+        if (!a->prestage_seen)
         {
-            a->rec.rate_pk = abs_rate;
+            if (sample->disk_angle_rad > a->rec.max_angle_rad)
+            {
+                a->rec.max_angle_rad = sample->disk_angle_rad;
+            }
+            float abs_eff = fabsf(sample->effort);
+            if (abs_eff > a->rec.eff_pk)
+            {
+                a->rec.eff_pk = abs_eff;
+            }
+            if (abs_rate > a->rec.rate_pk)
+            {
+                a->rec.rate_pk = abs_rate;
+            }
         }
         if (step_drop > a->rec.max_drop_rpm)
         {

@@ -31,6 +31,7 @@ typedef struct
     bool drive_configured, drive_available, drive_have_feedback, drive_mode_confirmed;
     bool feeder_configured, permission_configured, have_command, port_initialized;
     bool jog_active, jog_reversing, jog_jam_latched;
+    bool brake_active, prestage_active;
     uint8_t jog_retries;
     float jog_effort, jog_rate_target;
 } FeederBenchStatus_s;

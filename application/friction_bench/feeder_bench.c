@@ -56,10 +56,42 @@ static uint8_t delivery_supplemental_used;
 static bool remote_shot_queued;
 static uint32_t remote_shot_queued_ms;
 static bool brake_active;
+static bool prestage_pending;
+static bool prestage_active;
+static bool prestage_sync_pending;
+static bool usb_shot_queued;
+static uint32_t usb_shot_queued_ms;
 #if FEEDER_STOP_ON_BITE && !FEEDER_BENCH_STANDALONE_DRY_RUN
 static uint32_t brake_until_ms;
 static double brake_target_rad;
+#if FEEDER_PRESTAGE_ENABLE
+static uint32_t prestage_start_ms;
+static uint32_t prestage_last_ms;
+static double prestage_target_rad;
+static float prestage_rate_target;
+static float prestage_integral;
+static bool prestage_settling;
+static uint32_t prestage_settle_since_ms;
 #endif
+#endif
+
+static void ClearPostShotState(void)
+{
+    brake_active = false;
+    prestage_pending = false;
+    prestage_active = false;
+    prestage_sync_pending = false;
+#if FEEDER_STOP_ON_BITE && !FEEDER_BENCH_STANDALONE_DRY_RUN && FEEDER_PRESTAGE_ENABLE
+    prestage_rate_target = 0.0f;
+    prestage_integral = 0.0f;
+    prestage_settling = false;
+#endif
+}
+
+static bool PostShotBusy(void)
+{
+    return brake_active || prestage_pending || prestage_active || prestage_sync_pending;
+}
 
 static void Commit(FeederMode_e mode, uint32_t now_ms)
 {
@@ -76,16 +108,22 @@ static void ClearDeliveryState(void)
     delivery_supplemental_used = 0U;
 }
 
-static void StartOperatorSingle(uint32_t now_ms)
+static void StartOperatorSingleLocked(uint32_t now_ms)
 {
-    uint32_t lock = ControlPlatformEnter();
-    brake_active = false;
+    ClearPostShotState();
+    usb_shot_queued = false;
     delivery_active = !FEEDER_BENCH_STANDALONE_DRY_RUN;
     delivery_start_ms = now_ms;
     delivery_start_indexes = feeder.status.completed_indexes;
     delivery_waiting_confirm = false;
     delivery_supplemental_used = 0U;
     Commit(FEEDER_SINGLE, now_ms);
+}
+
+static void StartOperatorSingle(uint32_t now_ms)
+{
+    uint32_t lock = ControlPlatformEnter();
+    StartOperatorSingleLocked(now_ms);
     ControlPlatformExit(lock);
 }
 
@@ -102,8 +140,9 @@ static void StopJog(uint32_t now)
         remote_jog_effort = 0.0f;
         /* Sync FeederControl target to current angle so single-shot resumes cleanly. */
         ClearDeliveryState();
-        brake_active = false;
+        ClearPostShotState();
         remote_shot_queued = false;
+        usb_shot_queued = false;
         Commit(FEEDER_OFF, now);
         remote_stop_off_sent = false;
     }
@@ -302,7 +341,8 @@ static void PollRemoteTrigger(const Friction_Telemetry_s *ft, bool drive_availab
             remote_stop_off_sent = false;
             remote_jog_rearm_pending = false;
             remote_shot_queued = false;
-            brake_active = false;
+            usb_shot_queued = false;
+            ClearPostShotState();
             ClearDeliveryState();
             Commit(FEEDER_OFF, now);
         }
@@ -340,9 +380,10 @@ static void PollRemoteTrigger(const Friction_Telemetry_s *ft, bool drive_availab
         remote_stop_off_sent = false;
         remote_jog_rearm_pending = false;
         remote_shot_queued = false;
+        usb_shot_queued = false;
+        ClearPostShotState();
         if (!have_command || command_mode != FEEDER_OFF)
         {
-            brake_active = false;
             ClearDeliveryState();
             Commit(FEEDER_OFF, now);
         }
@@ -355,7 +396,8 @@ static void PollRemoteTrigger(const Friction_Telemetry_s *ft, bool drive_availab
 #if !FEEDER_BENCH_STANDALONE_DRY_RUN
         remote_shot_queued = false;
 #endif
-        brake_active = false;
+        usb_shot_queued = false;
+        ClearPostShotState();
         if (centered)
         {
             remote_armed = true;
@@ -410,7 +452,7 @@ static void PollRemoteTrigger(const Friction_Telemetry_s *ft, bool drive_availab
             remote_shot_queued = false;
         }
         if (remote_shot_queued && remote_armed &&
-            feeder.status.state == FEEDER_READY && !delivery_active && !brake_active &&
+            feeder.status.state == FEEDER_READY && !delivery_active && !PostShotBusy() &&
             !permission.status.needs_off)
         {
             remote_shot_queued = false;
@@ -459,6 +501,7 @@ static void PollRemoteTrigger(const Friction_Telemetry_s *ft, bool drive_availab
         remote_armed = false;
         remote_press_pending = false;
         remote_shot_queued = false;
+        usb_shot_queued = false;
         return;
     }
     if (!remote_armed)
@@ -479,7 +522,7 @@ static void PollRemoteTrigger(const Friction_Telemetry_s *ft, bool drive_availab
         (FEEDER_BENCH_STANDALONE_DRY_RUN || ft->readiness.all_ready != 0U) &&
         feeder.status.state == FEEDER_READY &&
         !delivery_active &&
-        !brake_active &&
+        !PostShotBusy() &&
         !permission.status.needs_off;
 
     if (remote_trigger_latched)
@@ -528,7 +571,7 @@ static void PollRemoteTrigger(const Friction_Telemetry_s *ft, bool drive_availab
         }
         else if (!permission.status.needs_off &&
                  (FEEDER_BENCH_STANDALONE_DRY_RUN || ft->readiness.all_ready != 0U ||
-                  feeder.status.state != FEEDER_READY || delivery_active))
+                  feeder.status.state != FEEDER_READY || delivery_active || PostShotBusy()))
         {
             remote_shot_queued = true;
             remote_shot_queued_ms = now;
@@ -560,6 +603,133 @@ void FeederBenchInit(void)
      * unconfigured; the drive never produces a torque frame. */
     initialized = true;
 }
+
+#if !FEEDER_BENCH_STANDALONE_DRY_RUN
+static bool ComputeBrakeEffort(double target_rad, const FeederFeedback_s *feedback, float *effort_out)
+{
+    float brake_err = (float)(target_rad - feedback->angle_rad);
+    float brake_nm = brake_err * FEEDER_BRAKE_KP_NM_RAD -
+                     feedback->rate_rad_s * FEEDER_BRAKE_KD_NM_S_RAD;
+    float brake_eff = brake_nm / FEEDER_TORQUE_LIMIT_NM;
+    if (!isfinite(brake_eff))
+    {
+        return false;
+    }
+    *effort_out = fmaxf(-FEEDER_BRAKE_MAX_EFFORT,
+                        fminf(FEEDER_BRAKE_MAX_EFFORT, brake_eff));
+    return true;
+}
+
+#if FEEDER_STOP_ON_BITE && FEEDER_PRESTAGE_ENABLE
+static void StopPrestageMotion(void)
+{
+    prestage_active = false;
+    prestage_rate_target = 0.0f;
+    prestage_integral = 0.0f;
+    prestage_settling = false;
+}
+
+static void BeginPrestage(uint32_t now)
+{
+    prestage_active = true;
+    prestage_start_ms = now;
+    prestage_last_ms = now;
+    prestage_target_rad = brake_target_rad + (double)FEEDER_PRESTAGE_RAD;
+    prestage_rate_target = 0.0f;
+    prestage_integral = 0.0f;
+    prestage_settling = false;
+}
+
+static void StepPrestage(const FeederFeedback_s *feedback, bool can_hold, bool drive_available,
+                         uint32_t now, bool *drive_en, float *drive_eff)
+{
+    if (!can_hold || feeder.status.state != FEEDER_READY || *drive_en)
+    {
+        StopPrestageMotion();
+        if (feeder.status.fault == 0U && drive_available && feedback->valid)
+        {
+            prestage_sync_pending = true;
+            Commit(FEEDER_OFF, now);
+        }
+        return;
+    }
+    if (FireTelemetryHasBiteSince(prestage_start_ms))
+    {
+        StopPrestageMotion();
+        prestage_pending = false;
+        brake_active = true;
+        brake_until_ms = now + FEEDER_BRAKE_MS;
+        brake_target_rad = feedback->angle_rad;
+        Commit(FEEDER_OFF, now);
+        if (ComputeBrakeEffort(brake_target_rad, feedback, drive_eff))
+        {
+            *drive_en = true;
+        }
+        return;
+    }
+
+    float err = (float)(prestage_target_rad - feedback->angle_rad);
+    bool at_target = isfinite(err) &&
+                     fabsf(err) <= FEEDER_PRESTAGE_TOL_RAD &&
+                     fabsf(feedback->rate_rad_s) <= FEEDER_PRESTAGE_RATE_TOL_RAD_S;
+    if (!at_target)
+    {
+        prestage_settling = false;
+    }
+    else if (!prestage_settling)
+    {
+        prestage_settling = true;
+        prestage_settle_since_ms = now;
+    }
+
+    bool done = !isfinite(err) ||
+                (prestage_settling && now - prestage_settle_since_ms >= FEEDER_PRESTAGE_SETTLE_MS) ||
+                (now - prestage_start_ms >= FEEDER_PRESTAGE_TIMEOUT_MS);
+    if (done)
+    {
+        StopPrestageMotion();
+        prestage_sync_pending = true;
+        Commit(FEEDER_OFF, now);
+        return;
+    }
+
+    uint32_t dt = now - prestage_last_ms;
+    prestage_last_ms = now;
+    if (dt == 0U || dt > 10U)
+    {
+        dt = 1U;
+    }
+    float seconds = (float)dt * 0.001f;
+    float desired_rate = err * FEEDER_PRESTAGE_KP_S;
+    if (desired_rate > FEEDER_PRESTAGE_RATE_RAD_S) desired_rate = FEEDER_PRESTAGE_RATE_RAD_S;
+    if (desired_rate < -FEEDER_PRESTAGE_RATE_RAD_S) desired_rate = -FEEDER_PRESTAGE_RATE_RAD_S;
+
+    float step = FEEDER_PRESTAGE_ACCEL_RAD_S2 * seconds;
+    float diff = desired_rate - prestage_rate_target;
+    if (diff > step) diff = step;
+    if (diff < -step) diff = -step;
+    prestage_rate_target += diff;
+
+    float rate_err = prestage_rate_target - feedback->rate_rad_s;
+    float cand = prestage_integral + FEEDER_PRESTAGE_RATE_KI * rate_err * seconds;
+    if (cand > FEEDER_PRESTAGE_INTEGRAL_LIMIT) cand = FEEDER_PRESTAGE_INTEGRAL_LIMIT;
+    if (cand < -FEEDER_PRESTAGE_INTEGRAL_LIMIT) cand = -FEEDER_PRESTAGE_INTEGRAL_LIMIT;
+    float raw = FEEDER_PRESTAGE_RATE_KP * rate_err + cand;
+    if (isfinite(raw) &&
+        (fabsf(raw) <= FEEDER_PRESTAGE_MAX_EFFORT || raw * rate_err < 0.0f))
+    {
+        prestage_integral = cand;
+    }
+    float eff = FEEDER_PRESTAGE_RATE_KP * rate_err + prestage_integral;
+    if (isfinite(eff))
+    {
+        *drive_eff = fmaxf(-FEEDER_PRESTAGE_MAX_EFFORT,
+                           fminf(FEEDER_PRESTAGE_MAX_EFFORT, eff));
+        *drive_en = true;
+    }
+}
+#endif
+#endif
 
 void FeederBenchTask(void)
 {
@@ -619,6 +789,26 @@ void FeederBenchTask(void)
 
     PollRemoteTrigger(&ft, drive_available, now);
 
+    {
+        uint32_t lock = ControlPlatformEnter();
+        if (usb_shot_queued)
+        {
+            if (feeder.status.state == FEEDER_FAULT || permission.status.needs_off ||
+                now - usb_shot_queued_ms > FEEDER_REMOTE_QUEUE_MS)
+            {
+                usb_shot_queued = false;
+            }
+            else if (!PostShotBusy() && !delivery_active &&
+                     feeder.status.state == FEEDER_READY &&
+                     (FEEDER_BENCH_STANDALONE_DRY_RUN || ft.readiness.all_ready != 0U))
+            {
+                usb_shot_queued = false;
+                StartOperatorSingleLocked(now);
+            }
+        }
+        ControlPlatformExit(lock);
+    }
+
 #if FEEDER_BENCH_STANDALONE_DRY_RUN
     const FireCondition_s friction_cond =
     {
@@ -675,6 +865,12 @@ void FeederBenchTask(void)
         .authorized = permission.status.permitted,
     };
     FeederControlStep(&feeder, &feeder_request, &feedback, now);
+    if (prestage_sync_pending &&
+        (feeder.status.fault != 0U ||
+         (feeder.status.state == FEEDER_READY && have_command && command_mode == FEEDER_OFF)))
+    {
+        prestage_sync_pending = false;
+    }
 
     if (feeder.status.fault != 0U || FEEDER_BENCH_STANDALONE_DRY_RUN ||
         (have_command && command_mode == FEEDER_OFF))
@@ -682,7 +878,8 @@ void FeederBenchTask(void)
         ClearDeliveryState();
         if (feeder.status.fault != 0U || FEEDER_BENCH_STANDALONE_DRY_RUN)
         {
-            brake_active = false;
+            ClearPostShotState();
+            usb_shot_queued = false;
         }
     }
     else if (delivery_active)
@@ -697,6 +894,9 @@ void FeederBenchTask(void)
                 brake_active = true;
                 brake_until_ms = now + FEEDER_BRAKE_MS;
                 brake_target_rad = feedback.angle_rad;
+                prestage_pending = (FEEDER_PRESTAGE_ENABLE != 0);
+                prestage_active = false;
+                prestage_sync_pending = false;
                 Commit(FEEDER_OFF, now);
             }
 #endif
@@ -738,29 +938,41 @@ void FeederBenchTask(void)
     if (brake_active)
     {
         if (!can_hold ||
-            (feeder.status.state != FEEDER_READY && !(have_command && command_mode == FEEDER_OFF)) ||
-            (int32_t)(now - brake_until_ms) >= 0)
+            (feeder.status.state != FEEDER_READY && !(have_command && command_mode == FEEDER_OFF)))
+        {
+            ClearPostShotState();
+        }
+        else if ((int32_t)(now - brake_until_ms) >= 0)
         {
             brake_active = false;
-        }
-        else
-        {
-            float brake_err = (float)(brake_target_rad - feedback.angle_rad);
-            float brake_nm = brake_err * FEEDER_BRAKE_KP_NM_RAD -
-                             feedback.rate_rad_s * FEEDER_BRAKE_KD_NM_S_RAD;
-            float brake_eff = brake_nm / FEEDER_TORQUE_LIMIT_NM;
-            if (isfinite(brake_eff))
+#if FEEDER_STOP_ON_BITE && FEEDER_PRESTAGE_ENABLE
+            if (prestage_pending)
             {
-                drive_eff = fmaxf(-FEEDER_BRAKE_MAX_EFFORT,
-                                  fminf(FEEDER_BRAKE_MAX_EFFORT, brake_eff));
-                drive_en = true;
+                prestage_pending = false;
+                if (feeder.status.state == FEEDER_READY && isfinite(brake_target_rad))
+                {
+                    BeginPrestage(now);
+                }
             }
+#endif
+        }
+        else if (ComputeBrakeEffort(brake_target_rad, &feedback, &drive_eff))
+        {
+            drive_en = true;
         }
     }
-#if FEEDER_HOLD_ENABLE
-    if (!brake_active && !drive_en && feeder.status.state == FEEDER_READY && can_hold)
+#if FEEDER_STOP_ON_BITE && FEEDER_PRESTAGE_ENABLE
+    if (!brake_active && prestage_active)
     {
-        float hold_err = (float)(feeder.status.target_rad - feedback.angle_rad);
+        StepPrestage(&feedback, can_hold, drive_available, now, &drive_en, &drive_eff);
+    }
+#endif
+#if FEEDER_HOLD_ENABLE
+    if (!brake_active && !prestage_active && !drive_en &&
+        feeder.status.state == FEEDER_READY && can_hold)
+    {
+        double hold_target = prestage_sync_pending ? feedback.angle_rad : feeder.status.target_rad;
+        float hold_err = (float)(hold_target - feedback.angle_rad);
         float hold_nm = hold_err * FEEDER_HOLD_KP_NM_RAD -
                         feedback.rate_rad_s * FEEDER_HOLD_KD_NM_S_RAD;
         float hold_eff = hold_nm / FEEDER_TORQUE_LIMIT_NM;
@@ -825,6 +1037,8 @@ void FeederBenchGetStatus(FeederBenchStatus_s *status)
     status->jog_active = remote_jog_active;
     status->jog_reversing = remote_jog_reversing;
     status->jog_jam_latched = remote_jog_jam_latched;
+    status->brake_active = brake_active;
+    status->prestage_active = prestage_active;
     status->jog_retries = remote_jog_retries;
     status->jog_effort = remote_jog_effort;
     status->jog_rate_target = remote_jog_rate_target;
@@ -844,15 +1058,26 @@ FeederUsbResult_e FeederUsbExecute(const char *line, uint32_t now_ms)
     {
         uint32_t lock = ControlPlatformEnter();
         ClearDeliveryState();
-        brake_active = false;
+        ClearPostShotState();
         remote_shot_queued = false;
+        usb_shot_queued = false;
         Commit(FEEDER_OFF, now_ms);
         ControlPlatformExit(lock);
         return FEEDER_USB_QUEUED;
     }
     if (strcmp(line, "feed single") == 0)
     {
-        StartOperatorSingle(now_ms);
+        uint32_t lock = ControlPlatformEnter();
+        if (PostShotBusy())
+        {
+            usb_shot_queued = true;
+            usb_shot_queued_ms = now_ms;
+        }
+        else
+        {
+            StartOperatorSingleLocked(now_ms);
+        }
+        ControlPlatformExit(lock);
         return FEEDER_USB_QUEUED;
     }
     if (strcmp(line, "feed cont") == 0)
@@ -934,6 +1159,8 @@ bool FeederBenchConsoleCommand(TextConsole_s *console, const char *line, uint32_
                          (unsigned)status.jog_jam_latched, (unsigned)status.jog_retries,
                          (long)TextConsoleScaled(status.jog_effort, 1000.0),
                          (long)TextConsoleScaled(status.jog_rate_target, 1000.0));
+        TextConsolePrint(console, "FEEDER_STAGE,brake=%u,prestage=%u",
+                         (unsigned)status.brake_active, (unsigned)status.prestage_active);
         return true;
     }
     FeederUsbResult_e result = FeederUsbExecute(line, now_ms);

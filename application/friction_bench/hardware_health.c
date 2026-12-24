@@ -86,6 +86,10 @@ static const char *FeederStateCn(const FeederBenchStatus_s *fb)
     {
         return fb->jog_reversing ? "点动反转" : "点动连发";
     }
+    if (fb->prestage_active)
+    {
+        return "预上膛中";
+    }
     switch (fb->feeder.state)
     {
         case FEEDER_DISABLED: return "未使能";

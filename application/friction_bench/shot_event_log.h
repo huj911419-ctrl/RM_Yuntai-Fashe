@@ -41,6 +41,7 @@ typedef struct
     float disk_rate_rad_s;
     float effort;
     bool jog_active;
+    bool prestage_active;
 } ShotEventSample_s;
 
 typedef struct
@@ -76,6 +77,7 @@ typedef struct
     bool active;
     uint32_t start_indexes;
     bool saw_motion;
+    bool prestage_seen;
     bool fault_seen;
     uint32_t fault_ms;
     uint8_t prev_feeder_state;

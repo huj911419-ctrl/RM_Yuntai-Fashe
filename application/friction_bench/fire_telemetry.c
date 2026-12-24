@@ -161,6 +161,7 @@ void FireTelemetryStep(uint32_t now_ms)
         sample.disk_rate_rad_s = step_fb.disk_rate_rad_s;
         sample.effort = step_fb.feeder.effort;
         sample.jog_active = step_fb.jog_active;
+        sample.prestage_active = step_fb.prestage_active;
     }
 
     uint32_t lock = ControlPlatformEnter();

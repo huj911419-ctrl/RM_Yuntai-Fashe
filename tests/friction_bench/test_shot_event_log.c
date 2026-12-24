@@ -475,12 +475,144 @@ static void TestStopOnBiteKeepsTailAndCatchesSecondBite(void)
     assert(pop[0].end_state == 1U);
 }
 
+static void TestPrestageKeepsPeakCleanAndStillDetectsBite(void)
+{
+    ShotEventLog_s log;
+    ShotEventLogInit(&log);
+    uint32_t ms = 8000U;
+    uint32_t idx = 10U;
+    float ang = 2.0f;
+    uint32_t cmd_ms = ms;
+
+    /* Shot 1: Stop-on-Bite finishes around k=44 at bite_ang. */
+    for (int k = 0; k <= 43; ++k)
+    {
+        ShotEventSample_s s = MakeIdleSample(ms, ang, idx);
+        s.have_command = true;
+        s.command_mode = (k == 43) ? 0U : 1U;
+        s.tx_id = (k == 43) ? 31U : 30U;
+        s.command_ms = (k == 43) ? ms : cmd_ms;
+        s.feeder_state = 2U;
+        ang += 0.01f;
+        s.disk_angle_rad = ang;
+        s.disk_rate_rad_s = 6.5f;
+        s.effort = 0.55f;
+        if (k >= 40 && k <= 42)
+        {
+            ApplyWheelLoad(&s, 3U, 2400.0f, 12500);
+        }
+        ShotEventLogStep(&log, &s);
+        ++ms;
+    }
+
+    float end_ang = ang;
+    /* Brake window (120 ms) + Pre-stage (+0.56 rad over 220 ms), still inside 400 ms tail. */
+    for (int k = 44; k < 460; ++k)
+    {
+        ShotEventSample_s s = MakeIdleSample(ms, ang, idx);
+        s.have_command = true;
+        s.command_mode = 0U;
+        s.tx_id = 31U;
+        s.command_ms = cmd_ms + 43U;
+        s.feeder_state = 1U;
+        if (k >= 164 && k < 384)
+        {
+            s.prestage_active = true;
+            ang += 0.56f / 220.0f;
+            s.disk_angle_rad = ang;
+            s.disk_rate_rad_s = 9.0f;
+            s.effort = 0.90f;
+        }
+        ShotEventLogStep(&log, &s);
+        ++ms;
+    }
+
+    /* Shot 2 starts from the pre-staged angle. */
+    ShotEventSample_s s2 = MakeIdleSample(ms++, ang, idx);
+    s2.have_command = true;
+    s2.command_mode = 1U;
+    s2.tx_id = 32U;
+    s2.command_ms = ms - 1U;
+    s2.feeder_state = 2U;
+    ShotEventLogStep(&log, &s2);
+    for (int k = 0; k < 420; ++k)
+    {
+        ShotEventSample_s sc = MakeIdleSample(ms++, ang, idx);
+        sc.have_command = true;
+        sc.command_mode = 1U;
+        sc.tx_id = 32U;
+        sc.command_ms = s2.command_ms;
+        sc.feeder_state = 1U;
+        ShotEventLogStep(&log, &sc);
+    }
+
+    ShotEventRecord_s pop[4];
+    uint32_t n = ShotEventLogPopUnread(&log, pop, 4U);
+    assert(n == 2U);
+    assert(pop[0].tx_id == 30U);
+    assert(pop[0].bite_count == 1U);
+    assert(fabsf(pop[0].max_angle_rad - end_ang) < 1e-4f);
+    assert(fabsf(pop[0].rate_pk - 6.5f) < 1e-4f);
+    assert(fabsf(pop[0].eff_pk - 0.55f) < 1e-4f);
+    assert(pop[1].tx_id == 32U);
+    assert(fabsf(pop[1].park_angle_rad - (end_ang + 0.56f)) < 2e-3f);
+
+    /* Now verify an unexpected wheel bite during prestage_active is NOT masked. */
+    cmd_ms = ms;
+    ang = 4.0f;
+    for (int k = 0; k <= 43; ++k)
+    {
+        ShotEventSample_s s = MakeIdleSample(ms, ang, idx);
+        s.have_command = true;
+        s.command_mode = (k == 43) ? 0U : 1U;
+        s.tx_id = (k == 43) ? 41U : 40U;
+        s.command_ms = (k == 43) ? ms : cmd_ms;
+        s.feeder_state = 2U;
+        ang += 0.01f;
+        s.disk_angle_rad = ang;
+        s.disk_rate_rad_s = 6.5f;
+        if (k >= 40 && k <= 42)
+        {
+            ApplyWheelLoad(&s, 3U, 2400.0f, 12500);
+        }
+        ShotEventLogStep(&log, &s);
+        ++ms;
+    }
+    for (int k = 44; k < 460; ++k)
+    {
+        ShotEventSample_s s = MakeIdleSample(ms, ang, idx);
+        s.have_command = true;
+        s.command_mode = 0U;
+        s.tx_id = 41U;
+        s.command_ms = cmd_ms + 43U;
+        s.feeder_state = 1U;
+        if (k >= 164 && k < 300)
+        {
+            s.prestage_active = true;
+            ang += 0.002f;
+            s.disk_angle_rad = ang;
+            if (k >= 180 && k <= 185)
+            {
+                ApplyWheelLoad(&s, 3U, 2450.0f, 12000);
+            }
+        }
+        ShotEventLogStep(&log, &s);
+        ++ms;
+    }
+    n = ShotEventLogPopUnread(&log, pop, 4U);
+    assert(n == 1U);
+    assert(pop[0].tx_id == 40U);
+    assert(pop[0].bite_count == 2U);
+    assert(pop[0].has_bite2 && pop[0].bite2_ms == cmd_ms + 180U);
+}
+
 int main(void)
 {
     TestNormalAndDelayedAndDryAndDouble();
     TestRingWrapAndUnreadCursor();
     TestStaggeredWheelEntryAfterPriorBite();
     TestStopOnBiteKeepsTailAndCatchesSecondBite();
+    TestPrestageKeepsPeakCleanAndStillDetectsBite();
     printf("test_shot_event_log: ALL PASSED\n");
     return 0;
 }

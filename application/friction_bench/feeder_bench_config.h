@@ -87,6 +87,22 @@
 #define FEEDER_HOLD_MAX_EFFORT 0.16f
 #define FEEDER_REMOTE_QUEUE_MS 1000U
 
+/* 咬弹刹停后的慢速预上膛：每次咬弹刹停后自动慢速推进固定角度，把下一发弹
+ * 提前送到被动预制轮前约 21°（避开 P 环减速长尾，让后续每发延迟一致在 ~140 ms）。 */
+#define FEEDER_PRESTAGE_ENABLE 1
+#define FEEDER_PRESTAGE_RAD 0.56f
+#define FEEDER_PRESTAGE_RATE_RAD_S 3.0f
+#define FEEDER_PRESTAGE_ACCEL_RAD_S2 25.0f
+#define FEEDER_PRESTAGE_KP_S 12.0f
+#define FEEDER_PRESTAGE_RATE_KP 0.12f
+#define FEEDER_PRESTAGE_RATE_KI 0.45f
+#define FEEDER_PRESTAGE_INTEGRAL_LIMIT 0.35f
+#define FEEDER_PRESTAGE_MAX_EFFORT 0.45f
+#define FEEDER_PRESTAGE_TOL_RAD 0.03f
+#define FEEDER_PRESTAGE_RATE_TOL_RAD_S 0.25f
+#define FEEDER_PRESTAGE_SETTLE_MS 20U
+#define FEEDER_PRESTAGE_TIMEOUT_MS 700U
+
 
 /* 仅空载无弹单测拨盘：置 1 时跳过摩擦轮就绪门槛（摩擦轮保持停机），
  * 允许通过 USB feed off -> feed single 单独测试拨盘 60° 步进响应。
