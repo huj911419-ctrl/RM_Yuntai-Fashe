@@ -563,12 +563,80 @@ static void TestLatchedTimeoutOneFrameStopClear(void)
     }
 }
 
+static void WriteI16LE(uint8_t *dst, int16_t value)
+{
+    uint16_t raw;
+    memcpy(&raw, &value, sizeof(raw));
+    dst[0] = (uint8_t)(raw & 0xFFU);
+    dst[1] = (uint8_t)((raw >> 8U) & 0xFFU);
+}
+
+static void TestClassic1MDriveIdentityAndUnwrap(void)
+{
+    HtFdcanDrive_s d;
+    HtFdcanDriveConfig_s c = MakeDriveConfig(HT_CTRL_VELOCITY, true);
+    c.protocol.classic_can = true;
+    c.protocol.control_format = HT_FORMAT_TINT16;
+    c.protocol.use_brs = false;
+    c.protocol.mit_protocol_confirmed = false;
+    c.max_position_error_rad = 1.0f;
+
+    HtFdcanFrame_s tx, rx;
+    uint32_t now = 0U;
+    assert(HtFdcanDriveInit(&d, &c, now));
+    assert(HtFdcanDriveOutputAllowed(&d));
+
+    for (uint32_t i = 0U; i < 500U; ++i)
+    {
+        (void)HtFdcanDriveStepVelocity(&d, false, 0.0f, now, now, &tx);
+        ++now;
+    }
+    assert(HtFdcanDriveStepVelocity(&d, false, 0.0f, now, now, &tx));
+    assert(d.state == HT_DRIVE_CHECK_MODEL && !tx.fd_frame && tx.data[1] == HT_QUERY_FW_VERSION);
+
+    /* Classic FW reply: v0.8.1 */
+    rx = (HtFdcanFrame_s){.id = 0x00010100UL, .length = 4U, .fd_frame = false,
+                          .data = {HT_QUERY_FW_VERSION, 0x01U, 0x08U, 0x00U}};
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.state == HT_DRIVE_STOPPING && d.model_confirmed);
+
+    /* Alternate STOP -> QUERY_STATE to reach READY. */
+    now += 20U;
+    assert(HtFdcanDriveStepVelocity(&d, false, 0.0f, now, now, &tx));
+    assert(!tx.fd_frame && tx.data[0] == HT_MODE_STOP);
+    now += 20U;
+    assert(HtFdcanDriveStepVelocity(&d, false, 0.0f, now, now, &tx));
+    assert(!tx.fd_frame && tx.data[0] == HT_MODE_QUERY);
+    rx = (HtFdcanFrame_s){.id = 0x00010100UL, .length = 8U, .fd_frame = false,
+                          .data = {HT_QUERY_STATE, HT_MODE_STOP, HT_ERR_NONE, 0, 0, 0, 0, 0}};
+    WriteI16LE(&rx.data[3], 32700);
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.state == HT_DRIVE_READY && !HtFdcanDriveTorqueValid(&d, now));
+
+    /* Enable -> RUNNING on Classic; torque validity must stay false on 8B reply. */
+    now += 20U;
+    assert(HtFdcanDriveStepVelocity(&d, true, 0.0f, now, now, &tx));
+    assert(d.state == HT_DRIVE_STARTING && !tx.fd_frame && tx.length == 4U && tx.data[0] == HT_MODE_VEL);
+    rx.data[1] = HT_MODE_VEL;
+    WriteI16LE(&rx.data[3], 32750);
+    HtFdcanDriveReceive(&d, &rx, now + 1U, now + 1U);
+    assert(d.state == HT_DRIVE_RUNNING && !HtFdcanDriveTorqueValid(&d, now + 1U));
+
+    /* Wrap across +32767 -> -32700 cleanly (+136 LSB = +0.0136 rev = +0.0855 rad). */
+    now += 20U;
+    WriteI16LE(&rx.data[3], -32700);
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.fault == 0U && d.unwrapped_pos_raw_i16 == 32836);
+    assert(fabs(d.mechanical_rad - (32836.0 / 10000.0) * HT_FDCAN_TWO_PI) < 1e-4);
+}
+
 int main(void)
 {
     TestC2VelocityLifecycleAndMode06();
     TestP0TimeoutAndModelGates();
     TestC1MitMultiTurnAndFaultRecovery();
     TestLatchedTimeoutOneFrameStopClear();
-    puts("PASS ht_fdcan_drive: C2 primary, CALIB_CUR_ZERO guard, torque validity, P0 timeout lockout, 1-frame STOP clear, C1 multi-turn");
+    TestClassic1MDriveIdentityAndUnwrap();
+    puts("PASS ht_fdcan_drive: C2 primary, CALIB_CUR_ZERO guard, torque validity, P0 timeout lockout, 1-frame STOP clear, C1 multi-turn, Classic 1M unwrap");
     return 0;
 }

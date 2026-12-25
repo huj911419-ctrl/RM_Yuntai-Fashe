@@ -30,8 +30,9 @@ DualRuntimeConfig_s GimbalHardwareConfig(void)
             .protocol = {
                 .motor_id = GIMBAL_YAW_HT_MOTOR_ID,
                 .expected_model = GIMBAL_YAW_HT_MODEL,
-                .control_format = HT_FORMAT_TINT32,
-                .use_brs = true,
+                .control_format = GIMBAL_YAW_HT_CLASSIC_CAN ? HT_FORMAT_TINT16 : HT_FORMAT_TINT32,
+                .classic_can = (GIMBAL_YAW_HT_CLASSIC_CAN != 0),
+                .use_brs = !GIMBAL_YAW_HT_CLASSIC_CAN,
                 .motor_rad_per_joint_rad = GIMBAL_YAW_HT_TRANSMISSION,
                 .direction = GIMBAL_YAW_HT_DIRECTION,
                 .velocity_limit_rad_s = GIMBAL_YAW_VEL_LIMIT_RAD_S,
@@ -114,6 +115,11 @@ DualRuntimeConfig_s GimbalHardwareConfig(void)
     pitch->lqr.k_position = GIMBAL_PITCH_K_POSITION;
     pitch->lqr.k_velocity = GIMBAL_PITCH_K_VELOCITY;
     pitch->lqr.k_integral = GIMBAL_PITCH_K_INTEGRAL;
+    pitch->lqr.eso_gain = GIMBAL_PITCH_ESO_GAIN;
+    pitch->lqr.torque_slew_nm_s = 80.0f;
+    pitch->lqr.integral_limit_nm = 1.5f;
+    pitch->lqr.disturbance_limit_nm = 2.0f;
+    pitch->lqr.compensation_limit_nm = 1.0f;
 
     DualGimbalAxisConfig_s *yaw = &c.control.axis[GIMBAL_YAW];
     yaw->limit_enabled = (GIMBAL_YAW_CONTROL_MODE != GIMBAL_YAW_CTRL_VELOCITY_CASCADE);

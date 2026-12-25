@@ -290,12 +290,69 @@ static void TestMitSiGainConversionAndGates(void)
     assert(memcmp(&frame.data[18], kd_b, 4U) == 0);
 }
 
+static void TestClassic1MCodec(void)
+{
+    HtFdcanConfig_s c = MakeConfirmedConfig(HT_FORMAT_TINT16);
+    c.classic_can = true;
+    c.use_brs = false;
+    c.mit_protocol_confirmed = false;
+    assert(HtFdcanTransportConfigValid(&c));
+    assert(HtFdcanVelocityConfigValid(&c));
+    assert(!HtFdcanMitConfigValid(&c));
+
+    /* Classic must reject TINT32 or BRS=true. */
+    HtFdcanConfig_s bad = c;
+    bad.use_brs = true;
+    assert(!HtFdcanTransportConfigValid(&bad));
+    bad = c;
+    bad.control_format = HT_FORMAT_TINT32;
+    assert(!HtFdcanTransportConfigValid(&bad));
+
+    HtFdcanFrame_s frame;
+    /* 4-byte Classic 0x1C velocity command. */
+    assert(HtFdcanEncodeVelocity(&c, (float)(0.25 * HT_FDCAN_TWO_PI), true, 100U, 102U, &frame));
+    assert(frame.id == 0x00018001UL && frame.length == 4U && !frame.fd_frame && !frame.brs);
+    assert(frame.data[0] == HT_MODE_VEL && frame.data[1] == HT_QUERY_STATE);
+    uint8_t exp_vel[2];
+    WriteI16LE(exp_vel, 1000); /* 0.25 rps * 4000 */
+    assert(memcmp(&frame.data[2], exp_vel, 2U) == 0);
+
+    /* Reject FD reply on Classic config, accept 8-byte Classic 0x0B reply. */
+    HtFdcanFrame_s rx = {
+        .id = 0x00010100UL,
+        .length = 8U,
+        .fd_frame = false,
+        .brs = false,
+        .data = {HT_QUERY_STATE, HT_MODE_STOP, HT_ERR_NONE, 0U, 0U, 0U, 0U, 0U}
+    };
+    WriteI16LE(&rx.data[3], 2500);  /* 0.25 rev */
+    WriteI16LE(&rx.data[5], -1000); /* -0.25 rev/s */
+    HtFdcanFeedback_s fb;
+    assert(HtFdcanDecodeState(&c, &rx, 105U, &fb));
+    assert(fb.format == HT_FORMAT_TINT16 && fb.position_raw == 2500 && fb.velocity_raw == -1000 && fb.torque_raw == 0);
+    rx.fd_frame = true;
+    assert(!HtFdcanDecodeState(&c, &rx, 105U, &fb));
+
+    /* Classic FW version query and 4-byte reply (patch=1, minor=8, major=0). */
+    assert(HtFdcanEncodeQueryVersion(&c, HT_QUERY_FW_VERSION, &frame));
+    assert(!frame.fd_frame && !frame.brs && frame.length == 2U);
+    HtFdcanFrame_s fw = {.id = 0x00010100UL, .length = 4U, .fd_frame = false, .data = {0x04U, 0x01U, 0x08U, 0x00U}};
+    HtFdcanVersion_s ver;
+    assert(HtFdcanDecodeVersion(&c, &fw, HT_QUERY_FW_VERSION, &ver));
+    assert(ver.major == 0U && ver.minor == 8U && ver.patch == 1U);
+
+    /* MIT must be rejected on Classic CAN. */
+    HtFdcanMitCommand_s cmd = {0};
+    assert(!HtFdcanEncodeMit(&c, 0.0f, &cmd, true, 100U, 100U, &frame));
+}
+
 int main(void)
 {
     TestShortModelBrakeAndVersion();
     TestVelocityEncodeAndGates();
     TestStateDecode();
     TestMitSiGainConversionAndGates();
-    puts("PASS ht_fdcan: C2 0x1C, active brake 0x18, FW v0.8.1 byte order, C1 0x21 SI x2pi gains, P0 timeout gates");
+    TestClassic1MCodec();
+    puts("PASS ht_fdcan: C2 0x1C, active brake 0x18, FW v0.8.1 byte order, C1 0x21 SI x2pi gains, P0 timeout gates, Classic 1M");
     return 0;
 }

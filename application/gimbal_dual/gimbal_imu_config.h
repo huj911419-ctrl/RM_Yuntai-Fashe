@@ -21,8 +21,8 @@
     .accel_gate_m_s2 = 1.0f,                    \
     .correction_gain_s = 2.0f,                  \
     .stationary_gyro_rad_s = 0.05f,             \
-    .stationary_gyro_span = 0.01f,              \
-    .stationary_accel_span = 0.2f,              \
+    .stationary_gyro_span = 0.04f,              \
+    .stationary_accel_span = 0.6f,              \
     .max_gyro_rad_s = 35.0f,                    \
     .calibration_samples = 1000U,               \
     .max_step_ms = 10U,                         \

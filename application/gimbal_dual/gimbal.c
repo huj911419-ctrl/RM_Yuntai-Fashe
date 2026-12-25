@@ -26,6 +26,7 @@ bool GimbalInit(uint32_t now)
     recorder_armed = false;
 #endif
     DualRuntimeConfig_s config = GimbalHardwareConfig();
+    config.send_ht = DualPortSendHt;
     bool commissioned = DualRuntimeInit(&runtime, &config, DualPortSendBatch, NULL, now);
     bool port = DualPortInit(BENCH_ENABLE_YAW || BENCH_ENABLE_PITCH, BENCH_ENABLE_REMOTE,
                             commissioned && runtime.status.output_gate);
@@ -63,6 +64,11 @@ void GimbalTask(void)
     for (unsigned budget = 0U; budget < 64U && DualPortPopCan(&can); ++budget)
     {
         DualRuntimeCan(&runtime, &can.frame, can.received_ms, ControlPlatformNowMs());
+    }
+    DualPortHtCan_s ht_can;
+    for (unsigned budget = 0U; budget < 64U && DualPortPopHtCan(&ht_can); ++budget)
+    {
+        DualRuntimeHtCan(&runtime, &ht_can.frame, ht_can.received_ms, ControlPlatformNowMs());
     }
     DualPortByte_s byte;
     for (unsigned budget = 0U; budget < 128U && DualPortPopRemote(&byte); ++budget)

@@ -32,34 +32,37 @@
 #define GIMBAL_YAW_HT_TRANSMISSION          1.0f
 #define GIMBAL_YAW_HT_PROTOCOL_CONFIRMED    0
 #define GIMBAL_YAW_HT_ENCODER_CONFIRMED     0
+#define GIMBAL_YAW_HT_CLASSIC_CAN           1
 
-/* Pitch: DM4310. ESC_ID is the command ID; MASTER_ID receives feedback.
- * Zero-width travel and unassigned IDs deliberately fail validation. */
+/* Pitch: DM4310 (CAN2 ESC_ID=0x04, MASTER_ID=0x54).
+ * 2026-12-03/25 verified registers & travel: PMAX=3.14, VMAX=30, TMAX=10,
+ * zero=0.326 rad, measured mechanical range -0.662..+0.784 rad, gravity ~1.18 Nm. */
 #ifndef GIMBAL_PITCH_ESC_ID
-#define GIMBAL_PITCH_ESC_ID             UINT16_MAX
+#define GIMBAL_PITCH_ESC_ID             0x04U
 #endif
 #ifndef GIMBAL_PITCH_MASTER_ID
-#define GIMBAL_PITCH_MASTER_ID          UINT16_MAX
+#define GIMBAL_PITCH_MASTER_ID          0x54U
 #endif
 #ifndef GIMBAL_PITCH_MIN_RAD
-#define GIMBAL_PITCH_MIN_RAD            0.0f
+#define GIMBAL_PITCH_MIN_RAD            -0.66f
 #endif
 #ifndef GIMBAL_PITCH_MAX_RAD
-#define GIMBAL_PITCH_MAX_RAD            0.0f
+#define GIMBAL_PITCH_MAX_RAD            0.78f
 #endif
-#define GIMBAL_PITCH_MARGIN_RAD         0.03f
-#define GIMBAL_PITCH_MIT_PMAX_RAD       12.5f
+#define GIMBAL_PITCH_MARGIN_RAD         0.05f
+#define GIMBAL_PITCH_MIT_PMAX_RAD       3.14f
 #define GIMBAL_PITCH_MIT_VMAX_RAD_S     30.0f
 #define GIMBAL_PITCH_MIT_TMAX_NM        10.0f
 #define GIMBAL_PITCH_DIRECTION          1
 #define GIMBAL_PITCH_TRANSMISSION       1.0f
-#define GIMBAL_PITCH_ZERO_MOTOR_RAD     0.0f
-#define GIMBAL_PITCH_WRAP_MOTOR_RAD     0.0f
-#define GIMBAL_PITCH_MOTOR_LIMIT_NM     0.3f
-#define GIMBAL_PITCH_JOINT_LIMIT_NM     0.3f
+#define GIMBAL_PITCH_ZERO_MOTOR_RAD     0.326f
+#define GIMBAL_PITCH_WRAP_MOTOR_RAD     6.28f
+#define GIMBAL_PITCH_MOTOR_LIMIT_NM     4.0f
+#define GIMBAL_PITCH_JOINT_LIMIT_NM     4.0f
 #define GIMBAL_PITCH_TEMPERATURE_C      60.0f
-#define GIMBAL_PITCH_GRAVITY_COS_NM     0.0f
+#define GIMBAL_PITCH_GRAVITY_COS_NM     1.18f
 #define GIMBAL_PITCH_GRAVITY_SIN_NM     0.0f
+#define GIMBAL_PITCH_ESO_GAIN           0.0f /* Observe-only during initial IMU bring-up. */
 
 /* Yaw template. Enter the installed motor's three MIT wire scales here.
  * Pitch-only builds ignore all Yaw motor and controller parameters. */
@@ -91,8 +94,8 @@
  * joint coordinates. Inertial angle bounds are independent of joint travel. */
 #define GIMBAL_PITCH_INERTIA_KG_M2      0.02f
 #define GIMBAL_PITCH_DAMPING_NM_S_RAD   0.02f
-#define GIMBAL_PITCH_K_POSITION         1.0f
-#define GIMBAL_PITCH_K_VELOCITY         0.15f
+#define GIMBAL_PITCH_K_POSITION         12.0f
+#define GIMBAL_PITCH_K_VELOCITY         0.60f
 #define GIMBAL_PITCH_K_INTEGRAL         0.0f
 #define GIMBAL_YAW_INERTIA_KG_M2        0.02f
 #define GIMBAL_YAW_DAMPING_NM_S_RAD     0.02f

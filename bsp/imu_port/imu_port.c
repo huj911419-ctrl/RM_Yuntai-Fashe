@@ -3,7 +3,8 @@
 #include "main.h"
 #include <string.h>
 
-#define IMU_SPI_TIMEOUT_MS 1U
+/* Use 10 ms to avoid false HAL_TIMEOUT when a 1 ms tick or preemption lands mid-transfer. */
+#define IMU_SPI_TIMEOUT_MS 10U
 #define IMU_SPI_MAX_FRAME 10U
 
 bool ImuPortInit(void)

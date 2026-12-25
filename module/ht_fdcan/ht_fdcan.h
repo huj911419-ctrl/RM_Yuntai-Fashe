@@ -126,6 +126,7 @@ typedef struct
     uint8_t motor_id;
     char expected_model[HT_FDCAN_MODEL_MAX_LEN + 1U]; /* e.g. "5036_02" */
     HtFdcanFormat_e control_format;
+    bool classic_can;              /* true=Classic CAN 1M (TINT16 0x1C only); false=CAN-FD. */
     bool use_brs;                  /* false=FD_NO_BRS (1M/1M), true=FD_BRS (1M/5M) */
     float motor_rad_per_joint_rad; /* External ratio only; feedback is output shaft. */
     int8_t direction;              /* +1 or -1 mapping joint angle to output shaft. */

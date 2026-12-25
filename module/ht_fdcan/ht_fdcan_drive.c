@@ -14,8 +14,19 @@ static bool DriveConfigValid(const HtFdcanDriveConfig_s *c)
 {
     if (c == NULL ||
         (c->control_mode != HT_CTRL_VELOCITY && c->control_mode != HT_CTRL_MIT) ||
-        !HtFdcanTransportConfigValid(&c->protocol) ||
-        c->protocol.control_format != HT_FORMAT_TINT32)
+        !HtFdcanTransportConfigValid(&c->protocol))
+    {
+        return false;
+    }
+    if (c->protocol.classic_can)
+    {
+        if (c->protocol.control_format != HT_FORMAT_TINT16 ||
+            c->control_mode != HT_CTRL_VELOCITY)
+        {
+            return false;
+        }
+    }
+    else if (c->protocol.control_format != HT_FORMAT_TINT32)
     {
         return false;
     }
@@ -68,7 +79,7 @@ static void Enter(HtFdcanDrive_s *d, HtFdcanDriveState_e state, uint32_t now_ms)
 
 static bool EmitStop(HtFdcanDrive_s *d, uint32_t now_ms, HtFdcanFrame_s *frame)
 {
-    if (!HtFdcanEncodeStop(&d->config.protocol, HT_FORMAT_TINT32, frame))
+    if (!HtFdcanEncodeStop(&d->config.protocol, d->config.protocol.control_format, frame))
     {
         return false;
     }
@@ -81,7 +92,7 @@ static bool EmitStop(HtFdcanDrive_s *d, uint32_t now_ms, HtFdcanFrame_s *frame)
 
 static bool EmitQueryState(HtFdcanDrive_s *d, uint32_t now_ms, HtFdcanFrame_s *frame)
 {
-    if (!HtFdcanEncodeQueryState(&d->config.protocol, HT_FORMAT_TINT32, frame))
+    if (!HtFdcanEncodeQueryState(&d->config.protocol, d->config.protocol.control_format, frame))
     {
         return false;
     }
@@ -171,6 +182,7 @@ bool HtFdcanDriveOutputAllowed(const HtFdcanDrive_s *d)
 bool HtFdcanDriveTorqueValid(const HtFdcanDrive_s *d, uint32_t now_ms)
 {
     return d != NULL && d->configured && d->fault == 0U &&
+           !d->config.protocol.classic_can &&
            d->state == HT_DRIVE_RUNNING && d->torque_feedback_valid &&
            d->feedback.fault_code == HT_ERR_NONE &&
            d->feedback.mode == TargetModeByte(d->config.control_mode) &&
@@ -195,7 +207,7 @@ bool HtFdcanDriveEmergencyStop(const HtFdcanDrive_s *d, HtFdcanFrame_s *frame)
     {
         return false;
     }
-    return HtFdcanEncodeStop(&d->config.protocol, HT_FORMAT_TINT32, frame);
+    return HtFdcanEncodeStop(&d->config.protocol, d->config.protocol.control_format, frame);
 }
 
 bool HtFdcanDriveRecoverOff(HtFdcanDrive_s *d, uint32_t now_ms)
@@ -212,7 +224,7 @@ bool HtFdcanDriveRecoverOff(HtFdcanDrive_s *d, uint32_t now_ms)
     {
         return false;
     }
-    if (d->feedback.format != HT_FORMAT_TINT32 ||
+    if (d->feedback.format != d->config.protocol.control_format ||
         d->feedback.mode != (uint8_t)HT_MODE_STOP ||
         d->feedback.fault_code != HT_ERR_NONE)
     {
@@ -243,6 +255,24 @@ void HtFdcanDriveReceive(HtFdcanDrive_s *d, const HtFdcanFrame_s *frame,
 
     if (d->state == HT_DRIVE_CHECK_MODEL)
     {
+        if (d->config.protocol.classic_can)
+        {
+            HtFdcanVersion_s ver;
+            if (!HtFdcanDecodeVersion(&d->config.protocol, frame, HT_QUERY_FW_VERSION, &ver))
+            {
+                return;
+            }
+            if (ver.major != 0U || ver.minor != 0U || ver.patch != 0U)
+            {
+                d->model_confirmed = true;
+                Enter(d, HT_DRIVE_STOPPING, stamp);
+            }
+            else
+            {
+                HtFdcanDriveFault(d, HT_FAULT_MODEL);
+            }
+            return;
+        }
         HtFdcanModelReply_s reply;
         if (!HtFdcanDecodeModel(&d->config.protocol, frame, &reply))
         {
@@ -270,7 +300,7 @@ void HtFdcanDriveReceive(HtFdcanDrive_s *d, const HtFdcanFrame_s *frame,
     {
         return;
     }
-    if (next.format != HT_FORMAT_TINT32)
+    if (next.format != d->config.protocol.control_format)
     {
         return;
     }
@@ -281,7 +311,25 @@ void HtFdcanDriveReceive(HtFdcanDrive_s *d, const HtFdcanFrame_s *frame,
 
     double ratio = (double)d->config.protocol.motor_rad_per_joint_rad;
     double dir = (double)d->config.protocol.direction;
-    double next_mech_rad = (next.position_rad - (double)d->config.position_zero_rad) * dir / ratio;
+    double motor_pos_rad = next.position_rad;
+    if (d->config.protocol.classic_can)
+    {
+        int16_t raw = (int16_t)next.position_raw;
+        if (!d->have_unwrap_i16)
+        {
+            d->prev_pos_raw_i16 = raw;
+            d->unwrapped_pos_raw_i16 = (int64_t)raw;
+            d->have_unwrap_i16 = true;
+        }
+        else
+        {
+            int16_t diff = (int16_t)((uint16_t)raw - (uint16_t)d->prev_pos_raw_i16);
+            d->prev_pos_raw_i16 = raw;
+            d->unwrapped_pos_raw_i16 += (int64_t)diff;
+        }
+        motor_pos_rad = ((double)d->unwrapped_pos_raw_i16 / HT_FDCAN_TINT16_POS_SCALE) * HT_FDCAN_TWO_PI;
+    }
+    double next_mech_rad = (motor_pos_rad - (double)d->config.position_zero_rad) * dir / ratio;
     float next_mech_vel = (float)((double)next.velocity_rad_s * dir / ratio);
     if (!isfinite(next_mech_rad) || !isfinite(next_mech_vel) || !isfinite(next.torque_nm))
     {
@@ -384,7 +432,7 @@ void HtFdcanDriveReceive(HtFdcanDrive_s *d, const HtFdcanFrame_s *frame,
             (uint32_t)(stamp - d->stage_ms) <= d->config.feedback_timeout_ms)
         {
             Enter(d, HT_DRIVE_RUNNING, stamp);
-            d->torque_feedback_valid = true;
+            d->torque_feedback_valid = !d->config.protocol.classic_can;
         }
         return;
     }
@@ -403,7 +451,7 @@ void HtFdcanDriveReceive(HtFdcanDrive_s *d, const HtFdcanFrame_s *frame,
             HtFdcanDriveFault(d, HT_FAULT_FEEDBACK);
             return;
         }
-        d->torque_feedback_valid = true;
+        d->torque_feedback_valid = !d->config.protocol.classic_can;
         return;
     }
 
@@ -424,7 +472,9 @@ static bool StepCommon(HtFdcanDrive_s *d, bool enable, float vel_rad_s,
                 return false;
             }
             Enter(d, HT_DRIVE_CHECK_MODEL, now_ms);
-            if (!HtFdcanEncodeQueryModel(&d->config.protocol, frame))
+            if (!(d->config.protocol.classic_can
+                      ? HtFdcanEncodeQueryVersion(&d->config.protocol, HT_QUERY_FW_VERSION, frame)
+                      : HtFdcanEncodeQueryModel(&d->config.protocol, frame)))
             {
                 return false;
             }
@@ -442,7 +492,9 @@ static bool StepCommon(HtFdcanDrive_s *d, bool enable, float vel_rad_s,
             {
                 return false;
             }
-            if (!HtFdcanEncodeQueryModel(&d->config.protocol, frame))
+            if (!(d->config.protocol.classic_can
+                      ? HtFdcanEncodeQueryVersion(&d->config.protocol, HT_QUERY_FW_VERSION, frame)
+                      : HtFdcanEncodeQueryModel(&d->config.protocol, frame)))
             {
                 return false;
             }

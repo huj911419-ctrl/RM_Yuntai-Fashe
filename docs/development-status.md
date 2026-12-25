@@ -2,6 +2,24 @@
 
 最近更新于 2026-12-25。
 
+- **双轴云台（模式二 `gimbal_dual`）完成 CAN2 `CLASSIC_1M` 选型、蓝牙 `USART10` 接入、Pitch 限位收紧及只读观察版实板首启验证（`GIMBAL_ENABLE_MOTOR_OUTPUT=0`）。**
+  - **实板 CAN2 总线矩阵对比（`damiao_pure - 副本` 全失能探测，`HT5036 id=1` + `DM4310 0x04/0x54`，无拨弹）**：
+    - `DM4310`（`HW=V003`, `SW=5105`）支持 `TIMEOUT=2000 (100 ms)` 与 RAM 切至 `CAN_BR=9 (FD 1M/5M BRS)`；但即使 STM32 发 `FD_NO_BRS`，`CAN_BR=9` 下的达妙仍以 `BRS=1` 5M 回包。在 `DataPrescaler=1`（24 TQ）下实测 `70.8% -> 105/200`、`75.0% -> 185/200 (REC=96)`、`79.2% -> 160/200`（`DM_ONLY 73/100`），STM32 `TEC=0` 但 `TDCV=27 cycles (225 ns > 200 ns bit period)` 导致达妙接收端 5M 丢包 `7.5%~27%`。
+    - **`CLASSIC_1M` 200 帧 @ 500 Hz 共线零错**：`HT5036 rx=200/200`（`rtt_avg=265/max=267 us`），`DM4310 rx=200/200`（`rtt_avg=249/max=259 us`），`cyc_us_avg=533/2000 us`（负载约 `26.7%`），`TEC=0 REC=0 LEC=0 EP=0 EW=0 BO=0`。已将 `DM4310` 切回 `CAN_BR=4` 并写入 `TIMEOUT=2000`（RAM 读回通过）；`0xAA 0x01` 存 Flash 返回 `NO_ACK`，后续开启 Pitch 闭环前须断电复查或使用达妙调试助手持久化确认。
+  - **代码改动**：
+    - `module/ht_fdcan/{ht_fdcan.h,ht_fdcan.c,ht_fdcan_drive.h,ht_fdcan_drive.c}`：新增向后兼容 `classic_can`（`TINT16` 4B `0x1C`、8B `0x0B`、`0x04` FW 版本身份确认、`int16` 连续多圈展开，Classic 下禁用 MIT `0x21` 并将 `torque_feedback_valid` 恒置 `false`）。
+    - `bsp/dual_gimbal_port/{dual_gimbal_port.h,dual_gimbal_port.c}`：切至 `FDCAN2`（`PB5/PB6` `VERY_HIGH`，全球过滤同时接收标准帧与扩展帧），接入 `DualPortSendHt` / `DualPortPopHtCan` 与 `USART10` 中断分发。
+    - `application/bench_features.h`、`bsp/bt_console_port/bt_console_port.c` 及 `application/gimbal_dual/{build.mk,robot.c,robot_task.c,dual_diagnostics.c}`：在 `BENCH_ENABLE_HOST_TRACK=0` 时独占挂载 `USART10`（`PE2=RX / PE3=TX`, `115200 8N1`）蓝牙双通道控制台并新增 `bt status` 命令。
+    - `application/gimbal_dual/{gimbal_dual_config.h,hardware_config.c,gimbal.c}`：启用 `GIMBAL_YAW_HT_CLASSIC_CAN=1`、绑定 `send_ht` 与接收泵；Pitch 填入实测参数并收紧限位（`0x04/0x54`, `PMAX=3.14`, `zero=0.326`, `MIN=-0.66 / MAX=+0.78 / margin=0.05`, `limit=4.0 Nm`, `gravity=1.18 Nm`, `Kp=12.0 / Kv=0.60 / Ki=0.0`, `eso_gain=0.0` 影子观测）；保持 `GIMBAL_ENABLE_MOTOR_OUTPUT=0` 与 Yaw 确认位 `0`。
+    - 实板排查并修复两处 BMI088 问题：`bsp/imu_port/imu_port.c` 将 `IMU_SPI_TIMEOUT_MS` 从 `1U` 放宽至 `10U` 消除 1 ms tick 边沿误报 `SPI_IO`；`application/gimbal_dual/gimbal_imu_config.h` 将静止校准跨度 `stationary_gyro_span` / `stationary_accel_span` 从 `0.01/0.2` 调整为 `0.04/0.6`。
+  - **离线验证**：`check_architecture.py`（110 文件）、`verify_portable_arm.py`（9 Cortex-M7 对象）、严格 C11+ASan/UBSan（`test_ht_fdcan`、`test_ht_fdcan_drive` 含 Classic 1M 与 `±32767` 多圈展开、`test_yaw_velocity_cascade`、`test_yaw_c2_integration`）、`test_attitude`、`test_reference_mount`、`make -f Makefile.gimbal -j`（`text=144308, data=348, bss=91880`）与 `make -f Makefile.friction -j`（`text=192452, data=1516, bss=124016`）全部通过。
+  - **实板只读验证**（`WORKAREASIZE 0` 无线烧录校验 `144,660 B OK`；`USART10` 蓝牙实测）：
+    - 控制周期稳定 `500 Hz`（`calls=11303, interval_ms=2, max_interval_ms=2, over_limit=0, same_ms=0`），`gate=0 port_tx=0`。
+    - BMI088：`sensor_stage=READY, sensor_fault=0x0, samples=11835, calibration=1000/1000, angles valid=1 heading=1 continuous=1, roll=746 mrad, pitch=-38 mrad, yaw=-7 mrad, temp=26.25°C`（注：静止 `roll≈42.7°`，须手动俯仰/偏航验证 `GIMBAL_IMU_AXIS_MAP`）。
+    - `CAN2` 监听：`readable=1 started=1 bitrate=1000000 TEC=0 REC=0 bus_off=0`。
+    - 蓝牙 `USART10`：`started=1 baud=115200 tx_acc_B=24131 tx_done_B=24131 drop_B=0 ovf=0 err=0 rearm=0`。
+    - 待完成：打开 DT7 确认 `UART5` 遥控输入；手动核对 BMI088 轴向正负号；确认 `DM4310 TIMEOUT=2000` 持久化；单轴开启 Pitch 闭环（`eso_gain=0.0` 起步）→ Yaw C2 → 双轴联调。
+
 - **双轴云台正式接入 Yaw C2（`0x1C` 速度级联 + 三维底座角速度前馈）控制架构，维持输出默认锁闭。**
   - 先将此前未提交改动分两笔干净提交并推送 `origin/main`：`548e5d2`（`friction_bench` 咬弹后慢速预上膛与射击日志）、`b152ca3`（`ht_fdcan` 离线编解码、状态机与 P0 安全证据）。
   - 新增纯 C11 可移植外环模块 `module/yaw_velocity_cascade/{yaw_velocity_cascade.h,yaw_velocity_cascade.c,README.md}`：实现 $\omega_{\text{cmd}} = \omega_r - (\omega_{\text{imu},z}^W - \dot{q}_y) + K_p(\psi_r - \psi_{\text{imu}})$（不含外环积分、不混用力矩 ESO）、ZYX 三维世界系 Z 轴角速度投影、可选一阶低通、速度限幅（默认额定 `50 rpm`、硬上限 `65 rpm`）、加速度斜率限制、软/硬限位与故障锁存。

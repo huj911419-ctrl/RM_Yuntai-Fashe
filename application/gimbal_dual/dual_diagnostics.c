@@ -11,6 +11,7 @@
 #include "board_status.h"
 #include "bench_features.h"
 #include "gimbal_parameters.h"
+#include "bt_console_port.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -205,16 +206,18 @@ static void Imu(TextConsole_s *out, uint32_t now)
 
 static void Can(TextConsole_s *out, uint32_t now)
 {
-    TextConsolePrint(out, "[can_monitor] CAN1 tx_allowed=%u queued_rx=%lu sent=%lu rejected=%lu aborted=%lu overflow=%lu history=0x%lx",
+    TextConsolePrint(out, "[can_monitor] CAN2 tx_allowed=%u queued_rx=%lu sent=%lu rejected=%lu ht_rx=%lu ht_sent=%lu ht_rej=%lu aborted=%lu overflow=%lu history=0x%lx",
         port.output_allowed, (unsigned long)port.can_received, (unsigned long)port.sent,
-        (unsigned long)port.rejected, (unsigned long)port.aborted, (unsigned long)port.overflow,
+        (unsigned long)port.rejected, (unsigned long)port.ht_can_received,
+        (unsigned long)port.ht_sent, (unsigned long)port.ht_rejected,
+        (unsigned long)port.aborted, (unsigned long)port.overflow,
         (unsigned long)port.fault_history);
     if (BENCH_ENABLE_BOARD_DIAGNOSTICS)
     {
         BoardStatus_s board;
         BoardStatusRead(&board);
-        const BoardCanStatus_s *c = &board.can[0];
-        TextConsolePrint(out, "[can1_bus] readable=%u started=%u bus_off=%u passive=%u warning=%u bitrate=%lu TEC=%lu REC=%lu LEC=%lu",
+        const BoardCanStatus_s *c = &board.can[1];
+        TextConsolePrint(out, "[can2_bus] readable=%u started=%u bus_off=%u passive=%u warning=%u bitrate=%lu TEC=%lu REC=%lu LEC=%lu",
             c->readable, c->started, c->bus_off, c->error_passive, c->warning,
             (unsigned long)c->bitrate, (unsigned long)c->tx_error_count, (unsigned long)c->rx_error_count,
             (unsigned long)c->protocol);
@@ -436,6 +439,21 @@ static void LqrImu(TextConsole_s *out, uint32_t now)
 
 bool DualDiagnosticsCommand(TextConsole_s *out, const char *line, uint32_t now)
 {
+#if BENCH_GIMBAL_BT_ACTIVE
+    if (strcmp(line, "bt status") == 0)
+    {
+        BtConsoleStats_s bt;
+        BtConsolePortGetStats(&bt);
+        TextConsolePrint(out,
+                         "[bt] USART10 started=%u baud=%lu rx_B=%lu rx_pending=%u tx_acc_B=%lu tx_done_B=%lu tx_busy=%lu drop_B=%lu ovf=%lu err=%lu rearm=%lu",
+                         bt.started, (unsigned long)bt.baudrate, (unsigned long)bt.rx_bytes,
+                         bt.rx_pending, (unsigned long)bt.tx_accepted_bytes,
+                         (unsigned long)bt.tx_completed_bytes, (unsigned long)bt.tx_busy,
+                         (unsigned long)bt.rx_dropped, (unsigned long)bt.rx_overflows,
+                         (unsigned long)bt.uart_errors, (unsigned long)bt.rx_rearms);
+        return true;
+    }
+#endif
     if (GimbalParameterCommand(out,line,now)) return true;
     if (RecordDiagnosticsCommand(out, line)) return true;
     if (strcmp(line, "help") == 0)

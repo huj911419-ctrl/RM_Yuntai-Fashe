@@ -49,7 +49,7 @@ static void ImuTask(void *argument)
 
 void RobotOSTaskInit(void)
 {
-    if (BENCH_ENABLE_USB)
+    if (BENCH_ENABLE_USB || BENCH_GIMBAL_BT_ACTIVE)
     {
         DiagnosticsTaskStart();
     }

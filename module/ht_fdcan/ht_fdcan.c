@@ -174,8 +174,8 @@ static bool EncodeShortCommand(const HtFdcanConfig_s *config, HtFdcanFormat_e fo
     }
     frame->id = HtFdcanTxId(FormatType(format), config->motor_id);
     frame->length = 2U;
-    frame->fd_frame = true;
-    frame->brs = config->use_brs;
+    frame->fd_frame = !config->classic_can;
+    frame->brs = config->classic_can ? false : config->use_brs;
     frame->data[0] = mode;
     frame->data[1] = query;
     /* Bytes [2..3] stay zero for STM32 HAL 32-bit Message RAM word copies. */
@@ -193,6 +193,10 @@ bool HtFdcanTransportConfigValid(const HtFdcanConfig_s *config)
         return false;
     }
     if (!ExpectedModelValid(config->expected_model) || !FormatValid(config->control_format))
+    {
+        return false;
+    }
+    if (config->classic_can && (config->control_format != HT_FORMAT_TINT16 || config->use_brs))
     {
         return false;
     }
@@ -260,6 +264,7 @@ bool HtFdcanVelocityConfigValid(const HtFdcanConfig_s *config)
 bool HtFdcanMitConfigValid(const HtFdcanConfig_s *config)
 {
     return HtFdcanTransportConfigValid(config) &&
+           !config->classic_can &&
            config->mit_protocol_confirmed &&
            config->global_torque_limit_confirmed &&
            config->comm_timeout_confirmed;
@@ -336,8 +341,8 @@ bool HtFdcanEncodeVelocity(const HtFdcanConfig_s *config, float joint_velocity_r
         }
         frame->id = HtFdcanTxId(HT_FDCAN_TYPE_TINT16, config->motor_id);
         frame->length = 4U;
-        frame->fd_frame = true;
-        frame->brs = config->use_brs;
+        frame->fd_frame = !config->classic_can;
+        frame->brs = config->classic_can ? false : config->use_brs;
         frame->data[0] = (uint8_t)HT_MODE_VEL;
         frame->data[1] = (uint8_t)HT_QUERY_STATE;
         WriteI16LE(&frame->data[2], vel_raw);
@@ -477,7 +482,7 @@ bool HtFdcanDecodeModel(const HtFdcanConfig_s *config, const HtFdcanFrame_s *fra
         return false;
     }
     memset(out, 0, sizeof(*out));
-    if (!HtFdcanTransportConfigValid(config) || frame == NULL || !frame->fd_frame)
+    if (!HtFdcanTransportConfigValid(config) || config->classic_can || frame == NULL || !frame->fd_frame)
     {
         return false;
     }
@@ -512,7 +517,8 @@ bool HtFdcanDecodeVersion(const HtFdcanConfig_s *config, const HtFdcanFrame_s *f
     {
         return false;
     }
-    if (!HtFdcanTransportConfigValid(config) || frame == NULL || !frame->fd_frame)
+    if (!HtFdcanTransportConfigValid(config) || frame == NULL ||
+        frame->fd_frame != !config->classic_can)
     {
         return false;
     }
@@ -537,7 +543,8 @@ bool HtFdcanDecodeState(const HtFdcanConfig_s *config, const HtFdcanFrame_s *fra
         return false;
     }
     memset(out, 0, sizeof(*out));
-    if (!HtFdcanTransportConfigValid(config) || frame == NULL || !frame->fd_frame ||
+    if (!HtFdcanTransportConfigValid(config) || frame == NULL ||
+        frame->fd_frame != !config->classic_can ||
         frame->length > HT_FDCAN_MAX_DATA_LEN)
     {
         return false;
@@ -572,13 +579,14 @@ bool HtFdcanDecodeState(const HtFdcanConfig_s *config, const HtFdcanFrame_s *fra
     }
     if (frame->id == HtFdcanRxId(HT_FDCAN_TYPE_TINT16, config->motor_id))
     {
-        if (frame->length < 12U || frame->data[0] != (uint8_t)HT_QUERY_STATE)
+        uint8_t min_len = config->classic_can ? 8U : 12U;
+        if (frame->length < min_len || frame->data[0] != (uint8_t)HT_QUERY_STATE)
         {
             return false;
         }
         int16_t pos = ReadI16LE(&frame->data[3]);
         int16_t vel = ReadI16LE(&frame->data[5]);
-        int16_t tqe = ReadI16LE(&frame->data[7]);
+        int16_t tqe = (frame->length >= 9U) ? ReadI16LE(&frame->data[7]) : 0;
         double pos_rev = (double)pos / HT_FDCAN_TINT16_POS_SCALE;
         double vel_rev_s = (double)vel / HT_FDCAN_TINT16_VEL_SCALE;
         double tqe_nm = (double)tqe / HT_FDCAN_TINT16_TQE_SCALE;

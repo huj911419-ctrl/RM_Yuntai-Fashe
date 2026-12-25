@@ -9,6 +9,12 @@
 #include "dual_diagnostics.h"
 #include "runtime_events.h"
 #include "bench_features.h"
+#include "diagnostics.h"
+#include "bt_console_port.h"
+
+#if BENCH_GIMBAL_BT_ACTIVE
+static TextConsole_s bt_console;
+#endif
 
 void RobotInit(void)
 {
@@ -20,9 +26,18 @@ void RobotInit(void)
     RuntimeEventsInit();
     (void)GimbalInit(HAL_GetTick());
     (void)GimbalImuInit(HAL_GetTick());
-    if (BENCH_ENABLE_USB)
+    if (BENCH_ENABLE_USB || BENCH_GIMBAL_BT_ACTIVE)
     {
         (void)DualDiagnosticsInit();
     }
+#if BENCH_GIMBAL_BT_ACTIVE
+    {
+        TextConsolePort_s bt_port = BtConsolePortInit(BT_USART10_BAUDRATE);
+        if (!DiagnosticsAttachSecondaryConsole(&bt_console, &bt_port))
+        {
+            Error_Handler();
+        }
+    }
+#endif
     RobotOSTaskInit();
 }

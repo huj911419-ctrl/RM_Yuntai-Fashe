@@ -90,6 +90,9 @@ typedef struct
     bool stop_cmd_sent;
     bool stop_query_sent;
     bool torque_feedback_valid; /* True ONLY in RUNNING with mode==target and fault==0. */
+    int16_t prev_pos_raw_i16;
+    int64_t unwrapped_pos_raw_i16;
+    bool have_unwrap_i16;
 } HtFdcanDrive_s;
 
 /** Validates config (requires HT_FORMAT_TINT32 and explicit control_mode)
