@@ -2,6 +2,17 @@
 
 最近更新于 2026-12-25。
 
+- **双轴云台（模式二 `gimbal_dual`）在可选直接手动武装（`GIMBAL_DIRECT_MANUAL_ARM=1`，仓库默认仍为 `0` 且 `GIMBAL_ENABLE_MOTOR_OUTPUT=0`）中同时忽略 `S1` 与 `S2`，并定位当前未动作根因为 `UART5`（`PD2`）无 DBUS 字节流入。**
+  - **代码改动（默认关闭）**：
+    - `application/robot_cmd/dual_remote.{h,c}`：`direct_manual_control=true` 时忽略 `S1` 与 `S2`（双轴同时受控，在线即 `DUAL_GIMBAL_MANUAL`，不再因 `S2=DOWN` 置 `stop_pending`）；默认 `false` 行为不变。武装后遥控超时（`>100 ms`）或任意硬件故障仍立即双轴失能并锁存 `needs_off=true`。
+  - **离线验证**：严格 C11+ASan/UBSan 通过 `test_direct_manual_arm`（含 `S2=2/3/1` 均解锁与运动、遥控超时锁存、运行期故障锁存）、`test_inputs`、`test_yaw_c2_integration`；`check_architecture.py`（110 文件）、`verify_portable_arm.py`（9 Cortex-M7 对象）及默认关输出 `make -f Makefile.gimbal -j`（`text=144508, data=348, bss=91888`）全部通过。
+  - **实板台架验证**（`BENCH_DEFINES="-DGIMBAL_ENABLE_MOTOR_OUTPUT=1 -DGIMBAL_YAW_HT_PROTOCOL_CONFIRMED=1 -DGIMBAL_YAW_HT_ENCODER_CONFIRMED=1 -DGIMBAL_DIRECT_MANUAL_ARM=1"`，`text=144556, data=348, bss=91888`，双扇区烧录校验 `144,908 B OK`；原始记录见 `gimbal_dual_ignore_s2_live_20261225.log`）：
+    - Pitch `DM4310 (0x04/0x54)`：`DM_MIT_READY`, `fault=0`, `mechanical_rad=-0.701`, `temp=23/23°C`, `on=false`。
+    - Yaw `HT5036 (id=1)`：`HT_DRIVE_READY`, `fault=0`, `mode=1`, `fault_code=0`, `pos_raw=2770`, `vel_raw=0`。
+    - `CAN2 CLASSIC_1M`：`sent=775, rejected=0, can_received=724, ht_sent=750, ht_rejected=0, ht_can_received=750, aborted=0, overflow=0, fault_history=0`，`ECR=0xd0000`（`TEC=0, REC=0, CEL=13`）。
+    - BMI088：`valid_for_control=true, calibration_count=1000, roll=-0.02506 rad (-1.44°), pitch=-0.57617 rad (-33.01°)`。
+    - **DT7 诊断**：`UART5` 配置与 `6e7aa4c`（曾收 418 帧）完全一致（`PD2 AF8_UART5`, `CR1=0x152d`, `BRR=0x4b0`, `ISR=0x6000d0`, `RxState=0x22`, `ErrorCode=0`, `NVIC UART5_IRQn` 使能，`POWER_5V=1`），但刷前 245 s 与刷后 6 s 均观测到 **`remote_bytes=0, dbus.sequence=0, dbus.valid=false`**（`motors_confirmed_off=true, boot_armed_once=false, arm_dwell_ms=0, control.fault=14`），须排查 DT7 发射机供电/对频、DR16 指示灯及 `UART5` 三芯 DBUS 排线。
+
 - **双轴云台（模式二 `gimbal_dual`）新增可选直接手动武装（`GIMBAL_DIRECT_MANUAL_ARM`，仓库默认仍为 `0` 且 `GIMBAL_ENABLE_MOTOR_OUTPUT=0`）并完成台架实板验证（Case B：硬件全绿待 DT7 上电自动解锁）。**
   - **原因**：原 `manual_only` 下将 `S2` 从 `DOWN` 拨到 `UP` 会经过 `MIDDLE` 档，触发 `DUAL_FAULT_REMOTE (2)` 并重新锁存 `needs_off=true`；临时试验 `AutoRetransmission=ENABLE` 还会让启动未 ACK 帧滞留 `TXBRP` 超过 2 ms 触发 `TX` 故障（`DM_DRIVE_TX=0x10`, `HT_FAULT_TX=0x40`, `rejected=12, aborted=12`），已将 `bsp/dual_gimbal_port/dual_gimbal_port.c` 恢复为 `AutoRetransmission = DISABLE`。
   - **代码改动（默认关闭）**：

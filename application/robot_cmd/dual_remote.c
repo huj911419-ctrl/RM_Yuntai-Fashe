@@ -65,10 +65,6 @@ void DualRemoteReceiveByte(DualRemote_s *r, uint8_t byte, uint32_t stamp)
     {
         if (r->config.direct_manual_control)
         {
-            if (r->decoder.input.s2 == SWITCH_DOWN)
-            {
-                r->stop_pending = true;
-            }
             r->previous_axes = GIMBAL_BOTH_AXES;
         }
         else
@@ -96,7 +92,7 @@ DualGimbalRequest_s DualRemoteTake(DualRemote_s *r, uint32_t now)
     out.sequence = in->sequence;
     out.axes = r->config.direct_manual_control ? GIMBAL_BOTH_AXES : Axes(in->s1);
     out.mode = r->config.direct_manual_control
-                   ? (in->s2 == SWITCH_DOWN ? DUAL_GIMBAL_OFF : DUAL_GIMBAL_MANUAL)
+                   ? DUAL_GIMBAL_MANUAL
                    : (in->s2 == SWITCH_UP ? DUAL_GIMBAL_MANUAL : in->s2 == SWITCH_MIDDLE ? DUAL_GIMBAL_AUTO : DUAL_GIMBAL_OFF);
     out.valid = in->valid && now - in->received_ms <= r->config.timeout_ms;
     out.centered = true;
