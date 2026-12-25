@@ -2,6 +2,17 @@
 
 最近更新于 2026-12-25。
 
+- **完成 ≤ 3.72° 实板 BMI088 + 双电机轴向辨识，写入 `GIMBAL_IMU_AXIS_MAP {2, -1, 3}` 并回刷验证只读版固件二（`GIMBAL_ENABLE_MOTOR_OUTPUT=0`）。**
+  - 在 `damiao_pure - 副本` 新增 `HT_IMU_AXIS_ID` 安全辨识固件（`CLASSIC_1M`、`≤ 3.72°` 命令 / `4.70°` 硬中止、Pitch 仅允许相对下限上抬并软着陆回零失能后再动 Yaw，并附 SWD 指令邮箱以绕开偶发 BT RFCOMM 连接超时）。原始记录见会话日志 `imu_axis_id_live_20261225.log`。
+  - **实测结果**：
+    - 预检（上电 ~2 s 后）：`imu_ok=1 n=500 a_norm=9684 mm/s² a_boot=(149,5978,7618)`；`dm_ok=1 st=0 p0_raw=-368 mrad (rel=-694 mrad) timeout_reg=2000 br=4 temp=24/22°C`（注：本次 MCU 复位后上电即读回 `TIMEOUT=2000` 与 `CAN_BR=4`，仍建议在整机 24V 电池完全断电重启后再复核一次；下限位读数 `-0.694 rad` 略低于此前记录的 `-0.662 rad`，当前 `GIMBAL_PITCH_MIN_RAD=-0.66f` 保持更保守未放宽）；`ht_ok=1 mode=0x01 fault=0 y0_raw=2773 tec=0 rec=0`。
+    - Pitch 微抬（`abort=NONE`）：`dp_hold=+40 mrad (+2.29°)`、`dp_max=+42 mrad`、`dp_min=0`、`v_max=110 mrad/s`、`tqe_hold=1.145 Nm`、`tqe_cmd_max=1.179 Nm`、`rx=2134/2150`；`a_rest=(153,5980,7616)`、`a_hold=(136,5682,7838)`、`a_ret=(154,5973,7622)`（回位误差 ≤ 7 mm/s²）；`ig_pitch_up=(-29,1,-1) mrad`、`ig_pitch_dn=(26,-1,0) mrad`。`u_pitch=[-0.9988,0.0344,-0.0344]`，`da_meas` 与 `-ig_pitch_up × a_rest` 余弦相似度 `0.9997`，加速度倾角变化 `+38.4 mrad` 对照 `DM4310` `+40.0 mrad`。
+    - Yaw 微摆：`dy_pos=+66 mrad (+3.78°)`、`dy_max_abs=67 mrad`、`v_max=163 mrad/s`、`a_base=(151,5970,7618)`、`ig_yaw_pos=(2,39,50) mrad`、`ig_yaw_pos_ret=(-1,-39,-51) mrad`、`ig_yaw_neg=(-1,-32,-41) mrad`。在 Y4 负向摆动第 `1606/2500` 拍触发 `HT_RX_TIMEOUT`（`1200 us` 忙等窗连续 6 拍未回包，`rx=1600/1606`, `TEC=0 REC=0`）并安全停机；终态 `dm_st=0 ht_mode=0x01 ht_vel=7`。
+  - **轴映射与方向结论**：
+    - `application/gimbal_dual/gimbal_imu_config.h` 更新为右手正交映射 **`GIMBAL_IMU_AXIS_MAP {2, -1, 3}`**（`det=+1`，`body X=+sensor Y`、`body Y=-sensor X`、`body Z=+sensor Z`）。`GIMBAL_PITCH_DIRECTION=1`（上抬为正）与 `GIMBAL_YAW_HT_DIRECTION=1`（逆时针为 `+Z_world` 正）均已验证，保持不变；`YawVelCascadeEstimateWorldRate3D` 正向积分 `+63.4 mrad`（`attitude.c` ZYX `+63.6 mrad`）对照 `HT5036` `+66.0 mrad`（比例 `0.964`）。
+    - 保持 `GIMBAL_ENABLE_MOTOR_OUTPUT=0`、`GIMBAL_YAW_HT_PROTOCOL_CONFIRMED=0`、`GIMBAL_YAW_HT_ENCODER_CONFIRMED=0`。
+  - **离线与回刷验证**：`check_architecture.py`（110 文件）、`verify_portable_arm.py`（9 Cortex-M7 对象）与 `make -f Makefile.gimbal -j`（`text=144308, data=348, bss=91880`）均通过；`WORKAREASIZE 0` 双扇区回刷只读版固件二校验 `144,660 B OK`；因当次 `JDY-31-SPP` RFCOMM 连接超时，经只读 SWD+GDB 直读运行中 `gimbal_imu.c::published` 与 `gimbal.c::published` 确认：`sensor_state=BMI088_SENSOR_READY, sensor_fault=0, sample_count=25232, calibration_count=1000, state=ATTITUDE_TRACKING, valid=true, roll_rad=-0.01950 (-1.12°), pitch_rad=-0.66458 (-38.08°), yaw_rad=0.00580, temp=33.75°C, output_gate=false, cycles=25326`（`gimbal_dual_axismap_live_20261225.log`）。
+
 - **双轴云台（模式二 `gimbal_dual`）完成 CAN2 `CLASSIC_1M` 选型、蓝牙 `USART10` 接入、Pitch 限位收紧及只读观察版实板首启验证（`GIMBAL_ENABLE_MOTOR_OUTPUT=0`）。**
   - **实板 CAN2 总线矩阵对比（`damiao_pure - 副本` 全失能探测，`HT5036 id=1` + `DM4310 0x04/0x54`，无拨弹）**：
     - `DM4310`（`HW=V003`, `SW=5105`）支持 `TIMEOUT=2000 (100 ms)` 与 RAM 切至 `CAN_BR=9 (FD 1M/5M BRS)`；但即使 STM32 发 `FD_NO_BRS`，`CAN_BR=9` 下的达妙仍以 `BRS=1` 5M 回包。在 `DataPrescaler=1`（24 TQ）下实测 `70.8% -> 105/200`、`75.0% -> 185/200 (REC=96)`、`79.2% -> 160/200`（`DM_ONLY 73/100`），STM32 `TEC=0` 但 `TDCV=27 cycles (225 ns > 200 ns bit period)` 导致达妙接收端 5M 丢包 `7.5%~27%`。

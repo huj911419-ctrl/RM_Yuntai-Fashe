@@ -8,10 +8,12 @@
 #define GIMBAL_IMU_ENABLED BENCH_ENABLE_IMU
 #define GIMBAL_IMU_PERIOD_MS 2U
 
-/* Signed BMI088 axes for body X forward, Y left, Z up. Identity assumes the
- * board is aligned with the camera. Selecting motor output confirms this map. */
+/* Signed BMI088 axes for body X, Y, Z (det = +1).
+ * 2026-12-25 live <=3.72 deg Pitch/Yaw axis identification verified {2, -1, 3}:
+ * body X = +sensor Y, body Y = -sensor X (Pitch lift UP = +pitch), body Z = +sensor Z (CCW = +yaw).
+ * Selecting motor output confirms this map; GIMBAL_ENABLE_MOTOR_OUTPUT remains 0. */
 #define GIMBAL_IMU_ON_GIMBAL 1
-#define GIMBAL_IMU_AXIS_MAP {1, 2, 3}
+#define GIMBAL_IMU_AXIS_MAP {2, -1, 3}
 #define GIMBAL_IMU_MOUNTING_CONFIRMED (GIMBAL_IMU_ON_GIMBAL && GIMBAL_ENABLE_MOTOR_OUTPUT)
 
 #define GIMBAL_ATTITUDE_CONFIG                  \
