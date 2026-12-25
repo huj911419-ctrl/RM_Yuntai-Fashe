@@ -2,6 +2,21 @@
 
 最近更新于 2026-12-25。
 
+- **双轴云台（模式二 `gimbal_dual`）新增可选直接手动武装（`GIMBAL_DIRECT_MANUAL_ARM`，仓库默认仍为 `0` 且 `GIMBAL_ENABLE_MOTOR_OUTPUT=0`）并完成台架实板验证（Case B：硬件全绿待 DT7 上电自动解锁）。**
+  - **原因**：原 `manual_only` 下将 `S2` 从 `DOWN` 拨到 `UP` 会经过 `MIDDLE` 档，触发 `DUAL_FAULT_REMOTE (2)` 并重新锁存 `needs_off=true`；临时试验 `AutoRetransmission=ENABLE` 还会让启动未 ACK 帧滞留 `TXBRP` 超过 2 ms 触发 `TX` 故障（`DM_DRIVE_TX=0x10`, `HT_FAULT_TX=0x40`, `rejected=12, aborted=12`），已将 `bsp/dual_gimbal_port/dual_gimbal_port.c` 恢复为 `AutoRetransmission = DISABLE`。
+  - **代码改动（默认关闭）**：
+    - `application/robot_cmd/dual_remote.{h,c}`：新增 `direct_manual_control`（默认 `false`）；开启后忽略 `S1`（双轴同时受控），`S2=UP/MIDDLE` 均为 `DUAL_GIMBAL_MANUAL`，`S2=DOWN` 为 `DUAL_GIMBAL_OFF`（`stop_pending=true`），不再因经过 `MIDDLE` 档锁存遥控故障。
+    - `application/gimbal_control/dual_gimbal.{h,c}`：新增 `auto_arm_centered_manual`（默认 `false`）、`arm_dwell_ms` 与 `boot_armed_once`；仅在首次启动时，`fault == 0`、双电机就绪、IMU 有效、DT7 处于回中 `MANUAL` 稳定保持 `300 ms` 后自动解除启动锁存；武装后的运行期故障仍强制锁存 `needs_off=true` 并要求 `S2=DOWN` 复位。
+    - `application/gimbal_dual/{gimbal_dual_config.h,hardware_config.c}`：新增 `#ifndef GIMBAL_DIRECT_MANUAL_ARM`（默认 `0`），联动上述两项开关。
+  - **离线验证**：`check_architecture.py`（110 文件）、`verify_portable_arm.py`（9 Cortex-M7 对象）、严格 C11+ASan/UBSan 的 `test_yaw_c2_integration`、`test_inputs` 与 `test_direct_manual_arm`，以及默认关输出 `make -f Makefile.gimbal -j`（`text=144532, data=348, bss=91888`）全部通过。
+  - **实板台架验证（`BENCH_DEFINES="-DGIMBAL_ENABLE_MOTOR_OUTPUT=1 -DGIMBAL_YAW_HT_PROTOCOL_CONFIRMED=1 -DGIMBAL_YAW_HT_ENCODER_CONFIRMED=1 -DGIMBAL_DIRECT_MANUAL_ARM=1"`，`text=144580, data=348, bss=91888`，双扇区烧录校验 `144,932 B OK`）**：
+    - 启动 6 s 后经只读 SWD+GDB 采集（`gimbal_dual_live_running_20261225.log`）：
+      - Pitch `DM4310 (0x04/0x54)`：`DM_MIT_READY`, `fault=0`, `mechanical_rad=-0.701`, `raw=-0.375`, `on=false`, `temp=23/22°C`, `state=0`。
+      - Yaw `HT5036 (id=1)`：`HT_DRIVE_READY`, `fault=0`, `mode=1`, `fault_code=0`, `pos_raw=2773`, `vel_raw=0`, `torque_raw=0`。
+      - `CAN2 CLASSIC_1M`：`sent=778, rejected=0, can_received=727, ht_sent=753, ht_rejected=0, ht_can_received=753, aborted=0, overflow=0, fault_history=0`，`ECR=0xd0000`（`TEC=0, REC=0, CEL=13`）。
+      - BMI088：`valid_for_control=true, calibration_count=1000, roll=-0.02615 rad (-1.50°), pitch=-0.57841 rad (-33.14°)`。
+      - DT7（`UART5`）：`dbus.valid=false, sequence=0`（遥控器当时未开机）；因此处于 Case B（`motors_confirmed_off=true, boot_armed_once=false, control.fault=14 [REMOTE|IMU|MOTOR]`，等待 DT7 开机回中 `MANUAL` 保持 `300 ms` 自动解锁；实机带遥控联动待用户开机验证）。
+
 - **双轴云台（模式二 `gimbal_dual`）完成 DT7 实板联调、三项联调前修复及全绿上电握手验证（仓库默认构建仍保持 `GIMBAL_ENABLE_MOTOR_OUTPUT=0`）。**
   - **代码修复**：
     - `bsp/dual_gimbal_port/dual_gimbal_port.c`：`DualPortSendHt()` 急停仅在 TX FIFO 无空位时才中止 `TXBRP`，避免取消 2 µs 前刚入队的 Pitch `DM4310 0xFD` 失能帧。

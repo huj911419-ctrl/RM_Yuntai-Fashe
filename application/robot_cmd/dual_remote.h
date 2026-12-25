@@ -14,6 +14,7 @@ typedef struct
     uint8_t channel[GIMBAL_AXES];
     uint32_t timeout_ms;
     bool manual_only; /**< A middle S2 frame inhibits requests until a healthy OFF. */
+    bool direct_manual_control; /**< Opt-in: S1 ignored (both axes), S2 UP/MID=MANUAL, DOWN=OFF. */
 } DualRemoteConfig_s;
 
 typedef struct

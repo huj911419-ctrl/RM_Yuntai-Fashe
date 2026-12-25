@@ -12,6 +12,7 @@ DualRuntimeConfig_s GimbalHardwareConfig(void)
         .control = {.installed_axes = axes, .hardware_confirmed = enabled, .max_step_ms = 10U,
             .remote_timeout_ms = 100U, .imu_timeout_ms = 20U, .motor_timeout_ms = 100U,
             .vision_timeout_ms = 100U, .velocity_feedforward = true,
+            .auto_arm_centered_manual = (GIMBAL_DIRECT_MANUAL_ARM != 0),
             .yaw_control_mode = GIMBAL_YAW_CONTROL_MODE,
             .yaw_velocity = {.kp_out_s = GIMBAL_YAW_VEL_KP_OUT_S,
                 .velocity_limit_rad_s = GIMBAL_YAW_VEL_LIMIT_RAD_S,
@@ -24,7 +25,9 @@ DualRuntimeConfig_s GimbalHardwareConfig(void)
                 .limit_enabled = false,
                 .velocity_feedforward = true, .base_rate_feedforward = true}},
         .remote = {.channel = {0U, 1U}, .direction = {-1, 1}, .max_rate_rad_s = {0.8f, 0.8f},
-            .deadband = 80.0f / 660.0f, .expo = 0.5f, .timeout_ms = 100U, .manual_only = !BENCH_ENABLE_HOST_TRACK},
+            .deadband = 80.0f / 660.0f, .expo = 0.5f, .timeout_ms = 100U,
+            .manual_only = !BENCH_ENABLE_HOST_TRACK,
+            .direct_manual_control = (GIMBAL_DIRECT_MANUAL_ARM != 0)},
         .yaw_ht_drive = {
             .control_mode = HT_CTRL_VELOCITY,
             .protocol = {

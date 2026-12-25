@@ -10,6 +10,9 @@
 #if GIMBAL_ENABLE_MOTOR_OUTPUT != 0 && GIMBAL_ENABLE_MOTOR_OUTPUT != 1
 #error "GIMBAL_ENABLE_MOTOR_OUTPUT must be 0 or 1"
 #endif
+#ifndef GIMBAL_DIRECT_MANUAL_ARM
+#define GIMBAL_DIRECT_MANUAL_ARM            0
+#endif
 
 #include <stdint.h>
 #include "dual_gimbal_types.h"

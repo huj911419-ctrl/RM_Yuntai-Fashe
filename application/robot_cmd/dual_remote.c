@@ -63,13 +63,24 @@ void DualRemoteReceiveByte(DualRemote_s *r, uint8_t byte, uint32_t stamp)
     }
     if (complete)
     {
-        uint8_t axes = Axes(r->decoder.input.s1);
-        if (r->decoder.input.s2 == SWITCH_DOWN || (r->config.manual_only && r->decoder.input.s2 == SWITCH_MIDDLE) ||
-            (r->previous_axes != 0U && axes != r->previous_axes))
+        if (r->config.direct_manual_control)
         {
-            r->stop_pending = true;
+            if (r->decoder.input.s2 == SWITCH_DOWN)
+            {
+                r->stop_pending = true;
+            }
+            r->previous_axes = GIMBAL_BOTH_AXES;
         }
-        r->previous_axes = axes;
+        else
+        {
+            uint8_t axes = Axes(r->decoder.input.s1);
+            if (r->decoder.input.s2 == SWITCH_DOWN || (r->config.manual_only && r->decoder.input.s2 == SWITCH_MIDDLE) ||
+                (r->previous_axes != 0U && axes != r->previous_axes))
+            {
+                r->stop_pending = true;
+            }
+            r->previous_axes = axes;
+        }
     }
 }
 
@@ -83,13 +94,15 @@ DualGimbalRequest_s DualRemoteTake(DualRemote_s *r, uint32_t now)
     const DbusInput_s *in = &r->decoder.input;
     out.received_ms = in->received_ms;
     out.sequence = in->sequence;
-    out.axes = Axes(in->s1);
-    out.mode = in->s2 == SWITCH_UP ? DUAL_GIMBAL_MANUAL : in->s2 == SWITCH_MIDDLE ? DUAL_GIMBAL_AUTO : DUAL_GIMBAL_OFF;
+    out.axes = r->config.direct_manual_control ? GIMBAL_BOTH_AXES : Axes(in->s1);
+    out.mode = r->config.direct_manual_control
+                   ? (in->s2 == SWITCH_DOWN ? DUAL_GIMBAL_OFF : DUAL_GIMBAL_MANUAL)
+                   : (in->s2 == SWITCH_UP ? DUAL_GIMBAL_MANUAL : in->s2 == SWITCH_MIDDLE ? DUAL_GIMBAL_AUTO : DUAL_GIMBAL_OFF);
     out.valid = in->valid && now - in->received_ms <= r->config.timeout_ms;
     out.centered = true;
     out.stop_requested = r->stop_pending || !out.valid;
     r->stop_pending = false;
-    if (r->config.manual_only && in->s2 == SWITCH_MIDDLE)
+    if (!r->config.direct_manual_control && r->config.manual_only && in->s2 == SWITCH_MIDDLE)
     {
         /* An unavailable switch position must never count as a healthy OFF. */
         out.mode = DUAL_GIMBAL_OFF;

@@ -37,6 +37,7 @@ typedef struct
     bool hardware_confirmed;        /* IDs, units, directions, limits, torque budget. */
     bool velocity_feedforward;
     bool acceleration_feedforward;
+    bool auto_arm_centered_manual;
     GimbalYawControlMode_e yaw_control_mode;
     YawVelCascadeConfig_s yaw_velocity;
 } DualGimbalConfig_s;
@@ -92,12 +93,14 @@ typedef struct
     GimbalController pitch;
     DualGimbalStatus_s status;
     uint32_t last_ms;
+    uint32_t arm_dwell_ms;
     uint32_t reference_id;
     uint8_t previous_axes;
     DualGimbalMode_e previous_mode;
     bool have_step;
     bool configured;
     bool off_seen;
+    bool boot_armed_once;
 } DualGimbal_s;
 
 /** Pure, instance-based single owner. Config copied; no HAL, DBUS or CAN access.

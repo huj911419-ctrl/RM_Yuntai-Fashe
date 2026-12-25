@@ -456,8 +456,39 @@ bool DualGimbalStep(DualGimbal_s *g, const DualGimbalRequest_s *r,
     }
     if (fault != 0U)
     {
+        g->arm_dwell_ms = 0U;
         Stop(g, fault);
         return false;
+    }
+    if (g->config.auto_arm_centered_manual && !g->boot_armed_once &&
+        r->mode == DUAL_GIMBAL_MANUAL && g->status.enabled_mask == 0U &&
+        (g->status.needs_off || g->status.fault != 0U))
+    {
+        if (centered && !r->stop_requested)
+        {
+            uint32_t step = elapsed > 0U ? elapsed : 1U;
+            if (g->arm_dwell_ms < 300U)
+            {
+                g->arm_dwell_ms += step;
+            }
+            if (g->arm_dwell_ms >= 300U)
+            {
+                g->status.fault = 0U;
+                g->status.needs_off = false;
+                g->off_seen = true;
+                g->boot_armed_once = true;
+                g->arm_dwell_ms = 0U;
+            }
+            else
+            {
+                return false;
+            }
+        }
+        else
+        {
+            g->arm_dwell_ms = 0U;
+            return false;
+        }
     }
     if (g->status.fault != 0U || g->status.needs_off)
     {
