@@ -225,15 +225,18 @@ bool DualPortSendHt(void *context, const HtFdcanFrame_s *frame, bool emergency)
         ++stats.ht_rejected;
         return false;
     }
-    uint32_t pending = hfdcan2.Instance->TXBRP;
-    if (pending != 0U && emergency)
+    if (emergency && HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan2) < 1U)
     {
-        if (HAL_FDCAN_AbortTxRequest(&hfdcan2, pending) != HAL_OK)
+        uint32_t pending = hfdcan2.Instance->TXBRP;
+        if (pending != 0U)
         {
-            ++stats.ht_rejected;
-            return false;
+            if (HAL_FDCAN_AbortTxRequest(&hfdcan2, pending) != HAL_OK)
+            {
+                ++stats.ht_rejected;
+                return false;
+            }
+            ++stats.aborted;
         }
-        ++stats.aborted;
     }
     FDCAN_ProtocolStatusTypeDef bus = {0};
     if (HAL_FDCAN_GetProtocolStatus(&hfdcan2, &bus) != HAL_OK || bus.BusOff ||

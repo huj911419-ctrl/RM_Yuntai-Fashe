@@ -2,6 +2,20 @@
 
 最近更新于 2026-12-25。
 
+- **双轴云台（模式二 `gimbal_dual`）完成 DT7 实板联调、三项联调前修复及全绿上电握手验证（仓库默认构建仍保持 `GIMBAL_ENABLE_MOTOR_OUTPUT=0`）。**
+  - **代码修复**：
+    - `bsp/dual_gimbal_port/dual_gimbal_port.c`：`DualPortSendHt()` 急停仅在 TX FIFO 无空位时才中止 `TXBRP`，避免取消 2 µs 前刚入队的 Pitch `DM4310 0xFD` 失能帧。
+    - `application/gimbal_dual/gimbal_dual_config.h`：将 `GIMBAL_YAW_HT_PROTOCOL_CONFIRMED` / `GIMBAL_YAW_HT_ENCODER_CONFIRMED` 改为 `#ifndef` 包裹（默认仍为 `0`），并将 `GIMBAL_PITCH_MIN_RAD` 默认从 `-0.66f` 调至 `-0.76f`（匹配实测静止下限 `-0.694..-0.701 rad`，对应软下限 `-0.71f` / 硬故障 `-0.76f`）。
+    - `application/gimbal_dual/hardware_config.c`：DT7 右摇杆映射调为 `.direction = {-1, 1}`（左推 `+yaw` 逆时针左转 / 右推右转，上推 `+pitch` 抬头 / 下推低头，与固件一一致），初始限速 `.max_rate_rad_s = {0.8f, 0.8f}`；两轴 `setup_timeout_ms` 放宽至 `3000U`。
+  - **离线验证（默认关输出）**：`check_architecture.py`（110 文件）、`verify_portable_arm.py`（9 Cortex-M7 对象）、严格 C11+ASan/UBSan `test_yaw_c2_integration` 及默认 `make -f Makefile.gimbal -j`（`text=144316, data=348, bss=91880`）全部通过。
+  - **实板台架使能版预解锁验证**（以 `BENCH_DEFINES="-DGIMBAL_ENABLE_MOTOR_OUTPUT=1 -DGIMBAL_YAW_HT_PROTOCOL_CONFIRMED=1 -DGIMBAL_YAW_HT_ENCODER_CONFIRMED=1"` 编译，`set WORKAREASIZE 0` 置于 `stm32h7x.cfg` 之前双扇区烧录校验 `144,708 B OK`；原始记录见 `gimbal_dual_all_green_20261225.log`）：
+    - `configuration_valid=true, output_gate=true, port.output_allowed=true, motors_confirmed_off=true, enabled_mask=0, needs_off=true`（安全待 `S2` OFF→MANUAL 解锁）。
+    - Pitch `DM4310 (0x04/0x54)`：`DM_MIT_READY`, `mode_confirmed=true`, `fault=0`, `sent=296 / rx=296`, `mechanical_rad=-0.701`, `on=false`, `temp=24/22°C`。
+    - Yaw `HT5036 (id=1)`：`HT_DRIVE_READY`, `model_confirmed=true`, `fault=0`, `ht_sent=272 / rx=272`, `mode=1`, `fault_code=0`, `pos_raw=2709`。
+    - CAN2 `CLASSIC_1M`：`ECR=0 (TEC=0, REC=0)`, `rejected=0, ht_rejected=0, aborted=0, overflow=0`。
+    - BMI088（`{2, -1, 3}`）：`valid=true, calibration_count=1000, valid_for_control=true, roll=-0.0015 rad (-0.09°), pitch=-0.6797 rad (-38.94°)`。
+    - DT7（`UART5`）：`valid=true, sequence=418, centered=true, s1=3, s2=1`。
+
 - **完成 ≤ 3.72° 实板 BMI088 + 双电机轴向辨识，写入 `GIMBAL_IMU_AXIS_MAP {2, -1, 3}` 并回刷验证只读版固件二（`GIMBAL_ENABLE_MOTOR_OUTPUT=0`）。**
   - 在 `damiao_pure - 副本` 新增 `HT_IMU_AXIS_ID` 安全辨识固件（`CLASSIC_1M`、`≤ 3.72°` 命令 / `4.70°` 硬中止、Pitch 仅允许相对下限上抬并软着陆回零失能后再动 Yaw，并附 SWD 指令邮箱以绕开偶发 BT RFCOMM 连接超时）。原始记录见会话日志 `imu_axis_id_live_20261225.log`。
   - **实测结果**：

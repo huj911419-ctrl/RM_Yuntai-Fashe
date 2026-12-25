@@ -23,7 +23,7 @@ DualRuntimeConfig_s GimbalHardwareConfig(void)
                 .feedback_timeout_s = 0.020f, .reference_timeout_s = 0.100f,
                 .limit_enabled = false,
                 .velocity_feedforward = true, .base_rate_feedforward = true}},
-        .remote = {.channel = {0U, 1U}, .direction = {1, 1}, .max_rate_rad_s = {1.0f, 1.0f},
+        .remote = {.channel = {0U, 1U}, .direction = {-1, 1}, .max_rate_rad_s = {0.8f, 0.8f},
             .deadband = 80.0f / 660.0f, .expo = 0.5f, .timeout_ms = 100U, .manual_only = !BENCH_ENABLE_HOST_TRACK},
         .yaw_ht_drive = {
             .control_mode = HT_CTRL_VELOCITY,
@@ -46,7 +46,7 @@ DualRuntimeConfig_s GimbalHardwareConfig(void)
                 .comm_timeout_confirmed = enabled && GIMBAL_YAW_HT_PROTOCOL_CONFIRMED},
             .power_up_delay_ms = 500U,
             .feedback_timeout_ms = GIMBAL_YAW_HT_TIMEOUT_MS,
-            .setup_timeout_ms = 2000U,
+            .setup_timeout_ms = 3000U,
             .retry_ms = 20U,
             .stop_velocity_limit_rad_s = 0.5f,
             .stop_torque_limit_nm = 0.5f,
@@ -84,7 +84,7 @@ DualRuntimeConfig_s GimbalHardwareConfig(void)
         drive->encoder_confirmed = drive->protocol.protocol_confirmed;
         drive->protocol.command_timeout_ms = 10U;
         drive->feedback_timeout_ms = c.control.motor_timeout_ms;
-        drive->setup_timeout_ms = 2000U;
+        drive->setup_timeout_ms = 3000U;
         drive->retry_ms = 20U;
 
         DualGimbalAxisConfig_s *axis = &c.control.axis[i];

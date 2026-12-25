@@ -30,13 +30,18 @@
 #define GIMBAL_YAW_HT_TIMEOUT_MS            100U       /* Verified Flash comm timeout */
 #define GIMBAL_YAW_HT_DIRECTION             1
 #define GIMBAL_YAW_HT_TRANSMISSION          1.0f
+#ifndef GIMBAL_YAW_HT_PROTOCOL_CONFIRMED
 #define GIMBAL_YAW_HT_PROTOCOL_CONFIRMED    0
+#endif
+#ifndef GIMBAL_YAW_HT_ENCODER_CONFIRMED
 #define GIMBAL_YAW_HT_ENCODER_CONFIRMED     0
+#endif
 #define GIMBAL_YAW_HT_CLASSIC_CAN           1
 
 /* Pitch: DM4310 (CAN2 ESC_ID=0x04, MASTER_ID=0x54).
  * 2026-12-03/25 verified registers & travel: PMAX=3.14, VMAX=30, TMAX=10,
- * zero=0.326 rad, measured mechanical range -0.662..+0.784 rad, gravity ~1.18 Nm. */
+ * zero=0.326 rad, lower resting stop measured down to -0.694 rad (soft -0.71, hard -0.76),
+ * upper limit +0.784 rad, gravity ~1.18 Nm. */
 #ifndef GIMBAL_PITCH_ESC_ID
 #define GIMBAL_PITCH_ESC_ID             0x04U
 #endif
@@ -44,7 +49,7 @@
 #define GIMBAL_PITCH_MASTER_ID          0x54U
 #endif
 #ifndef GIMBAL_PITCH_MIN_RAD
-#define GIMBAL_PITCH_MIN_RAD            -0.66f
+#define GIMBAL_PITCH_MIN_RAD            -0.76f
 #endif
 #ifndef GIMBAL_PITCH_MAX_RAD
 #define GIMBAL_PITCH_MAX_RAD            0.78f
