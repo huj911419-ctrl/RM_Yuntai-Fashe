@@ -155,6 +155,38 @@ static void TestTargetMapping(void)
     /* Reject NaN and extreme angles. */
     cmd.yaw_rad = NAN;
     assert(!DgeVisionMapTargetToGimbal(&cmd, 0.0f, 0.0f, 0.0, 0.0, -0.60f, 0.80f, &mapped));
+
+    /* DgeVisionCmdToImuWorld: flips pitch sign, clamps pitch, preserves extended vel. */
+    DgeVisionCmd_s wcmd = {
+        .control = true,
+        .extended = true,
+        .yaw_rad = 0.30f,
+        .pitch_rad = -0.35f,
+        .yaw_vel_rad_s = 0.4f,
+        .pitch_vel_rad_s = -0.2f
+    };
+    DgeVisionTargetOut_s world;
+    assert(DgeVisionCmdToImuWorld(&wcmd, -0.60f, 0.80f, &world));
+    assert(fabs(world.yaw_rad - 0.30) < 1e-5);
+    assert(fabs(world.pitch_rad - 0.35) < 1e-5);
+    assert(world.vel_valid);
+    assert(fabsf(world.yaw_vel_rad_s - 0.4f) < 1e-5f);
+    assert(fabsf(world.pitch_vel_rad_s - 0.2f) < 1e-5f);
+
+    wcmd.pitch_rad = -1.20f;
+    wcmd.extended = false;
+    assert(DgeVisionCmdToImuWorld(&wcmd, -0.60f, 0.80f, &world));
+    assert(fabs(world.pitch_rad - 0.80) < 1e-5);
+    assert(!world.vel_valid && world.yaw_vel_rad_s == 0.0f && world.pitch_vel_rad_s == 0.0f);
+
+    wcmd.pitch_rad = 1.20f;
+    assert(DgeVisionCmdToImuWorld(&wcmd, -0.60f, 0.80f, &world));
+    assert(fabs(world.pitch_rad + 0.60) < 1e-5);
+
+    wcmd.yaw_rad = NAN;
+    assert(!DgeVisionCmdToImuWorld(&wcmd, -0.60f, 0.80f, &world));
+    wcmd.yaw_rad = 3.50f;
+    assert(!DgeVisionCmdToImuWorld(&wcmd, -0.60f, 0.80f, &world));
 }
 
 int main(void)

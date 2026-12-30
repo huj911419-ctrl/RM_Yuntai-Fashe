@@ -103,6 +103,12 @@ void DgeVisionParserInit(DgeVisionParser_s *p);
 DgeVisionParseResult_e DgeVisionParserPush(DgeVisionParser_s *p, uint8_t byte,
                                            uint32_t received_ms, DgeVisionCmd_s *out);
 
+/** Convert a DGE_hero command (yaw CCW+, pitch UP-) into fashejigou IMU world frame
+ *  (yaw CCW+, pitch UP+ clamped to [pitch_min_rad, pitch_max_rad]). */
+bool DgeVisionCmdToImuWorld(const DgeVisionCmd_s *cmd,
+                            float pitch_min_rad, float pitch_max_rad,
+                            DgeVisionTargetOut_s *out);
+
 /** Map a DGE_hero command (yaw CCW+, pitch UP-) into controller-frame targets. */
 bool DgeVisionMapTargetToGimbal(const DgeVisionCmd_s *cmd,
                                 float imu_yaw_rad, float imu_pitch_rad,

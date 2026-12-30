@@ -1,4 +1,5 @@
 #include "dual_gimbal.h"
+#include "dual_runtime.h"
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -84,6 +85,227 @@ static DualGimbalConfig_s MakeConfig(void)
     c.axis[GIMBAL_PITCH].gravity_cos_nm = 1.334f;
     c.axis[GIMBAL_PITCH].gravity_sin_nm = 0.091f;
     return c;
+}
+
+static bool DummySendDm(void *ctx, const DmMitFrame_s frames[2], uint8_t mask, bool em)
+{
+    (void)ctx;
+    (void)frames;
+    (void)mask;
+    (void)em;
+    return true;
+}
+
+static bool DummySendHt(void *ctx, const HtFdcanFrame_s *frame, bool em)
+{
+    (void)ctx;
+    (void)frame;
+    (void)em;
+    return true;
+}
+
+static void TestWorldVisionFullPitchSweepOrder(void)
+{
+    DualRuntimeConfig_s rcfg = {0};
+    rcfg.control = MakeConfig();
+    rcfg.remote = (DualRemoteConfig_s){
+        .channel = {0U, 1U},
+        .direction = {-1, 1},
+        .max_rate_rad_s = {0.8f, 0.8f},
+        .deadband = 0.05f,
+        .expo = 0.0f,
+        .timeout_ms = 400U,
+        .manual_only = true,
+        .direct_manual_control = true
+    };
+    rcfg.yaw_ht_drive = (HtFdcanDriveConfig_s){
+        .control_mode = HT_CTRL_VELOCITY,
+        .protocol = {
+            .motor_id = 1U,
+            .expected_model = "5036_02",
+            .control_format = HT_FORMAT_TINT16,
+            .classic_can = true,
+            .motor_rad_per_joint_rad = 1.0f,
+            .direction = 1,
+            .velocity_limit_rad_s = 5.2f,
+            .torque_ff_limit_nm = 2.0f,
+            .command_timeout_ms = 10U,
+            .transport_confirmed = true,
+            .velocity_protocol_confirmed = true,
+            .global_torque_limit_confirmed = true,
+            .comm_timeout_confirmed = true
+        },
+        .power_up_delay_ms = 500U,
+        .feedback_timeout_ms = 100U,
+        .setup_timeout_ms = 3000U,
+        .retry_ms = 20U,
+        .stop_velocity_limit_rad_s = 0.5f,
+        .stop_torque_limit_nm = 0.5f,
+        .run_velocity_limit_rad_s = 5.2f,
+        .run_torque_limit_nm = 2.0f,
+        .max_position_error_rad = 0.5f,
+        .encoder_confirmed = true
+    };
+    rcfg.drive[GIMBAL_PITCH] = (DmMitDriveConfig_s){
+        .protocol = {
+            .esc_id = 0x04U,
+            .master_id = 0x54U,
+            .pmax_rad = 12.5f,
+            .vmax_rad_s = 30.0f,
+            .tmax_nm = 10.0f,
+            .motor_torque_limit_nm = 4.0f,
+            .joint_torque_limit_nm = 4.0f,
+            .direction = 1,
+            .motor_rad_per_joint_rad = 1.0f,
+            .command_timeout_ms = 10U,
+            .protocol_confirmed = true
+        },
+        .position_zero_motor_rad = 0.0f,
+        .position_wrap_rad = 25.0f,
+        .temperature_limit_c = 60.0f,
+        .feedback_timeout_ms = 100U,
+        .setup_timeout_ms = 3000U,
+        .retry_ms = 20U,
+        .encoder_confirmed = true
+    };
+    rcfg.send_ht = DummySendHt;
+    rcfg.minimum_cos_pitch = 0.2f;
+    rcfg.installation_confirmed = true;
+    rcfg.output_enabled = false;
+    rcfg.full_pitch_sweep_mode = true;
+
+    DualRuntime_s rt;
+    uint32_t t = 100U;
+    assert(DualRuntimeInit(&rt, &rcfg, DummySendDm, NULL, t));
+    assert(rt.status.configuration_valid);
+
+    t += 2U;
+
+    /* Seed differing sweep/mechanical vs raw IMU attitude to catch overwrite bug. */
+    rt.yaw_sweep_seeded = true;
+    rt.yaw_sweep_imu_active = true;
+    rt.yaw_sweep_angle_rad = 1.50;
+    rt.yaw_sweep_prev_imu_rad = 0.20f;
+    rt.yaw_sweep_prev_mech_rad = 0.0f;
+    rt.feedback.mechanical_rad[GIMBAL_YAW] = 0.0f;
+    rt.feedback.mechanical_rad[GIMBAL_PITCH] = 0.10f;
+    rt.feedback.motor_ms[GIMBAL_YAW] = t;
+    rt.feedback.motor_ms[GIMBAL_PITCH] = t;
+
+    /* 1. DualRuntimeAttitude overwrites feedback.angle_rad with raw IMU angles. */
+    AttitudeOutput_s att = {
+        .yaw_rad = 0.20f,
+        .yaw_unwrapped_rad = 0.20,
+        .pitch_rad = 0.25f,
+        .roll_rad = 0.0f,
+        .gyro_rad_s = {0.0f, 0.0f, 0.0f},
+        .sample_ms = t,
+        .state = ATTITUDE_TRACKING,
+        .valid = true,
+        .heading_valid = true,
+        .yaw_continuous = true,
+        .fault = 0U
+    };
+    DualRuntimeAttitude(&rt, &att, 1U, true);
+    assert(fabs(rt.feedback.angle_rad[GIMBAL_YAW] - 0.20) < 1e-6);
+    assert(fabs(rt.feedback.angle_rad[GIMBAL_PITCH] - 0.25) < 1e-6);
+
+    /* 2. Pass world-frame target; mapping must run AFTER ApplyFullPitchSweepFeedback. */
+    DualGimbalTrackTarget_s world_vt = {
+        .active = true,
+        .angle_rad = {0.30, 0.35},
+        .rate_rad_s = {0.5f, 0.2f},
+        .rate_valid_mask = GIMBAL_BOTH_AXES
+    };
+    DualRuntimeSetWorldVisionTrack(&rt, &world_vt);
+
+    /* Provide valid centered manual RC input. */
+    DbusInput_s rc_in = {
+        .channel = {0.0f, 0.0f, 0.0f, 0.0f},
+        .received_ms = t,
+        .sequence = 1U,
+        .valid = true
+    };
+    DualRuntimeRemoteInput(&rt, &rc_in);
+
+    /* Keep motor feedback fresh and healthy across step. */
+    rt.drive[GIMBAL_PITCH].have_feedback = true;
+    rt.drive[GIMBAL_PITCH].feedback.received_ms = t;
+    rt.drive[GIMBAL_PITCH].feedback.mos_temperature_c = 25U;
+    rt.drive[GIMBAL_PITCH].feedback.rotor_temperature_c = 25U;
+    rt.drive[GIMBAL_PITCH].mechanical_rad = 0.10f;
+    rt.drive[GIMBAL_PITCH].state = DM_MIT_READY;
+    rt.drive[GIMBAL_PITCH].mode_confirmed = true;
+    rt.yaw_ht.have_feedback = true;
+    rt.yaw_ht.feedback.received_ms = t;
+    rt.yaw_ht.feedback.mode = HT_MODE_STOP;
+    rt.yaw_ht.feedback.fault_code = 0U;
+    rt.yaw_ht.mechanical_rad = 0.0;
+    rt.yaw_ht.state = HT_DRIVE_READY;
+    rt.yaw_ht.model_confirmed = true;
+
+    DualRuntimeStep(&rt, t);
+
+    /* Verify ApplyFullPitchSweepFeedback ran and mapping used {1.50, 0.10}. */
+    assert(fabs(rt.feedback.angle_rad[GIMBAL_YAW] - 1.50) < 1e-6);
+    assert(fabs(rt.feedback.angle_rad[GIMBAL_PITCH] - 0.10) < 1e-6);
+    assert(rt.control.track_target.active);
+    assert(fabs(rt.control.track_target.angle_rad[GIMBAL_YAW] - 1.60) < 1e-5);
+    assert(fabs(rt.control.track_target.angle_rad[GIMBAL_PITCH] - 0.20) < 1e-5);
+    assert(rt.control.track_target.rate_valid_mask == GIMBAL_BOTH_AXES);
+    assert(fabsf(rt.control.track_target.rate_rad_s[GIMBAL_YAW] - 0.5f) < 1e-6f);
+    assert(fabsf(rt.control.track_target.rate_rad_s[GIMBAL_PITCH] - 0.2f) < 1e-6f);
+    assert(rt.control.status.fault == 0U);
+
+    /* 3. Armed tracking moves toward {1.60, 0.20}; target loss locks at {1.50, 0.10}. */
+    rt.control.status.needs_off = false;
+    rt.control.boot_armed_once = true;
+    rt.control.status.boot_armed_once = true;
+    rt.control.status.enabled_mask = GIMBAL_BOTH_AXES;
+    rt.control.status.mode = DUAL_GIMBAL_MANUAL;
+    rt.control.reference_id = 1U;
+    rt.control.status.reference[GIMBAL_YAW].angle_rad = 1.50;
+    rt.control.status.reference[GIMBAL_PITCH].angle_rad = 0.10;
+    rt.drive[GIMBAL_PITCH].feedback.state = 1U;
+    rt.drive[GIMBAL_PITCH].feedback.on = true;
+    rt.drive[GIMBAL_PITCH].state = DM_MIT_RUNNING;
+    rt.drive[GIMBAL_PITCH].mode_confirmed = true;
+    rt.yaw_ht.state = HT_DRIVE_RUNNING;
+    rt.yaw_ht.model_confirmed = true;
+    rt.yaw_ht.feedback.mode = HT_MODE_VEL;
+    rt.yaw_ht.feedback.fault_code = 0U;
+
+    /* One armed tracking step so prev_track_active is latched true. */
+    t += 2U;
+    att.sample_ms = t;
+    DualRuntimeAttitude(&rt, &att, 1U, true);
+    rc_in.received_ms = t;
+    rc_in.sequence = 2U;
+    DualRuntimeRemoteInput(&rt, &rc_in);
+    rt.drive[GIMBAL_PITCH].feedback.received_ms = t;
+    rt.yaw_ht.feedback.received_ms = t;
+    DualRuntimeStep(&rt, t);
+    assert(rt.control.prev_track_active);
+    assert(rt.control.status.fault == 0U);
+    assert(rt.control.status.reference[GIMBAL_YAW].angle_rad > 1.50);
+    assert(rt.control.status.reference[GIMBAL_PITCH].angle_rad > 0.10);
+
+    /* Now lose the target while gimbal feedback is still {1.50, 0.10}. */
+    DualRuntimeSetWorldVisionTrack(&rt, NULL);
+    t += 2U;
+    att.sample_ms = t;
+    DualRuntimeAttitude(&rt, &att, 1U, true);
+    rc_in.received_ms = t;
+    rc_in.sequence = 3U;
+    DualRuntimeRemoteInput(&rt, &rc_in);
+    rt.drive[GIMBAL_PITCH].feedback.received_ms = t;
+    rt.yaw_ht.feedback.received_ms = t;
+    DualRuntimeStep(&rt, t);
+    assert(!rt.control.track_target.active);
+    assert(rt.control.status.fault == 0U);
+    assert(fabs(rt.control.status.reference[GIMBAL_YAW].angle_rad - 1.50) < 1e-5);
+    assert(fabs(rt.control.status.reference[GIMBAL_PITCH].angle_rad - 0.10) < 1e-5);
+    assert(rt.control.status.axis[GIMBAL_PITCH].gravity_nm > 1.0f);
 }
 
 int main(void)
@@ -176,5 +398,7 @@ int main(void)
     assert(g.status.fault == 0U);
 
     puts("PASS: hold-on-loss vision tracking preserves gravity compensation and auto-recovers");
+    TestWorldVisionFullPitchSweepOrder();
+    puts("PASS: DualRuntime world vision target maps after full_pitch_sweep feedback update");
     return 0;
 }

@@ -551,32 +551,24 @@ void GimbalBenchTask(uint32_t now_ms)
     {
         VisionBenchControlInput_s vin;
         VisionBenchGetControlInput(&vin);
-        DualGimbalTrackTarget_s vt = {0};
-        if (vin.allow_track && vin.cmd_fresh && vin.cmd.control &&
-            runtime.input_attitude_valid && runtime.yaw_sweep_seeded)
+        DualGimbalTrackTarget_s world_vt = {0};
+        if (vin.allow_track && vin.cmd_fresh && vin.cmd.control)
         {
-            DgeVisionTargetOut_s mapped;
-            if (DgeVisionMapTargetToGimbal(
-                    &vin.cmd,
-                    runtime.status.attitude.yaw_rad,
-                    runtime.status.attitude.pitch_rad,
-                    runtime.feedback.angle_rad[GIMBAL_YAW],
-                    runtime.feedback.angle_rad[GIMBAL_PITCH],
-                    -0.60f, 0.80f,
-                    &mapped))
+            DgeVisionTargetOut_s world;
+            if (DgeVisionCmdToImuWorld(&vin.cmd, -0.60f, 0.80f, &world))
             {
-                vt.active = true;
-                vt.angle_rad[GIMBAL_YAW] = mapped.yaw_rad;
-                vt.angle_rad[GIMBAL_PITCH] = mapped.pitch_rad;
-                if (mapped.vel_valid)
+                world_vt.active = true;
+                world_vt.angle_rad[GIMBAL_YAW] = world.yaw_rad;
+                world_vt.angle_rad[GIMBAL_PITCH] = world.pitch_rad;
+                if (world.vel_valid)
                 {
-                    vt.rate_valid_mask = GIMBAL_BOTH_AXES;
-                    vt.rate_rad_s[GIMBAL_YAW] = mapped.yaw_vel_rad_s;
-                    vt.rate_rad_s[GIMBAL_PITCH] = mapped.pitch_vel_rad_s;
+                    world_vt.rate_valid_mask = GIMBAL_BOTH_AXES;
+                    world_vt.rate_rad_s[GIMBAL_YAW] = world.yaw_vel_rad_s;
+                    world_vt.rate_rad_s[GIMBAL_PITCH] = world.pitch_vel_rad_s;
                 }
             }
         }
-        DualRuntimeSetVisionTrack(&runtime, &vt);
+        DualRuntimeSetWorldVisionTrack(&runtime, &world_vt);
     }
 #endif
     DualRuntimeStep(&runtime, now_ms);

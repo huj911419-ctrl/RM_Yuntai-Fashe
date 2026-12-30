@@ -265,6 +265,44 @@ DgeVisionParseResult_e DgeVisionParserPush(DgeVisionParser_s *p, uint8_t byte,
     return DGE_VISION_PARSE_REJECTED;
 }
 
+bool DgeVisionCmdToImuWorld(const DgeVisionCmd_s *cmd,
+                            float pitch_min_rad, float pitch_max_rad,
+                            DgeVisionTargetOut_s *out)
+{
+    if (cmd == NULL || out == NULL)
+    {
+        return false;
+    }
+    if (!isfinite(cmd->yaw_rad) || !isfinite(cmd->pitch_rad) ||
+        !isfinite(cmd->yaw_vel_rad_s) || !isfinite(cmd->pitch_vel_rad_s) ||
+        !isfinite(pitch_min_rad) || !isfinite(pitch_max_rad) ||
+        pitch_min_rad > pitch_max_rad)
+    {
+        return false;
+    }
+    if (fabsf(cmd->yaw_rad) > 3.30f || fabsf(cmd->pitch_rad) > 1.48f)
+    {
+        return false;
+    }
+    /* DGE_hero pitch is negative UP; fashejigou pitch is positive UP. */
+    float target_imu_pitch = -cmd->pitch_rad;
+    if (target_imu_pitch < pitch_min_rad)
+    {
+        target_imu_pitch = pitch_min_rad;
+    }
+    if (target_imu_pitch > pitch_max_rad)
+    {
+        target_imu_pitch = pitch_max_rad;
+    }
+    out->yaw_rad = (double)cmd->yaw_rad;
+    out->pitch_rad = (double)target_imu_pitch;
+    out->vel_valid = cmd->extended;
+    out->yaw_vel_rad_s = cmd->extended ? cmd->yaw_vel_rad_s : 0.0f;
+    out->pitch_vel_rad_s = cmd->extended ? (-cmd->pitch_vel_rad_s) : 0.0f;
+    return isfinite(out->yaw_rad) && isfinite(out->pitch_rad) &&
+           isfinite(out->yaw_vel_rad_s) && isfinite(out->pitch_vel_rad_s);
+}
+
 bool DgeVisionMapTargetToGimbal(const DgeVisionCmd_s *cmd,
                                 float imu_yaw_rad, float imu_pitch_rad,
                                 double ctrl_yaw_rad, double ctrl_pitch_rad,

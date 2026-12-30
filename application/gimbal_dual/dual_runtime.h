@@ -101,6 +101,8 @@ typedef struct
     double yaw_sweep_angle_rad;
     float yaw_sweep_prev_imu_rad;
     float yaw_sweep_prev_mech_rad;
+    DualGimbalTrackTarget_s vision_world_target;
+    bool vision_world_mode;
 #if defined(BENCH_ENABLE_YAW_POS_LOCK_TEST) && BENCH_ENABLE_YAW_POS_LOCK_TEST
     bool yaw_pos_lock_request;
 #endif
@@ -136,6 +138,9 @@ bool DualRuntimeClearAutoArmFault(DualRuntime_s *runtime, uint32_t now_ms);
 void DualRuntimeSetYawExternalOwner(DualRuntime_s *runtime, bool external_owner, uint32_t now_ms);
 /** Set hold-on-loss vision tracking target for MANUAL mode. */
 void DualRuntimeSetVisionTrack(DualRuntime_s *runtime, const DualGimbalTrackTarget_s *target);
+/** Set IMU world-frame vision target; mapped to controller frame inside DualRuntimeStep
+ *  after MotorFeedback() and ApplyFullPitchSweepFeedback(). */
+void DualRuntimeSetWorldVisionTrack(DualRuntime_s *runtime, const DualGimbalTrackTarget_s *world_target);
 #if defined(BENCH_ENABLE_YAW_POS_LOCK_TEST) && BENCH_ENABLE_YAW_POS_LOCK_TEST
 /** Firmware 2 test API: request HTDW-5036 internal 3 kHz 0x1D position hold. */
 void DualRuntimeSetYawPosLock(DualRuntime_s *runtime, bool enable);

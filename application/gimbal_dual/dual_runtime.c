@@ -624,6 +624,40 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
     {
         ApplyFullPitchSweepFeedback(r);
     }
+    if (r->vision_world_mode)
+    {
+        DualGimbalTrackTarget_s ctrl_vt = {0};
+        if (r->vision_world_target.active && r->input_attitude_valid &&
+            r->status.attitude.heading_valid &&
+            (!r->config.full_pitch_sweep_mode || (r->yaw_sweep_seeded && r->yaw_sweep_imu_active)) &&
+            isfinite(r->status.attitude.yaw_rad) && isfinite(r->status.attitude.pitch_rad) &&
+            isfinite(r->vision_world_target.angle_rad[GIMBAL_YAW]) &&
+            isfinite(r->vision_world_target.angle_rad[GIMBAL_PITCH]) &&
+            isfinite(r->feedback.angle_rad[GIMBAL_YAW]) &&
+            isfinite(r->feedback.angle_rad[GIMBAL_PITCH]))
+        {
+            static const double kTwoPi = 6.28318530717958647692;
+            double yaw_err = remainder(
+                r->vision_world_target.angle_rad[GIMBAL_YAW] - (double)r->status.attitude.yaw_rad,
+                kTwoPi);
+            double pitch_err = r->vision_world_target.angle_rad[GIMBAL_PITCH] -
+                               (double)r->status.attitude.pitch_rad;
+            ctrl_vt.angle_rad[GIMBAL_YAW] = r->feedback.angle_rad[GIMBAL_YAW] + yaw_err;
+            ctrl_vt.angle_rad[GIMBAL_PITCH] = r->feedback.angle_rad[GIMBAL_PITCH] + pitch_err;
+            if (isfinite(ctrl_vt.angle_rad[GIMBAL_YAW]) && isfinite(ctrl_vt.angle_rad[GIMBAL_PITCH]))
+            {
+                ctrl_vt.active = true;
+                if (isfinite(r->vision_world_target.rate_rad_s[GIMBAL_YAW]) &&
+                    isfinite(r->vision_world_target.rate_rad_s[GIMBAL_PITCH]))
+                {
+                    ctrl_vt.rate_valid_mask = r->vision_world_target.rate_valid_mask;
+                    ctrl_vt.rate_rad_s[GIMBAL_YAW] = r->vision_world_target.rate_rad_s[GIMBAL_YAW];
+                    ctrl_vt.rate_rad_s[GIMBAL_PITCH] = r->vision_world_target.rate_rad_s[GIMBAL_PITCH];
+                }
+            }
+        }
+        DualGimbalSetTrackTarget(&r->control, &ctrl_vt);
+    }
     const GimbalVisionTarget_s *target = NULL;
     if (BENCH_ENABLE_HOST_TRACK && !r->config.remote.manual_only)
     {
@@ -966,7 +1000,25 @@ void DualRuntimeSetVisionTrack(DualRuntime_s *r, const DualGimbalTrackTarget_s *
     {
         return;
     }
+    r->vision_world_mode = false;
     DualGimbalSetTrackTarget(&r->control, target);
+}
+
+void DualRuntimeSetWorldVisionTrack(DualRuntime_s *r, const DualGimbalTrackTarget_s *world_target)
+{
+    if (r == NULL)
+    {
+        return;
+    }
+    r->vision_world_mode = true;
+    if (world_target != NULL && world_target->active)
+    {
+        r->vision_world_target = *world_target;
+    }
+    else
+    {
+        memset(&r->vision_world_target, 0, sizeof(r->vision_world_target));
+    }
 }
 
 #if defined(BENCH_ENABLE_YAW_POS_LOCK_TEST) && BENCH_ENABLE_YAW_POS_LOCK_TEST
