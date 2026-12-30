@@ -168,9 +168,13 @@ def _solve_2x2(a11: float, a12: float, a22: float, b1: float, b2: float) -> tupl
     return x1, x2
 
 
-def fit_gravity_rows(rows: list[dict[str, int]]) -> int:
-    if not rows or "p_imu" not in rows[0] or "p_trq" not in rows[0]:
-        print("错误: CSV 缺少 p_imu/p_trq 列（请用 --mode pitch 或 --mode gimbal 采集）")
+def fit_gravity_rows(rows: list[dict[str, int]], angle_col: str = "p_mech") -> int:
+    if not rows or "p_trq" not in rows[0]:
+        print("错误: CSV 缺少 p_trq 列（请用 --mode pitch 或 --mode gimbal 采集）")
+        return 1
+    col = angle_col if angle_col in rows[0] else "p_imu"
+    if col not in rows[0]:
+        print(f"错误: CSV 缺少 {angle_col}/p_imu 列（请用 --mode pitch 或 --mode gimbal 采集）")
         return 1
 
     # Detect stationary plateaus: |p_rate| <= 30 mrad/s and |ch1| <= 40 for >= 0.4 s
@@ -183,7 +187,7 @@ def fit_gravity_rows(rows: list[dict[str, int]]) -> int:
         if en_p and rate <= 30 and ch1 <= 40:
             if cur:
                 # Split plateau if angle moved more than 35 mrad (~2 deg) from plateau start
-                if abs(r["p_imu"] - cur[0]["p_imu"]) > 35:
+                if abs(r[col] - cur[0][col]) > 35:
                     if (cur[-1]["t_ms"] - cur[0]["t_ms"]) >= 400:
                         plateaus.append(cur)
                     cur = [r]
@@ -202,19 +206,21 @@ def fit_gravity_rows(rows: list[dict[str, int]]) -> int:
         print(f"只检测到 {len(plateaus)} 个静止平台（需要至少 2 个不同仰角，建议 4~5 个点从低到高各停稳 1.5 s）。")
         return 1
 
-    print(f"检测到 {len(plateaus)} 个 Pitch 静止平台:")
+    print(f"检测到 {len(plateaus)} 个 Pitch 静止平台（拟合角列: {col}）:")
     pts: list[tuple[float, float]] = []
     a11 = a12 = a22 = b1 = b2 = 0.0
     for idx, pl in enumerate(plateaus, 1):
         # Trim edges by 15% to avoid residual settling
         trim = len(pl) // 7
         mid = pl[trim:len(pl) - trim] if len(pl) > 2 * trim + 2 else pl
-        ang_rad = statistics.mean(r["p_imu"] / 1000.0 for r in mid)
+        ang_rad = statistics.mean(r[col] / 1000.0 for r in mid)
+        mech_rad = statistics.mean(r.get("p_mech", r[col]) / 1000.0 for r in mid)
+        imu_rad = statistics.mean(r.get("p_imu", r[col]) / 1000.0 for r in mid)
         trq_nm = statistics.mean(r["p_trq"] / 1000.0 for r in mid)
         grav_mnm = statistics.mean(r.get("p_grav", 0) for r in mid)
         err_mrad = statistics.mean(r.get("p_err", 0) for r in mid)
         print(
-            f"  #{idx}: n={len(mid):3d} | p_imu={math.degrees(ang_rad):+6.1f}° | "
+            f"  #{idx}: n={len(mid):3d} | p_mech={math.degrees(mech_rad):+6.1f}° | p_imu={math.degrees(imu_rad):+6.1f}° | "
             f"p_trq={trq_nm*1000:+6.0f} mNm | old_grav={grav_mnm:+6.0f} mNm | err={err_mrad:+5.1f} mrad"
         )
         c, s = math.cos(ang_rad), math.sin(ang_rad)
@@ -559,7 +565,7 @@ def cmd_capture(args: argparse.Namespace) -> int:
 
     print(f"已保存 {len(captured)} 帧到 {out_path}\n")
     if args.fit_gravity:
-        return fit_gravity_rows(captured)
+        return fit_gravity_rows(captured, angle_col=args.angle_col)
     return analyze_csv(out_path)
 
 
@@ -580,6 +586,7 @@ def main() -> int:
     p_cap.add_argument("--period", type=int, default=None)
     p_cap.add_argument("--label", default="run")
     p_cap.add_argument("--fit-gravity", action="store_true")
+    p_cap.add_argument("--angle-col", choices=["p_mech", "p_imu"], default="p_mech")
     p_cap.add_argument("--clear-if-ready", action="store_true")
     p_cap.add_argument("--set", nargs="+", default=None, help="Apply key=val pairs on the same socket before capture")
 
@@ -588,6 +595,7 @@ def main() -> int:
 
     p_fit = sub.add_parser("fit-gravity", help="Fit Pitch gravity cos/sin from saved CSV")
     p_fit.add_argument("csv", type=Path)
+    p_fit.add_argument("--angle-col", choices=["p_mech", "p_imu"], default="p_mech")
 
     args = parser.parse_args()
     try:
@@ -603,7 +611,7 @@ def main() -> int:
             return analyze_csv(args.csv)
         if args.cmd == "fit-gravity":
             rows, _ = _load_csv(args.csv)
-            return fit_gravity_rows(rows)
+            return fit_gravity_rows(rows, angle_col=args.angle_col)
     except RuntimeError as e:
         print(f"错误: {e}", file=sys.stderr)
         return 1
