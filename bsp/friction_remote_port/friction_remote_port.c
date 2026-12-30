@@ -3,6 +3,9 @@
 #if defined(ROBOT_FRICTION_BENCH)
 #include "../../application/bench_features.h"
 #include "bt_console_port.h"
+#if BENCH_UART7_VISION_ACTIVE
+#include "uart7_vision_port.h"
+#endif
 #endif
 
 #define RC_QUEUE_SIZE 128U
@@ -38,6 +41,12 @@ bool FrictionRcPortInit(void)
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *handle)
 {
 #if defined(ROBOT_FRICTION_BENCH)
+#if BENCH_UART7_VISION_ACTIVE
+    if (handle == &huart7 && Uart7VisionPortOnRxCplt())
+    {
+        return;
+    }
+#endif
 #if BENCH_BT_USART10_ACTIVE
     if (handle == &huart10 && BtConsolePortOnRxCplt())
     {

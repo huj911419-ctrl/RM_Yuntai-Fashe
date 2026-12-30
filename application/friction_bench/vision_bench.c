@@ -1,8 +1,12 @@
 /** @file vision_bench.c
- *  @brief DGE_hero MiniPC auto-aim glue over exclusive USB CDC for friction_bench. */
+ *  @brief DGE_hero MiniPC auto-aim glue over UART7 or USB CDC for friction_bench. */
 #include "../bench_features.h"
 #include "vision_bench.h"
+#if BENCH_UART7_VISION_ACTIVE
+#include "uart7_vision_port.h"
+#elif BENCH_USB_VISION_ACTIVE
 #include "usb_vision_port.h"
+#endif
 #include "gimbal_bench.h"
 #include "friction_remote_bench.h"
 #include "feeder_bench.h"
@@ -19,7 +23,45 @@
 #define VISION_SHOOT_COOLDOWN_MS       500U
 #define VISION_RX_BYTE_BUDGET          128U
 
-#if BENCH_USB_VISION_ACTIVE
+#if BENCH_VISION_ACTIVE
+
+static void VisionPortInit(void)
+{
+#if BENCH_UART7_VISION_ACTIVE
+    Uart7VisionPortInit(VISION_UART7_BAUDRATE);
+#else
+    UsbVisionPortInit();
+#endif
+}
+
+static bool VisionPortPop(uint8_t *byte, uint32_t *received_ms)
+{
+#if BENCH_UART7_VISION_ACTIVE
+    Uart7VisionByte_s b;
+    if (!Uart7VisionPortPop(&b))
+    {
+        return false;
+    }
+#else
+    UsbVisionByte_s b;
+    if (!UsbVisionPortPop(&b))
+    {
+        return false;
+    }
+#endif
+    *byte = b.byte;
+    *received_ms = b.received_ms;
+    return true;
+}
+
+static bool VisionPortSend(const uint8_t *bytes, uint16_t len)
+{
+#if BENCH_UART7_VISION_ACTIVE
+    return Uart7VisionPortSend(bytes, len);
+#else
+    return UsbVisionPortSend(bytes, len);
+#endif
+}
 
 static DgeVisionParser_s parser;
 static DgeVisionCmd_s last_cmd;
@@ -71,16 +113,17 @@ void VisionBenchInit(void)
     last_track_active = false;
     last_barrel_forward = false;
     last_mode = DGE_VISION_MODE_IDLE;
-    UsbVisionPortInit();
+    VisionPortInit();
 }
 
 void VisionBenchStep(uint32_t now_ms)
 {
-    UsbVisionByte_s b;
-    for (unsigned n = 0U; n < VISION_RX_BYTE_BUDGET && UsbVisionPortPop(&b); ++n)
+    uint8_t rx_byte = 0U;
+    uint32_t rx_ms = 0U;
+    for (unsigned n = 0U; n < VISION_RX_BYTE_BUDGET && VisionPortPop(&rx_byte, &rx_ms); ++n)
     {
         DgeVisionCmd_s parsed;
-        if (DgeVisionParserPush(&parser, b.byte, b.received_ms, &parsed) == DGE_VISION_PARSE_ACCEPTED)
+        if (DgeVisionParserPush(&parser, rx_byte, rx_ms, &parsed) == DGE_VISION_PARSE_ACCEPTED)
         {
             last_cmd = parsed;
             have_cmd = true;
@@ -192,7 +235,7 @@ void VisionBenchStep(uint32_t now_ms)
         float dge_q[4];
         uint8_t pkt[DGE_VISION_IMU_LEN];
         DgeVisionQuaternionFromAttitude(gb.imu.attitude.quaternion, dge_q);
-        if (DgeVisionEncodeImu(dge_q, pkt) && UsbVisionPortSend(pkt, sizeof(pkt)))
+        if (DgeVisionEncodeImu(dge_q, pkt) && VisionPortSend(pkt, sizeof(pkt)))
         {
             ++tx_imu_count;
             last_imu_tx_ms = now_ms;
@@ -213,7 +256,7 @@ void VisionBenchStep(uint32_t now_ms)
         if (ext_tx)
         {
             uint8_t pkt[DGE_VISION_EXT_STATUS_LEN];
-            if (DgeVisionEncodeExtStatus(&st, pkt) && UsbVisionPortSend(pkt, sizeof(pkt)))
+            if (DgeVisionEncodeExtStatus(&st, pkt) && VisionPortSend(pkt, sizeof(pkt)))
             {
                 ++tx_status_count;
                 last_status_tx_ms = now_ms;
@@ -222,7 +265,7 @@ void VisionBenchStep(uint32_t now_ms)
         else
         {
             uint8_t pkt[DGE_VISION_STATUS_LEN];
-            if (DgeVisionEncodeStatus(&st, pkt) && UsbVisionPortSend(pkt, sizeof(pkt)))
+            if (DgeVisionEncodeStatus(&st, pkt) && VisionPortSend(pkt, sizeof(pkt)))
             {
                 ++tx_status_count;
                 last_status_tx_ms = now_ms;
@@ -252,8 +295,13 @@ bool VisionBenchConsoleCommand(TextConsole_s *console, const char *line, uint32_
     }
     if (strcmp(line, "vision") == 0 || strcmp(line, "vision status") == 0)
     {
+#if BENCH_UART7_VISION_ACTIVE
+        Uart7VisionPortStats_s u7;
+        Uart7VisionPortGetStats(&u7);
+#else
         UsbVisionPortStats_s usb;
         UsbVisionPortGetStats(&usb);
+#endif
         uint32_t lock = ControlPlatformEnter();
         bool fire_en = fire_enabled;
         bool ext_tx = extended_tx;
@@ -274,6 +322,18 @@ bool VisionBenchConsoleCommand(TextConsole_s *console, const char *line, uint32_
         ControlPlatformExit(lock);
 
         long age_ms = got ? (long)(now_ms - cmd.received_ms) : -1L;
+#if BENCH_UART7_VISION_ACTIVE
+        TextConsolePrint(console,
+            "VISION,link=UART7,baud=%lu,started=%u,proto=%s,mode=%u,speed_cmps=%ld,fire_en=%u,track=%u,fwd=%u,man_ov=%u",
+            (unsigned long)u7.baudrate, (unsigned)u7.started, ext_tx ? "ext" : "std",
+            (unsigned)mode, (long)TextConsoleScaled(speed_mps, 100.0),
+            (unsigned)fire_en, (unsigned)trk, (unsigned)fwd, (unsigned)ov);
+        TextConsolePrint(console,
+            "VISION_IO,rx_cc=%lu,rx_cd=%lu,rx_bad=%lu,rx_ovf=%lu,tx_imu=%lu,tx_st=%lu,tx_busy=%lu,io_err=%lu,rearm=%lu",
+            (unsigned long)rx_cc, (unsigned long)rx_cd, (unsigned long)rx_bad,
+            (unsigned long)u7.rx_overflows, (unsigned long)txi, (unsigned long)txs,
+            (unsigned long)u7.tx_busy, (unsigned long)u7.io_errors, (unsigned long)u7.rx_rearms);
+#else
         TextConsolePrint(console,
             "VISION,usb_cfg=%u,dtr=%u,proto=%s,mode=%u,speed_cmps=%ld,fire_en=%u,track=%u,fwd=%u,man_ov=%u",
             (unsigned)usb.configured, (unsigned)usb.dtr, ext_tx ? "ext" : "std",
@@ -284,6 +344,7 @@ bool VisionBenchConsoleCommand(TextConsole_s *console, const char *line, uint32_
             (unsigned long)rx_cc, (unsigned long)rx_cd, (unsigned long)rx_bad,
             (unsigned long)usb.rx_overflows, (unsigned long)txi, (unsigned long)txs,
             (unsigned long)usb.tx_busy, (unsigned long)usb.io_errors);
+#endif
         TextConsolePrint(console,
             "VISION_CMD,age_ms=%ld,ctrl=%u,shoot=%u,ext=%u,seq=%u,yaw_mrad=%ld,pitch_mrad=%ld,auto_shots=%lu,blocked=%lu",
             age_ms, (unsigned)cmd.control, (unsigned)cmd.shoot, (unsigned)cmd.extended,

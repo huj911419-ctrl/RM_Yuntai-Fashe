@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Standalone USB CDC verification tool for DM-MC02 DGE_hero binary protocol.
+"""Standalone serial verification tool for DM-MC02 DGE_hero binary protocol (UART7 / USB CDC).
 
 Stdlib-only Python 3. Verifies:
   - 0xAA (10 B) IMU quaternion frames, norm error, Hz rate, and DGE_hero YPR
@@ -87,6 +87,8 @@ def auto_find_port() -> Optional[str]:
                     pass
         if not any(t in meta for t in skip):
             return port
+    for port in sorted(glob.glob("/dev/ttyUSB*")):
+        return port
     return None
 
 
@@ -97,7 +99,7 @@ def open_serial(port: str, baud: int) -> int:
     attrs[1] = 0
     attrs[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
     attrs[3] = 0
-    speed = termios.B115200
+    speed = getattr(termios, f"B{baud}", termios.B115200)
     attrs[4] = speed
     attrs[5] = speed
     attrs[6][termios.VMIN] = 0
@@ -108,8 +110,8 @@ def open_serial(port: str, baud: int) -> int:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Verify DM-MC02 DGE_hero USB CDC binary protocol")
-    ap.add_argument("--port", default=None, help="Serial device (default: /dev/gimbal or first non-debugger /dev/ttyACM*)")
+    ap = argparse.ArgumentParser(description="Verify DM-MC02 DGE_hero binary protocol (UART7/USB-TTL or USB CDC)")
+    ap.add_argument("--port", default=None, help="Serial device (default: /dev/gimbal, first non-debugger /dev/ttyACM*, or /dev/ttyUSB*)")
     ap.add_argument("--baud", type=int, default=115200)
     ap.add_argument("--duration", type=float, default=3.0)
     ap.add_argument("--send-zero", action="store_true", help="Send safe control=0 heartbeat frames at 50 Hz")
@@ -120,7 +122,7 @@ def main() -> int:
 
     port = args.port or auto_find_port()
     if not port:
-        print("[ERR] 未找到 DM-MC02 USB CDC 串口 (请指定 --port /dev/ttyACMx)", file=sys.stderr)
+        print("[ERR] 未找到 DM-MC02 视觉串口 (请指定 --port /dev/ttyUSBx 或 /dev/ttyACMx)", file=sys.stderr)
         return 2
 
     fd = open_serial(port, args.baud)

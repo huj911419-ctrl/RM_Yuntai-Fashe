@@ -78,14 +78,14 @@ static bool RobotConsoleCommand(TextConsole_s *console, const char *line, uint32
             {
                 TextConsolePrint(console, "[GIMBAL] gimbal status | gimbal clear | pitch status | gtune | yrec | ytrial");
             }
-            if (BENCH_USB_VISION_ACTIVE)
+            if (BENCH_VISION_ACTIVE)
             {
                 TextConsolePrint(console, "[VISION] vision status | vision proto std|ext | vision speed <10..20> | vision fire on|off");
             }
         }
         return true;
     }
-    if (BENCH_USB_VISION_ACTIVE && VisionBenchConsoleCommand(console, line, now_ms))
+    if (BENCH_VISION_ACTIVE && VisionBenchConsoleCommand(console, line, now_ms))
     {
         return true;
     }
@@ -128,7 +128,7 @@ void RobotInit(void)
     {
         FrictionUsbLogInit();
     }
-#if BENCH_USB_VISION_ACTIVE
+#if BENCH_VISION_ACTIVE
     VisionBenchInit();
 #endif
 #if BENCH_FRICTION_BT_ACTIVE

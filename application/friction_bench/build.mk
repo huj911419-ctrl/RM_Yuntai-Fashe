@@ -38,6 +38,7 @@ C_SOURCES += \
     module/ht_fdcan/ht_fdcan_drive.c \
     module/can2_handover/can2_handover.c \
     module/dge_vision/dge_vision.c \
+    bsp/uart7_vision_port/uart7_vision_port.c \
     bsp/usb_vision_port/usb_vision_port.c \
     module/yaw_velocity_cascade/yaw_velocity_cascade.c \
     module/host_track/host_track.c \
@@ -78,7 +79,7 @@ C_INCLUDES += -Ibsp/feeder_port -Imodule/feeder_drive -Imodule/feeder_control -I
 C_INCLUDES += -Ibsp/pitch_port -Ibsp/gimbal_bench_port -Ibsp/imu_port
 C_INCLUDES += -Iapplication/gimbal_dual -Iapplication/gimbal_control
 C_INCLUDES += -Imodule/imu_sample -Imodule/bmi088_sensor -Imodule/attitude -Imodule/imu_pipeline
-C_INCLUDES += -Imodule/ht_fdcan -Imodule/can2_handover -Imodule/dge_vision -Ibsp/usb_vision_port -Imodule/yaw_velocity_cascade -Imodule/host_track -Imodule/referee
+C_INCLUDES += -Imodule/ht_fdcan -Imodule/can2_handover -Imodule/dge_vision -Ibsp/uart7_vision_port -Ibsp/usb_vision_port -Imodule/yaw_velocity_cascade -Imodule/host_track -Imodule/referee
 C_INCLUDES += -Imodule/gimbal_trajectory -Imodule/gimbal_lqr_eso/include -Imodule/gimbal_lqr_eso/variants
 C_INCLUDES += -Imodule/dm_mit -Imodule/dm_mit_drive
 include application/diagnostics/build.mk

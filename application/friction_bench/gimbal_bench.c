@@ -547,7 +547,7 @@ void GimbalBenchTask(uint32_t now_ms)
 #if BENCH_ENABLE_YAW_POS_LOCK_TEST
     DualRuntimeSetYawPosLock(&runtime, req_pos_lock);
 #endif
-#if BENCH_USB_VISION_ACTIVE
+#if BENCH_VISION_ACTIVE
     {
         VisionBenchControlInput_s vin;
         VisionBenchGetControlInput(&vin);

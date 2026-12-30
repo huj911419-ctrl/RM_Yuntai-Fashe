@@ -1,5 +1,5 @@
 /** @file vision_bench.h
- *  @brief DGE_hero MiniPC auto-aim glue over exclusive USB CDC for friction_bench. */
+ *  @brief DGE_hero MiniPC auto-aim glue over UART7 or USB CDC for friction_bench. */
 #ifndef VISION_BENCH_H
 #define VISION_BENCH_H
 

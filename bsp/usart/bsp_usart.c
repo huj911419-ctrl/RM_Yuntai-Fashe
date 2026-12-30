@@ -16,6 +16,9 @@
 #include "../../application/bench_features.h"
 #include "friction_remote_port.h"
 #include "bt_console_port.h"
+#if BENCH_UART7_VISION_ACTIVE
+#include "uart7_vision_port.h"
+#endif
 #include "usart.h"
 #endif
 
@@ -142,6 +145,12 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
     {
         return;
     }
+#if BENCH_UART7_VISION_ACTIVE
+    if (huart == &huart7 && Uart7VisionPortOnError())
+    {
+        return;
+    }
+#endif
 #if BENCH_BT_USART10_ACTIVE
     if (huart == &huart10 && BtConsolePortOnError())
     {

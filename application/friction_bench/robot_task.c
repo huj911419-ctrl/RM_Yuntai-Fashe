@@ -47,7 +47,7 @@ static void MotorTask(void *argument)
         {
             FeederBenchTask();
         }
-        if (BENCH_USB_VISION_ACTIVE)
+        if (BENCH_VISION_ACTIVE)
         {
             VisionBenchStep(HAL_GetTick());
         }
