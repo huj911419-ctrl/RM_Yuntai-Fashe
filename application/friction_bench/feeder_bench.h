@@ -51,5 +51,9 @@ const char *FeederUsbResultName(FeederUsbResult_e result);
 /** Full "feed ..." console command (including feed status). Returns false when
  *  the line is not a feeder command, so it can chain after the friction parser. */
 bool FeederBenchConsoleCommand(TextConsole_s *console, const char *line, uint32_t now_ms);
+/** Single-owner MotorTask helpers for gated MiniPC auto-fire. */
+bool FeederBenchIsShooterReady(void);
+uint16_t FeederBenchGetShotCount(void);
+bool FeederBenchRequestVisionShot(uint32_t now_ms);
 
 #endif

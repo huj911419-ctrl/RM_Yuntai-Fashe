@@ -69,6 +69,10 @@
 #define FEEDER_REMOTE_TRIGGER_HIGH 0.70f
 #define FEEDER_REMOTE_TRIGGER_LOW 0.20f
 #define FEEDER_REMOTE_DEBOUNCE_MS 30U
+/* 1 = 拨轮往上连发拨弹（Yaw 已交由他板控制，恢复原功能）；往下单发保持不变。 */
+#ifndef FEEDER_ENABLE_REMOTE_JOG
+#define FEEDER_ENABLE_REMOTE_JOG 1
+#endif
 /* 拨轮往上按住连续点动转速（rad/s，约 4 rad/s ≈ 0.64 圈/秒），不受摩擦轮就绪限制，松手即停。 */
 #define FEEDER_JOG_RATE_RAD_S 4.0f
 #define FEEDER_JOG_ACCEL_RAD_S2 25.0f
@@ -103,6 +107,14 @@
 #define FEEDER_PRESTAGE_SETTLE_MS 20U
 #define FEEDER_PRESTAGE_TIMEOUT_MS 700U
 
+
+/* 单发是否强制要求三摩擦轮就绪（S1 非停止 + F1/F2/F3 全部在线达速无故障）：
+ * 0 = 与拨轮往上连转一致，不依赖摩擦轮就绪（S1 停止或单轮未接时也可往下单发 60°）；
+ *     三摩擦轮实际启动且无故障时，咬弹刹停/预上膛/补拨仍自动生效。
+ * 1 = 严格联锁，必须三摩擦轮全部达速无故障才允许单发。 */
+#ifndef FEEDER_SINGLE_REQUIRE_FRICTION
+#define FEEDER_SINGLE_REQUIRE_FRICTION 0
+#endif
 
 /* 仅空载无弹单测拨盘：置 1 时跳过摩擦轮就绪门槛（摩擦轮保持停机），
  * 允许通过 USB feed off -> feed single 单独测试拨盘 60° 步进响应。

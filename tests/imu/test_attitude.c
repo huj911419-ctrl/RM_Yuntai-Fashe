@@ -284,6 +284,44 @@ static void TestBodyFrameIntegration(void)
     assert(attitude.output.valid && !attitude.output.yaw_continuous);
 }
 
+static void TestVibrationRejection(void)
+{
+    Attitude_s attitude;
+    ImuSample_s sample = {.temperature_c = 23.0f};
+    Gravity(&sample, 0.0f, 0.0f);
+    assert(AttitudeInit(&attitude, &config));
+    Calibrate(&attitude, &sample);
+
+    /* Apply 3 s of asymmetric 66.7 Hz vibration with zero gyro: +/-8 m/s^2 on Z
+     * plus +1.5 m/s^2 rectified X bias whenever Z is near 1 g. */
+    for (unsigned i = 0U; i < 1500U; ++i)
+    {
+        unsigned phase = i % 4U;
+        if (phase == 0U)
+        {
+            sample.accel_m_s2[0] = 0.0f;
+            sample.accel_m_s2[2] = GRAVITY + 8.0f;
+        }
+        else if (phase == 2U)
+        {
+            sample.accel_m_s2[0] = 0.0f;
+            sample.accel_m_s2[2] = GRAVITY - 8.0f;
+        }
+        else
+        {
+            sample.accel_m_s2[0] = 1.5f;
+            sample.accel_m_s2[2] = GRAVITY;
+        }
+        sample.accel_m_s2[1] = 0.0f;
+        assert(Step(&attitude, &sample, false));
+        if (i >= 40U)
+        {
+            assert(!attitude.output.accel_correction_used);
+        }
+    }
+    assert(fabsf(attitude.output.pitch_rad) < 0.005f);
+}
+
 int main(void)
 {
     TestInitialization();
@@ -292,6 +330,7 @@ int main(void)
     TestCorrectionAndRejection();
     TestFaults();
     TestBodyFrameIntegration();
-    puts("PASS: stationary bias/tilt, 24 mappings, analytical rotation, yaw/clock wrap, correction gating and latched loss");
+    TestVibrationRejection();
+    puts("PASS: stationary bias/tilt, 24 mappings, analytical rotation, yaw/clock wrap, correction gating, vibration rejection and latched loss");
     return 0;
 }

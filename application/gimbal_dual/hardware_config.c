@@ -14,18 +14,27 @@ DualRuntimeConfig_s GimbalHardwareConfig(void)
             .vision_timeout_ms = 100U, .velocity_feedforward = true,
             .auto_arm_centered_manual = (GIMBAL_DIRECT_MANUAL_ARM != 0),
             .yaw_control_mode = GIMBAL_YAW_CONTROL_MODE,
+            .yaw_window_braking = (GIMBAL_YAW_WINDOW_BRAKING != 0),
             .yaw_velocity = {.kp_out_s = GIMBAL_YAW_VEL_KP_OUT_S,
+                .ki_out_s2 = GIMBAL_YAW_VEL_KI_OUT_S2,
                 .velocity_limit_rad_s = GIMBAL_YAW_VEL_LIMIT_RAD_S,
                 .velocity_slew_rad_s2 = GIMBAL_YAW_VEL_SLEW_RAD_S2,
                 .base_rate_lpf_tau_s = GIMBAL_YAW_VEL_BASE_LPF_TAU_S,
+                .notch_freq_hz = GIMBAL_YAW_VEL_NOTCH_FREQ_HZ,
+                .notch_z_num = GIMBAL_YAW_VEL_NOTCH_Z_NUM,
+                .notch_z_den = GIMBAL_YAW_VEL_NOTCH_Z_DEN,
+                .accel_ff_s = GIMBAL_YAW_VEL_ACCEL_FF_S,
+                .shape_accel_ff = (GIMBAL_YAW_SHAPE_ACCEL_FF != 0),
+                .ref_lpf_tau_s = GIMBAL_YAW_VEL_REF_LPF_TAU_S,
                 .tracking_error_limit_rad = 0.5f,
                 .maximum_measured_rate_rad_s = 6.0f,
                 .dt_min_s = 0.001f, .dt_max_s = 0.010f,
                 .feedback_timeout_s = 0.020f, .reference_timeout_s = 0.100f,
                 .limit_enabled = false,
-                .velocity_feedforward = true, .base_rate_feedforward = true}},
-        .remote = {.channel = {0U, 1U}, .direction = {-1, 1}, .max_rate_rad_s = {0.8f, 0.8f},
-            .deadband = 80.0f / 660.0f, .expo = 0.5f, .timeout_ms = 100U,
+                .velocity_feedforward = true, .base_rate_feedforward = false}},
+        .remote = {.channel = {0U, 1U}, .direction = {-1, 1},
+            .max_rate_rad_s = {[GIMBAL_YAW] = GIMBAL_YAW_RATE_RAD_S, [GIMBAL_PITCH] = GIMBAL_PITCH_RATE_RAD_S},
+            .deadband = GIMBAL_REMOTE_DEADBAND, .expo = GIMBAL_REMOTE_EXPO, .timeout_ms = 100U,
             .manual_only = !BENCH_ENABLE_HOST_TRACK,
             .direct_manual_control = (GIMBAL_DIRECT_MANUAL_ARM != 0)},
         .yaw_ht_drive = {
@@ -58,7 +67,7 @@ DualRuntimeConfig_s GimbalHardwareConfig(void)
             .max_position_error_rad = 0.5f,
             .position_zero_rad = 0.0f,
             .encoder_confirmed = enabled && GIMBAL_YAW_HT_ENCODER_CONFIRMED},
-        .send_ht = NULL, /* Bound once physical CAN2 FD coexistence port is commissioned. */
+        .send_ht = NULL, /* GimbalInit binds the CAN2 sender before runtime initialization. */
         .minimum_cos_pitch = 0.2f, .installation_confirmed = GIMBAL_IMU_MOUNTING_CONFIRMED,
         .output_enabled = enabled
     };
@@ -92,7 +101,9 @@ DualRuntimeConfig_s GimbalHardwareConfig(void)
 
         DualGimbalAxisConfig_s *axis = &c.control.axis[i];
         axis->trajectory = (GimbalTrajectoryConfig_s){.max_rate_rad_s = c.remote.max_rate_rad_s[i],
-            .acceleration_rad_s2 = 3.0f, .deceleration_rad_s2 = 5.0f, .tracking_window_rad = 0.2f};
+            .acceleration_rad_s2 = i == GIMBAL_YAW ? GIMBAL_YAW_ACCEL_RAD_S2 : GIMBAL_PITCH_ACCEL_RAD_S2,
+            .deceleration_rad_s2 = i == GIMBAL_YAW ? GIMBAL_YAW_DECEL_RAD_S2 : GIMBAL_PITCH_DECEL_RAD_S2,
+            .tracking_window_rad = 0.2f};
         axis->maximum_tracking_error_rad = 0.5f;
         axis->maximum_measured_rate_rad_s = 6.0f;
         axis->maximum_temperature_c = drive->temperature_limit_c;
@@ -115,11 +126,13 @@ DualRuntimeConfig_s GimbalHardwareConfig(void)
     pitch->gravity_sin_nm = GIMBAL_PITCH_GRAVITY_SIN_NM;
     pitch->lqr.inertia_kg_m2 = GIMBAL_PITCH_INERTIA_KG_M2;
     pitch->lqr.damping_nm_s_rad = GIMBAL_PITCH_DAMPING_NM_S_RAD;
+    pitch->lqr.coulomb_nm = GIMBAL_PITCH_COULOMB_NM;
     pitch->lqr.k_position = GIMBAL_PITCH_K_POSITION;
     pitch->lqr.k_velocity = GIMBAL_PITCH_K_VELOCITY;
     pitch->lqr.k_integral = GIMBAL_PITCH_K_INTEGRAL;
+    pitch->lqr.velocity_error_filter_tau_s = GIMBAL_PITCH_VEL_ERROR_TAU_S;
     pitch->lqr.eso_gain = GIMBAL_PITCH_ESO_GAIN;
-    pitch->lqr.torque_slew_nm_s = 80.0f;
+    pitch->lqr.torque_slew_nm_s = GIMBAL_PITCH_TORQUE_SLEW_NM_S;
     pitch->lqr.integral_limit_nm = 1.5f;
     pitch->lqr.disturbance_limit_nm = 2.0f;
     pitch->lqr.compensation_limit_nm = 1.0f;

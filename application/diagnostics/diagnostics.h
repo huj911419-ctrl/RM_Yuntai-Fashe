@@ -34,6 +34,10 @@ bool DiagnosticsSetStatusReport(DiagnosticsReport_f report, uint32_t interval_ms
  * Skips a sample when TX has backlog; never waits or changes motor commands. */
 void DiagnosticsSetPeriodicReport(DiagnosticsReport_f report, uint32_t interval_ms);
 uint32_t DiagnosticsSkippedReports(void);
+/** Diagnostic-task owner only. NULL restores the secondary channel's status report.
+ * Independent of the primary (USB) periodic report so BT1/BT2 and USB CSV never collide. */
+void DiagnosticsSetSecondaryPeriodicReport(DiagnosticsReport_f report, uint32_t interval_ms);
+uint32_t DiagnosticsSecondarySkippedReports(void);
 /** Creates one low-priority task; composition calls before scheduler starts. */
 void DiagnosticsTaskStart(void);
 /** Shared formatting for invocation-spacing statistics; diagnostic task only. */

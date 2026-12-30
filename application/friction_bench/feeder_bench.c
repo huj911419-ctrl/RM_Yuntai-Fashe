@@ -10,6 +10,8 @@
 #include <math.h>
 #include <string.h>
 
+#define FEEDER_SINGLE_NEEDS_FRICTION (!FEEDER_BENCH_STANDALONE_DRY_RUN && (FEEDER_SINGLE_REQUIRE_FRICTION != 0))
+
 static FeederDrive_s drive;
 static FeederControl_s feeder;
 static FirePermission_s permission;
@@ -44,7 +46,7 @@ static bool remote_jog_jam_pending;
 static uint32_t remote_jog_jam_since_ms;
 static uint8_t remote_jog_retries;
 static bool remote_jog_jam_latched;
-static const uint32_t kJogPreFaultMask = FEEDER_JAM | FEEDER_MOVE_TIMEOUT;
+static const uint32_t kJogPreFaultMask = FEEDER_JAM | FEEDER_MOVE_TIMEOUT | FEEDER_TIMING;
 static const uint32_t kJogPostFaultMask = FEEDER_JAM | FEEDER_MOVE_TIMEOUT | FEEDER_TIMING;
 static bool remote_jog_rearm_pending;
 static bool delivery_active;
@@ -108,11 +110,19 @@ static void ClearDeliveryState(void)
     delivery_supplemental_used = 0U;
 }
 
-static void StartOperatorSingleLocked(uint32_t now_ms)
+static bool FrictionAllRunningHealthy(const Friction_Telemetry_s *ft)
+{
+    return !FEEDER_BENCH_STANDALONE_DRY_RUN &&
+           ft->status.fault == 0U &&
+           ft->status.enabled_mask == (uint8_t)FRICTION_ALL_MOTORS &&
+           ft->status.online_mask == (uint8_t)FRICTION_ALL_MOTORS;
+}
+
+static void StartOperatorSingleLocked(uint32_t now_ms, bool enable_delivery)
 {
     ClearPostShotState();
     usb_shot_queued = false;
-    delivery_active = !FEEDER_BENCH_STANDALONE_DRY_RUN;
+    delivery_active = enable_delivery;
     delivery_start_ms = now_ms;
     delivery_start_indexes = feeder.status.completed_indexes;
     delivery_waiting_confirm = false;
@@ -120,11 +130,42 @@ static void StartOperatorSingleLocked(uint32_t now_ms)
     Commit(FEEDER_SINGLE, now_ms);
 }
 
-static void StartOperatorSingle(uint32_t now_ms)
+static void StartOperatorSingle(uint32_t now_ms, bool enable_delivery)
 {
     uint32_t lock = ControlPlatformEnter();
-    StartOperatorSingleLocked(now_ms);
+    StartOperatorSingleLocked(now_ms, enable_delivery);
     ControlPlatformExit(lock);
+}
+
+static void KeepFeederIdleDuringJog(const FireCondition_s *friction_cond,
+                                    const FireCondition_s *feeder_cond,
+                                    const FeederFeedback_s *feedback,
+                                    uint32_t now)
+{
+    if (!have_command || command_mode != FEEDER_OFF)
+    {
+        Commit(FEEDER_OFF, now);
+    }
+    const FireRequest_s fire_request =
+    {
+        .id = transaction_id,
+        .received_ms = now,
+        .valid = have_command,
+        .requested = false,
+    };
+    FireInputs_s inputs = {0};
+    inputs.friction = *friction_cond;
+    inputs.feeder = *feeder_cond;
+    FirePermissionStep(&permission, &fire_request, &inputs, now);
+
+    const FeederRequest_s feeder_request =
+    {
+        .mode = FEEDER_OFF,
+        .id = transaction_id,
+        .received_ms = now,
+        .authorized = false,
+    };
+    FeederControlStep(&feeder, &feeder_request, feedback, now);
 }
 
 
@@ -152,7 +193,8 @@ static void StopJog(uint32_t now)
     remote_jog_retries = 0U;
 }
 
-static bool StepRemoteJog(const Friction_Telemetry_s *ft, const FeederFeedback_s *feedback,
+static bool StepRemoteJog(const Friction_Telemetry_s *ft, const FireCondition_s *friction_cond,
+                          const FireCondition_s *feeder_cond, const FeederFeedback_s *feedback,
                           bool drive_available, uint32_t now)
 {
     if (!BENCH_FRICTION_REMOTE_ACTIVE || ft->command_source != FRICTION_SOURCE_REMOTE)
@@ -182,21 +224,24 @@ static bool StepRemoteJog(const Friction_Telemetry_s *ft, const FeederFeedback_s
                    (float)FEEDER_REMOTE_TRIGGER_DIRECTION;
         }
     }
-    bool held_up = trig_valid && trig <= -FEEDER_REMOTE_TRIGGER_HIGH;
+    bool held_up = (FEEDER_ENABLE_REMOTE_JOG != 0) && trig_valid && trig <= -FEEDER_REMOTE_TRIGGER_HIGH;
     bool safe_motor = drive_available && feedback->valid &&
                       isfinite(feedback->rate_rad_s) && isfinite(feedback->temperature_c) &&
                       feedback->temperature_c < 80.0f;
 
     if (!held_up)
     {
+        const bool was_jog_active = remote_jog_active;
+        const bool was_jam_latched = remote_jog_jam_latched;
         const bool pre_fault_ok = (feeder.status.fault & ~kJogPreFaultMask) == 0U;
-        if (remote_jog_active && !remote_jog_jam_latched && safe_motor &&
-            pre_fault_ok && (FEEDER_BENCH_STANDALONE_DRY_RUN || ft->status.fault == 0U))
+        remote_jog_jam_latched = false;
+        StopJog(now);
+        if (was_jog_active && !was_jam_latched && safe_motor &&
+            pre_fault_ok && (!FEEDER_SINGLE_NEEDS_FRICTION || ft->status.fault == 0U) &&
+            (feeder.status.state != FEEDER_READY || permission.status.needs_off || !remote_armed))
         {
             remote_jog_rearm_pending = true;
         }
-        remote_jog_jam_latched = false;
-        StopJog(now);
         return false;
     }
     if (!safe_motor)
@@ -207,6 +252,7 @@ static bool StepRemoteJog(const Friction_Telemetry_s *ft, const FeederFeedback_s
     }
     if (remote_jog_jam_latched)
     {
+        KeepFeederIdleDuringJog(friction_cond, feeder_cond, feedback, now);
         DmMitFrame_s frame;
         if (FeederDriveStep(&drive, false, 0.0f, now, &frame))
         {
@@ -235,6 +281,11 @@ static bool StepRemoteJog(const Friction_Telemetry_s *ft, const FeederFeedback_s
         remote_jog_rate_target = 0.0f;
         remote_jog_integral = 0.0f;
         remote_jog_rate_filt = feedback->rate_rad_s;
+        ClearDeliveryState();
+        ClearPostShotState();
+        remote_shot_queued = false;
+        usb_shot_queued = false;
+        Commit(FEEDER_OFF, now);
     }
 
     static const FeederConfig_s cfg = FEEDER_CONTROL_CONFIG;
@@ -298,6 +349,7 @@ static bool StepRemoteJog(const Friction_Telemetry_s *ft, const FeederFeedback_s
                 remote_jog_jam_latched = true;
                 remote_jog_rearm_pending = false;
                 StopJog(now);
+                KeepFeederIdleDuringJog(friction_cond, feeder_cond, feedback, now);
                 DmMitFrame_s frame;
                 if (FeederDriveStep(&drive, false, 0.0f, now, &frame))
                 {
@@ -315,6 +367,7 @@ static bool StepRemoteJog(const Friction_Telemetry_s *ft, const FeederFeedback_s
         }
     }
 
+    KeepFeederIdleDuringJog(friction_cond, feeder_cond, feedback, now);
     remote_jog_effort = effort;
     DmMitFrame_s frame;
     if (FeederDriveStep(&drive, true, effort, now, &frame))
@@ -372,7 +425,7 @@ static void PollRemoteTrigger(const Friction_Telemetry_s *ft, bool drive_availab
     bool centered = trig_valid && fabsf(trig) <= FEEDER_REMOTE_TRIGGER_LOW;
     bool pressed = trig_valid && trig >= FEEDER_REMOTE_TRIGGER_HIGH;
 
-    if (!rc_online || !trig_valid || rc.remote.needs_off)
+    if (!rc_online || !trig_valid || (FEEDER_SINGLE_NEEDS_FRICTION && rc.remote.needs_off))
     {
         remote_armed = false;
         remote_trigger_latched = false;
@@ -390,20 +443,31 @@ static void PollRemoteTrigger(const Friction_Telemetry_s *ft, bool drive_availab
         return;
     }
 
-    if (rc.remote.group == 0U)
+    const bool enable_delivery = FrictionAllRunningHealthy(ft);
+    if (!FEEDER_SINGLE_NEEDS_FRICTION || rc.remote.group == 0U)
     {
-        remote_jog_rearm_pending = false;
-#if !FEEDER_BENCH_STANDALONE_DRY_RUN
-        remote_shot_queued = false;
-#endif
-        usb_shot_queued = false;
-        ClearPostShotState();
+        if (FEEDER_SINGLE_NEEDS_FRICTION)
+        {
+            remote_jog_rearm_pending = false;
+            remote_shot_queued = false;
+            usb_shot_queued = false;
+            ClearPostShotState();
+        }
+        else if (rc.remote.group == 0U)
+        {
+            usb_shot_queued = false;
+            if (!FrictionAllRunningHealthy(ft))
+            {
+                ClearPostShotState();
+            }
+        }
         if (centered)
         {
             remote_armed = true;
             remote_trigger_latched = false;
             remote_press_pending = false;
-            if (feeder.status.state == FEEDER_FAULT)
+            if (feeder.status.state == FEEDER_FAULT ||
+                (permission.status.needs_off && now - command_ms >= 2U))
             {
                 remote_stop_off_sent = false;
             }
@@ -411,12 +475,12 @@ static void PollRemoteTrigger(const Friction_Telemetry_s *ft, bool drive_availab
              * feeder healthy and clears permission.needs_off -> 0. */
             bool feeder_healthy_now = drive_available && feeder.status.fault == 0U &&
                                       feeder.status.state == FEEDER_READY;
-            bool friction_ok = FEEDER_BENCH_STANDALONE_DRY_RUN || ft->status.fault == 0U;
-            bool stop_state_needs_off = FEEDER_BENCH_STANDALONE_DRY_RUN
+            bool friction_ok = !FEEDER_SINGLE_NEEDS_FRICTION || ft->status.fault == 0U;
+            bool stop_state_needs_off = !FEEDER_SINGLE_NEEDS_FRICTION
                 ? (feeder.status.state == FEEDER_FAULT || feeder.status.state == FEEDER_DISABLED)
                 : (feeder.status.state != FEEDER_READY);
             bool need_rearm_off = !have_command ||
-                                  (!FEEDER_BENCH_STANDALONE_DRY_RUN && command_mode != FEEDER_OFF) ||
+                                  (FEEDER_SINGLE_NEEDS_FRICTION && command_mode != FEEDER_OFF) ||
                                   (drive_available && !remote_stop_off_sent &&
                                    (stop_state_needs_off ||
                                     (permission.status.needs_off && feeder_healthy_now && friction_ok)));
@@ -432,8 +496,24 @@ static void PollRemoteTrigger(const Friction_Telemetry_s *ft, bool drive_availab
             {
                 remote_stop_off_sent = true;
             }
+            if (!FEEDER_SINGLE_NEEDS_FRICTION)
+            {
+                remote_jog_rearm_pending = false;
+                if (remote_shot_queued && now - remote_shot_queued_ms > FEEDER_REMOTE_QUEUE_MS)
+                {
+                    remote_shot_queued = false;
+                }
+                if (remote_shot_queued && remote_armed &&
+                    feeder.status.state == FEEDER_READY && !delivery_active && !PostShotBusy() &&
+                    !permission.status.needs_off)
+                {
+                    remote_shot_queued = false;
+                    StartOperatorSingle(now, enable_delivery);
+                }
+                return;
+            }
         }
-        else if (!FEEDER_BENCH_STANDALONE_DRY_RUN)
+        else if (FEEDER_SINGLE_NEEDS_FRICTION)
         {
             remote_armed = false;
             remote_trigger_latched = false;
@@ -444,34 +524,19 @@ static void PollRemoteTrigger(const Friction_Telemetry_s *ft, bool drive_availab
                 Commit(FEEDER_OFF, now);
             }
         }
-#if !FEEDER_BENCH_STANDALONE_DRY_RUN
-        return;
-#else
-        if (remote_shot_queued && now - remote_shot_queued_ms > FEEDER_REMOTE_QUEUE_MS)
-        {
-            remote_shot_queued = false;
-        }
-        if (remote_shot_queued && remote_armed &&
-            feeder.status.state == FEEDER_READY && !delivery_active && !PostShotBusy() &&
-            !permission.status.needs_off)
-        {
-            remote_shot_queued = false;
-            StartOperatorSingle(now);
-        }
-        if (centered)
+        if (FEEDER_SINGLE_NEEDS_FRICTION)
         {
             return;
         }
-#endif
     }
 
-    /* Running group (S1 low/high). */
+    /* Running group (or any group when FEEDER_SINGLE_NEEDS_FRICTION == 0). */
     remote_stop_off_sent = false;
     if (remote_jog_rearm_pending)
     {
         bool feeder_healthy_now = drive_available && feeder.status.fault == 0U &&
                                   feeder.status.state == FEEDER_READY;
-        bool friction_ok = FEEDER_BENCH_STANDALONE_DRY_RUN || ft->status.fault == 0U;
+        bool friction_ok = !FEEDER_SINGLE_NEEDS_FRICTION || ft->status.fault == 0U;
         if (!friction_ok || !drive_available ||
             (feeder.status.fault & ~kJogPostFaultMask) != 0U)
         {
@@ -519,7 +584,7 @@ static void PollRemoteTrigger(const Friction_Telemetry_s *ft, bool drive_availab
     }
 
     const bool ready_now =
-        (FEEDER_BENCH_STANDALONE_DRY_RUN || ft->readiness.all_ready != 0U) &&
+        (!FEEDER_SINGLE_NEEDS_FRICTION || ft->readiness.all_ready != 0U) &&
         feeder.status.state == FEEDER_READY &&
         !delivery_active &&
         !PostShotBusy() &&
@@ -535,7 +600,7 @@ static void PollRemoteTrigger(const Friction_Telemetry_s *ft, bool drive_availab
         if (remote_shot_queued && ready_now)
         {
             remote_shot_queued = false;
-            StartOperatorSingle(now);
+            StartOperatorSingle(now, enable_delivery);
         }
         return;
     }
@@ -545,7 +610,7 @@ static void PollRemoteTrigger(const Friction_Telemetry_s *ft, bool drive_availab
         if (remote_shot_queued && ready_now)
         {
             remote_shot_queued = false;
-            StartOperatorSingle(now);
+            StartOperatorSingle(now, enable_delivery);
         }
         return;
     }
@@ -556,7 +621,7 @@ static void PollRemoteTrigger(const Friction_Telemetry_s *ft, bool drive_availab
         if (remote_shot_queued && ready_now)
         {
             remote_shot_queued = false;
-            StartOperatorSingle(now);
+            StartOperatorSingle(now, enable_delivery);
         }
         return;
     }
@@ -567,10 +632,10 @@ static void PollRemoteTrigger(const Friction_Telemetry_s *ft, bool drive_availab
         if (ready_now)
         {
             remote_shot_queued = false;
-            StartOperatorSingle(now);
+            StartOperatorSingle(now, enable_delivery);
         }
         else if (!permission.status.needs_off &&
-                 (FEEDER_BENCH_STANDALONE_DRY_RUN || ft->readiness.all_ready != 0U ||
+                 (!FEEDER_SINGLE_NEEDS_FRICTION || ft->readiness.all_ready != 0U ||
                   feeder.status.state != FEEDER_READY || delivery_active || PostShotBusy()))
         {
             remote_shot_queued = true;
@@ -581,7 +646,7 @@ static void PollRemoteTrigger(const Friction_Telemetry_s *ft, bool drive_availab
     if (remote_shot_queued && ready_now)
     {
         remote_shot_queued = false;
-        StartOperatorSingle(now);
+        StartOperatorSingle(now, enable_delivery);
     }
 }
 
@@ -782,7 +847,33 @@ void FeederBenchTask(void)
         return;
     }
 
-    if (StepRemoteJog(&ft, &feedback, drive_available, now))
+#if !FEEDER_SINGLE_NEEDS_FRICTION
+    const FireCondition_s friction_cond =
+    {
+        .received_ms = now,
+        .valid = true,
+        .healthy = true,
+        .ready = true,
+    };
+#else
+    const bool same_granted_tx =
+        permission.status.permitted &&
+        permission.have_request &&
+        permission.last_request_id == transaction_id &&
+        have_command &&
+        command_mode == FEEDER_SINGLE;
+    const bool friction_running_healthy = FrictionAllRunningHealthy(&ft);
+    const FireCondition_s friction_cond =
+    {
+        .received_ms = ft.sample_ms,
+        .valid = ft.initialized != 0U,
+        .healthy = ft.status.fault == 0U,
+        .ready = (ft.readiness.all_ready != 0U) ||
+                 (same_granted_tx && friction_running_healthy),
+    };
+#endif
+
+    if (StepRemoteJog(&ft, &friction_cond, &feeder_cond, &feedback, drive_available, now))
     {
         return;
     }
@@ -800,43 +891,14 @@ void FeederBenchTask(void)
             }
             else if (!PostShotBusy() && !delivery_active &&
                      feeder.status.state == FEEDER_READY &&
-                     (FEEDER_BENCH_STANDALONE_DRY_RUN || ft.readiness.all_ready != 0U))
+                     (!FEEDER_SINGLE_NEEDS_FRICTION || ft.readiness.all_ready != 0U))
             {
                 usb_shot_queued = false;
-                StartOperatorSingleLocked(now);
+                StartOperatorSingleLocked(now, FrictionAllRunningHealthy(&ft));
             }
         }
         ControlPlatformExit(lock);
     }
-
-#if FEEDER_BENCH_STANDALONE_DRY_RUN
-    const FireCondition_s friction_cond =
-    {
-        .received_ms = now,
-        .valid = true,
-        .healthy = true,
-        .ready = true,
-    };
-#else
-    const bool same_granted_tx =
-        permission.status.permitted &&
-        permission.have_request &&
-        permission.last_request_id == transaction_id &&
-        have_command &&
-        command_mode == FEEDER_SINGLE;
-    const bool friction_running_healthy =
-        ft.status.fault == 0U &&
-        ft.status.enabled_mask == (uint8_t)FRICTION_ALL_MOTORS &&
-        ft.status.online_mask == (uint8_t)FRICTION_ALL_MOTORS;
-    const FireCondition_s friction_cond =
-    {
-        .received_ms = ft.sample_ms,
-        .valid = ft.initialized != 0U,
-        .healthy = ft.status.fault == 0U,
-        .ready = (ft.readiness.all_ready != 0U) ||
-                 (same_granted_tx && friction_running_healthy),
-    };
-#endif
 
     /* 5. Per-index permission arbitration. The latched operator command is
      * treated as freshly renewed every control cycle (same transaction ID renews
@@ -1067,6 +1129,9 @@ FeederUsbResult_e FeederUsbExecute(const char *line, uint32_t now_ms)
     }
     if (strcmp(line, "feed single") == 0)
     {
+        Friction_Telemetry_s ft;
+        FrictionGetTelemetry(&ft);
+        const bool enable_delivery = FrictionAllRunningHealthy(&ft);
         uint32_t lock = ControlPlatformEnter();
         if (PostShotBusy())
         {
@@ -1075,7 +1140,7 @@ FeederUsbResult_e FeederUsbExecute(const char *line, uint32_t now_ms)
         }
         else
         {
-            StartOperatorSingleLocked(now_ms);
+            StartOperatorSingleLocked(now_ms, enable_delivery);
         }
         ControlPlatformExit(lock);
         return FEEDER_USB_QUEUED;
@@ -1166,5 +1231,48 @@ bool FeederBenchConsoleCommand(TextConsole_s *console, const char *line, uint32_
     FeederUsbResult_e result = FeederUsbExecute(line, now_ms);
     TextConsolePrint(console, "[%s] %s: %s", result == FEEDER_USB_QUEUED ? "OK" : "ERR",
                      FeederUsbResultName(result), FeedHint(result));
+    return true;
+}
+
+static bool VisionFirePreconditionsMet(uint32_t now_ms)
+{
+    if (!initialized || !drive_configured || !feeder_configured || !permission_configured)
+    {
+        return false;
+    }
+    Friction_Telemetry_s ft;
+    FrictionGetTelemetry(&ft);
+    if (!FrictionAllRunningHealthy(&ft) || ft.readiness.all_ready == 0U)
+    {
+        return false;
+    }
+    if (!remote_armed || remote_jog_active || remote_jog_jam_latched ||
+        delivery_active || PostShotBusy())
+    {
+        return false;
+    }
+    return DmMitDriveAvailable(&drive.motor, now_ms) &&
+           feeder.status.state == FEEDER_READY &&
+           feeder.status.fault == 0U &&
+           !permission.status.needs_off;
+}
+
+bool FeederBenchIsShooterReady(void)
+{
+    return VisionFirePreconditionsMet(last_ms);
+}
+
+uint16_t FeederBenchGetShotCount(void)
+{
+    return (uint16_t)(feeder.status.completed_indexes & 0xFFFFU);
+}
+
+bool FeederBenchRequestVisionShot(uint32_t now_ms)
+{
+    if (!VisionFirePreconditionsMet(now_ms))
+    {
+        return false;
+    }
+    StartOperatorSingle(now_ms, true);
     return true;
 }

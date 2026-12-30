@@ -2,12 +2,14 @@
 #include "friction_remote_bench.h"
 #include "friction_remote_config.h"
 #include "friction_config.h"
+#include "gimbal_bench_config.h"
 #include "control_platform.h"
 
 #define RC_POLL_BYTE_BUDGET 64U
 static FrictionRemote_s remote;
 static DbusDecoder_s observer_decoder;
 static DbusInput_s observed_last_valid;
+static DbusInput_s gimbal_last_valid;
 static FrictionRemoteBenchStatus_s published;
 static uint32_t observed_epoch;
 static uint32_t handoff_ms;
@@ -31,6 +33,7 @@ void FrictionRemoteBenchInit(void)
     const Friction_Control_Config_s limits = FRICTION_CONTROL_CONFIG;
     DbusDecoderInit(&observer_decoder);
     observed_last_valid = (DbusInput_s){0};
+    gimbal_last_valid = (DbusInput_s){0};
     observed_clean = false;
     initialized = config.max_rpm <= limits.max_rpm && config.timeout_ms < limits.command_timeout_ms &&
                   FrictionRemoteInit(&remote, &config);
@@ -89,6 +92,7 @@ void FrictionRemoteBenchPoll(uint32_t now_ms)
         if (DbusDecoderPush(&observer_decoder, byte.byte, byte.received_ms))
         {
             observed_last_valid = observer_decoder.input;
+            gimbal_last_valid = observer_decoder.input;
             observed_clean = true;
         }
         else if (!observer_decoder.input.valid)
@@ -171,9 +175,29 @@ void FrictionRemoteBenchPoll(uint32_t now_ms)
         obs_pub.wheel = 0.0f;
         obs_pub.wheel_valid = false;
     }
+    bool gimbal_online = gimbal_last_valid.valid &&
+                         (now_ms - gimbal_last_valid.received_ms <= GIMBAL_BENCH_REMOTE_TIMEOUT_MS);
+    DbusInput_s gimbal_pub = gimbal_last_valid;
+    if (!gimbal_online)
+    {
+        gimbal_last_valid.valid = false;
+        gimbal_last_valid.wheel_valid = false;
+        gimbal_pub.valid = false;
+        gimbal_pub.wheel_valid = false;
+    }
+    else if (!observed_clean || !obs_online)
+    {
+        for (unsigned i = 0U; i < DBUS_CHANNEL_COUNT; ++i)
+        {
+            gimbal_pub.channel[i] = 0.0f;
+        }
+        gimbal_pub.wheel = 0.0f;
+        gimbal_pub.wheel_valid = false;
+    }
     FrictionRemoteBenchStatus_s status = {
         .remote = remote.status,
         .observed_input = obs_pub,
+        .gimbal_input = gimbal_pub,
         .sample_ms = now_ms, .initialized = initialized,
         .observed_online = obs_online,
         .accepted_frames = accepted_frames, .last_submit = last_submit,

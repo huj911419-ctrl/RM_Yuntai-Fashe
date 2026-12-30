@@ -5,8 +5,9 @@
  * Control law (executed at 500 Hz on the host MCU, feeding HighTorque S2 0x1C):
  *   omega_base = omega_imu_world_z - qdot_yaw
  *   omega_cmd  = (ff_vel ? omega_ref : 0)
+ *              + accel_ff (optionally shaped before the notch)
  *              - (ff_base ? omega_base_filt : 0)
- *              + kp_out * (psi_ref - psi_imu)
+ *              + kp_out * (psi_ref_filtered - psi_imu) + integral
  *
  * Design decisions backed by 2026-12-23 / 2026-12-24 DM-MC02 + HTDW-5036-02-CNE tests:
  *   - No outer integral term (motor internal 3 kHz pi_vel already carries I action;
@@ -52,6 +53,13 @@ typedef struct
     float soft_margin_rad;             /* Soft-stop inset [rad] when limit_enabled. */
     bool velocity_feedforward;         /* Add ref->velocity_rad_s feedforward. */
     bool base_rate_feedforward;        /* Subtract estimated world base yaw rate. */
+    float notch_freq_hz;               /* Biquad resonance damper freq [Hz], 0 bypasses (0.5..15). */
+    float notch_z_num;                 /* Plant damping ratio to cancel [0.05..1.5]. */
+    float notch_z_den;                 /* Target damping ratio [0.10..2.5]. */
+    float accel_ff_s;                  /* Trajectory accel feedforward gain [s] (0..0.25, 0 bypasses). */
+    float ref_lpf_tau_s;               /* 2-DOF reference pos phase-align LPF tau [s] (0..0.20, 0 bypasses). */
+    float ki_out_s2;                   /* Conditional anti-stiction outer integral [1/s^2] (0..20, 0 bypasses). */
+    bool shape_accel_ff;               /* Opt in to 40 ms smoothing and 60% of slew for accel FF. */
 } YawVelCascadeConfig_s;
 
 typedef struct
@@ -68,6 +76,7 @@ typedef struct
 {
     double position_rad;         /* Continuous target world yaw angle [rad]. */
     float velocity_rad_s;        /* Target world yaw rate feedforward [rad/s]. */
+    float acceleration_rad_s2;   /* Optional trajectory accel feedforward [rad/s^2]. */
     float age_s;                 /* Monotonic age of reference sample [s]. */
     bool valid;
 } YawVelCascadeReference_s;
@@ -101,7 +110,7 @@ typedef struct
     float unconstrained_velocity_rad_s;
     double position_error_rad;        /* ref - feedback [rad]. */
     float position_term_rad_s;        /* kp_out * position_error [rad/s]. */
-    float feedforward_rad_s;          /* Applied target velocity feedforward [rad/s]. */
+    float feedforward_rad_s;          /* Velocity + acceleration contributions before notch [rad/s]. */
     float base_rate_est_rad_s;        /* Filtered estimated base world Z rate [rad/s]. */
     uint32_t flags;                   /* YAW_VC_* limiting flags. */
     YawVelCascadeStatus_e status;
@@ -112,8 +121,17 @@ typedef struct
     YawVelCascadeConfig_s config;
     float base_rate_filtered_rad_s;
     float last_cmd_rad_s;
+    float accel_ff_rad_s;             /* Shaped acceleration contribution in velocity units. */
+    float notch_x1;
+    float notch_x2;
+    float notch_y1;
+    float notch_y2;
+    double ref_pos_filtered_rad;
+    float integral_rad_s;
     bool initialized;
     bool base_rate_seeded;
+    bool notch_seeded;
+    bool ref_pos_seeded;
     YawVelCascadeStatus_e fault;
 } YawVelCascade_s;
 

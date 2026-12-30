@@ -167,6 +167,16 @@ static void MockProfile(TextConsole_s *console, uint32_t stamp)
     TextConsolePrint(console, "[mock_profile] t=%lu", (unsigned long)stamp);
 }
 
+static void MockCsvPeriodic(TextConsole_s *console, uint32_t stamp)
+{
+    TextConsolePrint(console, "CSV,%lu", (unsigned long)stamp);
+}
+
+static void MockBt2Periodic(TextConsole_s *console, uint32_t stamp)
+{
+    TextConsolePrint(console, "MT2,%lu", (unsigned long)stamp);
+}
+
 static void InjectBtString(const char *s)
 {
     while (*s != '\0')
@@ -310,6 +320,63 @@ int main(void)
     }
     assert(strstr(usb_tx_log, "[mock_profile]") != NULL);
     assert(bt_tx_used == 0U);
+
+    /* Re-enable BT stream and turn on USB CSV periodic report:
+     * USB must emit CSV while BT stays on the status/profile report. */
+    assert(DiagnosticsSetStatusReport(MockProfile, 1000U));
+    DiagnosticsSetPeriodicReport(MockCsvPeriodic, 100U);
+    InjectBtString("stream on\n");
+    for (unsigned i = 0U; i < 40U; ++i)
+    {
+        DiagnosticsPoll(now_ms);
+        DrainBtTx();
+    }
+    bt_tx_used = 0U;
+    bt_tx_log[0] = '\0';
+    usb_tx_used = 0U;
+    usb_tx_log[0] = '\0';
+    now_ms += 1000U;
+    for (unsigned i = 0U; i < 40U; ++i)
+    {
+        DiagnosticsPoll(now_ms);
+        DrainBtTx();
+    }
+    assert(strstr(usb_tx_log, "CSV,") != NULL);
+    assert(strstr(bt_tx_log, "CSV,") == NULL);
+    assert(strstr(bt_tx_log, "[mock_profile]") != NULL);
+
+    /* Switch secondary (BT) to its own periodic report independently of USB. */
+    DiagnosticsSetSecondaryPeriodicReport(MockBt2Periodic, 100U);
+    bt_tx_used = 0U;
+    bt_tx_log[0] = '\0';
+    usb_tx_used = 0U;
+    usb_tx_log[0] = '\0';
+    now_ms += 100U;
+    for (unsigned i = 0U; i < 40U; ++i)
+    {
+        DiagnosticsPoll(now_ms);
+        DrainBtTx();
+    }
+    assert(strstr(usb_tx_log, "CSV,") != NULL);
+    assert(strstr(usb_tx_log, "MT2,") == NULL);
+    assert(strstr(bt_tx_log, "MT2,") != NULL);
+    assert(strstr(bt_tx_log, "CSV,") == NULL);
+
+    /* Restore secondary (BT) back to status/profile report while USB stays on CSV. */
+    DiagnosticsSetSecondaryPeriodicReport(NULL, 0U);
+    bt_tx_used = 0U;
+    bt_tx_log[0] = '\0';
+    usb_tx_used = 0U;
+    usb_tx_log[0] = '\0';
+    now_ms += 1000U;
+    for (unsigned i = 0U; i < 40U; ++i)
+    {
+        DiagnosticsPoll(now_ms);
+        DrainBtTx();
+    }
+    assert(strstr(usb_tx_log, "CSV,") != NULL);
+    assert(strstr(bt_tx_log, "MT2,") == NULL);
+    assert(strstr(bt_tx_log, "[mock_profile]") != NULL);
     assert(primask == 0U);
 
     puts("PASS: UART7 Bluetooth port RX/TX/error recovery and dual-channel diagnostics isolation");

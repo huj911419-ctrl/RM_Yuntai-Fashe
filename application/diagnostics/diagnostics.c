@@ -24,6 +24,8 @@ static DiagnosticsReport_f status_report;
 static DiagnosticsCommand_f command_profile;
 static DiagnosticsReport_f periodic_report;
 static uint32_t periodic_interval_ms;
+static DiagnosticsReport_f secondary_periodic_report;
+static uint32_t secondary_periodic_interval_ms;
 static uint32_t last_poll_ms;
 static uint32_t max_poll_gap_ms;
 static bool have_poll;
@@ -244,12 +246,14 @@ bool DiagnosticsInitWithCommands(const char *profile_name, DiagnosticsReport_f r
     command_profile = command;
     periodic_report = NULL;
     periodic_interval_ms = 0U;
+    secondary_periodic_report = NULL;
+    secondary_periodic_interval_ms = 0U;
     last_poll_ms = 0U;
     max_poll_gap_ms = 0U;
     have_poll = false;
     primary = (DiagnosticsChannel_s){.period_ms = 1000U, .streaming = true};
     secondary = (DiagnosticsChannel_s){.period_ms = 1000U, .streaming = true};
-    if (!BENCH_ENABLE_USB)
+    if (!BENCH_USB_CONSOLE_ACTIVE)
     {
         return true;
     }
@@ -282,6 +286,17 @@ void DiagnosticsSetPeriodicReport(DiagnosticsReport_f report, uint32_t interval_
     secondary.last_report_ms = last_poll_ms;
 }
 
+void DiagnosticsSetSecondaryPeriodicReport(DiagnosticsReport_f report, uint32_t interval_ms)
+{
+    secondary_periodic_report = report;
+    secondary_periodic_interval_ms = interval_ms;
+    secondary.last_report_ms = last_poll_ms;
+    if (report != NULL)
+    {
+        secondary.streaming = true;
+    }
+}
+
 bool DiagnosticsSetStatusReport(DiagnosticsReport_f report, uint32_t interval_ms)
 {
     if (interval_ms < 200U || interval_ms > 10000U)
@@ -301,6 +316,11 @@ uint32_t DiagnosticsSkippedReports(void)
     return primary.skipped_reports;
 }
 
+uint32_t DiagnosticsSecondarySkippedReports(void)
+{
+    return secondary.skipped_reports;
+}
+
 static void PollChannel(DiagnosticsChannel_s *ch, uint32_t now_ms)
 {
     TextConsole_s *console = ch->console;
@@ -311,24 +331,30 @@ static void PollChannel(DiagnosticsChannel_s *ch, uint32_t now_ms)
         Report(ch, now_ms, false);
         ch->last_report_ms = now_ms;
     }
-    else if (console->session != 0U && ch->streaming &&
-             now_ms - ch->last_report_ms >= (periodic_report != NULL ? periodic_interval_ms : ch->period_ms))
+    else if (console->session != 0U && ch->streaming)
     {
-        ch->last_report_ms = now_ms;
-        if (TextConsolePending(console) == 0U)
+        DiagnosticsReport_f custom = (ch == &primary) ? periodic_report : secondary_periodic_report;
+        uint32_t custom_interval = (ch == &primary) ? periodic_interval_ms : secondary_periodic_interval_ms;
+        bool use_periodic = (custom != NULL);
+        uint32_t interval = use_periodic ? custom_interval : ch->period_ms;
+        if (now_ms - ch->last_report_ms >= interval)
         {
-            if (periodic_report != NULL)
+            ch->last_report_ms = now_ms;
+            if (TextConsolePending(console) == 0U)
             {
-                periodic_report(console, now_ms);
+                if (use_periodic)
+                {
+                    custom(console, now_ms);
+                }
+                else
+                {
+                    Report(ch, now_ms, false);
+                }
             }
             else
             {
-                Report(ch, now_ms, false);
+                ++ch->skipped_reports;
             }
-        }
-        else
-        {
-            ++ch->skipped_reports;
         }
     }
 }

@@ -1,9 +1,15 @@
 #include "hardware_health_core.h"
+#include "attitude.h"
+#include "bmi088_sensor.h"
 #include "dm_mit_drive.h"
+#include "dual_gimbal.h"
 #include "feeder_control.h"
 #include "friction_control.h"
+#include "ht_fdcan.h"
+#include "ht_fdcan_drive.h"
 #include "pitch_aim_core.h"
 #include <assert.h>
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -141,6 +147,71 @@ static void TestFaultFormatters(void)
     HwFormatFeederFault(FEEDER_JAM | FEEDER_MOVE_TIMEOUT | FEEDER_FEEDBACK, small, sizeof(small));
     AssertValidUtf8(small);
     assert(strlen(small) < sizeof(small));
+
+    /* HighTorque S2 drive fault, motor error, and mode formatters. */
+    HwFormatHtDriveFault(0U, buf, sizeof(buf));
+    assert(strcmp(buf, "无") == 0);
+    HwFormatHtDriveFault(HT_FAULT_MODEL | HT_FAULT_MOTOR_ERROR | HT_FAULT_TRACKING, buf, sizeof(buf));
+    assert(strcmp(buf, "型号不符+电机报错+跟踪超差") == 0);
+    AssertValidUtf8(buf);
+    HwFormatHtDriveFault(HT_FAULT_CONFIG | HT_FAULT_TIMEOUT | HT_FAULT_TX, small, sizeof(small));
+    AssertValidUtf8(small);
+    assert(strlen(small) < sizeof(small));
+
+    HwFormatHtMotorError(HT_ERR_NONE, buf, sizeof(buf));
+    assert(strcmp(buf, "无") == 0);
+    HwFormatHtMotorError(HT_ERR_COMM_TIMEOUT, buf, sizeof(buf));
+    assert(strcmp(buf, "通信超时(0x15)") == 0);
+    HwFormatHtMotorError(HT_ERR_MAIN_LOOP_TIMEOUT, buf, sizeof(buf));
+    assert(strcmp(buf, "内环超时(0x0F)") == 0);
+    HwFormatHtMotorError(0x2AU, buf, sizeof(buf));
+    assert(strcmp(buf, "错误码0x2a") == 0);
+    AssertValidUtf8(buf);
+
+    HwFormatHtMode(HT_MODE_VEL, buf, sizeof(buf));
+    assert(strcmp(buf, "速度环") == 0);
+    HwFormatHtMode(HT_MODE_STOP, buf, sizeof(buf));
+    assert(strcmp(buf, "停止") == 0);
+    HwFormatHtMode(HT_MODE_FAULT, buf, sizeof(buf));
+    assert(strcmp(buf, "故障") == 0);
+    HwFormatHtMode(HT_MODE_CALIB_CUR_ZERO, buf, sizeof(buf));
+    assert(strcmp(buf, "校零中") == 0);
+    HwFormatHtMode(0x99U, buf, sizeof(buf));
+    assert(strcmp(buf, "模式0x99") == 0);
+    AssertValidUtf8(buf);
+
+    /* IMU sensor + attitude combined fault formatter. */
+    HwFormatImuFault(0U, 0U, buf, sizeof(buf));
+    assert(strcmp(buf, "无") == 0);
+    HwFormatImuFault(BMI088_SENSOR_ERROR_IO | BMI088_SENSOR_ERROR_ID, ATTITUDE_FAULT_TIMING, buf, sizeof(buf));
+    assert(strcmp(buf, "SPI通信错+芯片ID错+采样周期超时") == 0);
+    AssertValidUtf8(buf);
+    HwFormatImuFault(BMI088_SENSOR_ERROR_IO | BMI088_SENSOR_ERROR_TIMEOUT, ATTITUDE_FAULT_SOURCE, small, sizeof(small));
+    AssertValidUtf8(small);
+    assert(strlen(small) < sizeof(small));
+
+    /* DualGimbal fault formatter. */
+    HwFormatDualGimbalFault(0U, buf, sizeof(buf));
+    assert(strcmp(buf, "无") == 0);
+    HwFormatDualGimbalFault(DUAL_FAULT_LIMIT | DUAL_FAULT_TRACKING | DUAL_FAULT_TRANSPORT, buf, sizeof(buf));
+    assert(strcmp(buf, "触限位+跟踪超差+CAN发失败") == 0);
+    AssertValidUtf8(buf);
+    HwFormatDualGimbalFault(DUAL_FAULT_REMOTE | DUAL_FAULT_MOTOR | DUAL_FAULT_LIMIT, small, sizeof(small));
+    AssertValidUtf8(small);
+    assert(strlen(small) < sizeof(small));
+
+    /* Signed tenths-of-degree formatter including -0.x° and LONG_MIN. */
+    HwFormatDeciDeg(0L, buf, sizeof(buf));
+    assert(strcmp(buf, "0.0°") == 0);
+    HwFormatDeciDeg(5L, buf, sizeof(buf));
+    assert(strcmp(buf, "0.5°") == 0);
+    HwFormatDeciDeg(-5L, buf, sizeof(buf));
+    assert(strcmp(buf, "-0.5°") == 0);
+    HwFormatDeciDeg(-123L, buf, sizeof(buf));
+    assert(strcmp(buf, "-12.3°") == 0);
+    HwFormatDeciDeg(LONG_MIN, buf, sizeof(buf));
+    assert(buf[0] == '-');
+    AssertValidUtf8(buf);
 }
 
 int main(void)

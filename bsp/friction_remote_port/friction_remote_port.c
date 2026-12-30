@@ -1,6 +1,7 @@
 #include "friction_remote_port.h"
 #include "usart.h"
 #if defined(ROBOT_FRICTION_BENCH)
+#include "../../application/bench_features.h"
 #include "bt_console_port.h"
 #endif
 
@@ -37,10 +38,17 @@ bool FrictionRcPortInit(void)
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *handle)
 {
 #if defined(ROBOT_FRICTION_BENCH)
+#if BENCH_BT_USART10_ACTIVE
+    if (handle == &huart10 && BtConsolePortOnRxCplt())
+    {
+        return;
+    }
+#elif BENCH_BT_UART7_ACTIVE
     if (handle == &huart7 && BtConsolePortOnRxCplt())
     {
         return;
     }
+#endif
 #endif
     if (!enabled || handle != &huart5)
     {

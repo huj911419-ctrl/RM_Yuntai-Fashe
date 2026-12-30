@@ -37,6 +37,9 @@ static Friction_Command_Source_e command_source =
 static uint32_t source_epoch;
 static uint8_t source_requires_off;
 #if BENCH_ENABLE_USB && BENCH_FRICTION_ACTIVE
+#if defined(__arm__) && defined(STM32H723xx)
+__attribute__((section(".ram_d1")))
+#endif
 static FrictionRecorder_s recorder;
 /* Same atomic feedback read as this task's control input, never re-read at publication. */
 static DjiSpeedFeedback_s recorded_feedback[FRICTION_MOTOR_COUNT];

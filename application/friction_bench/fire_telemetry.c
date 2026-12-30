@@ -5,6 +5,7 @@
 #include "friction_remote_bench.h"
 #include "friction_remote_config.h"
 #include "feeder_bench.h"
+#include "gimbal_bench.h"
 #include "pitch_aim.h"
 #include "control_platform.h"
 #include <math.h>
@@ -34,11 +35,13 @@ static uint32_t flog_seq;
 static Friction_Telemetry_s step_ft;
 static FeederBenchStatus_s step_fb;
 static PitchAimStatus_s step_pa;
+static GimbalBenchStatus_s step_gb;
 
 static Friction_Telemetry_s cmd_ft;
 static FrictionRemoteBenchStatus_s cmd_rc;
 static FeederBenchStatus_s cmd_fb;
 static PitchAimStatus_s cmd_pa;
+static GimbalBenchStatus_s cmd_gb;
 static ShotEventRecord_s cmd_shot_buf[SHOT_EVENT_CAPACITY];
 
 static long RoundInt(double value)
@@ -127,15 +130,30 @@ void FireTelemetryStep(uint32_t now_ms)
     {
         FeederBenchGetStatus(&step_fb);
     }
-    if (BENCH_FRICTION_PITCH_ACTIVE)
+    float pitch_ang = 0.0f;
+    float pitch_target = 0.0f;
+    float pitch_err = 0.0f;
+    float pitch_trq = 0.0f;
+    if (BENCH_FRICTION_GIMBAL_ACTIVE)
+    {
+        GimbalBenchGetStatus(&step_gb);
+        pitch_ang = step_gb.runtime.mechanical_rad[GIMBAL_PITCH];
+        pitch_target = (float)step_gb.runtime.control.reference[GIMBAL_PITCH].angle_rad;
+        pitch_err = fabsf(step_gb.runtime.control.axis[GIMBAL_PITCH].error_rad);
+        pitch_trq = fabsf(step_gb.runtime.control.axis[GIMBAL_PITCH].torque_nm);
+        (void)pitch_target;
+    }
+    else if (BENCH_FRICTION_PITCH_ACTIVE)
     {
         PitchAimGetStatus(&step_pa);
+        pitch_ang = step_pa.joint_rad;
+        pitch_target = step_pa.core_output.target_rad;
+        pitch_err = fabsf(pitch_target - pitch_ang);
+        pitch_trq = fabsf(step_pa.core_output.torque_nm);
     }
 
     float feed_eff = step_fb.jog_active ? fabsf(step_fb.jog_effort) : fabsf(step_fb.feeder.effort);
     float feed_rate = fabsf(step_fb.disk_rate_rad_s);
-    float pitch_err = fabsf(step_pa.core_output.target_rad - step_pa.joint_rad);
-    float pitch_trq = fabsf(step_pa.core_output.torque_nm);
 
     ShotEventSample_s sample = {0};
     sample.now_ms = now_ms;
@@ -181,8 +199,8 @@ void FireTelemetryStep(uint32_t now_ms)
         }
         window_acc.feed_eff_abs_max = feed_eff;
         window_acc.feed_rate_abs_max = feed_rate;
-        window_acc.pitch_ang_min = step_pa.joint_rad;
-        window_acc.pitch_ang_max = step_pa.joint_rad;
+        window_acc.pitch_ang_min = pitch_ang;
+        window_acc.pitch_ang_max = pitch_ang;
         window_acc.pitch_err_abs_max = pitch_err;
         window_acc.pitch_trq_abs_max = pitch_trq;
     }
@@ -202,8 +220,8 @@ void FireTelemetryStep(uint32_t now_ms)
         }
         if (feed_eff > window_acc.feed_eff_abs_max) window_acc.feed_eff_abs_max = feed_eff;
         if (feed_rate > window_acc.feed_rate_abs_max) window_acc.feed_rate_abs_max = feed_rate;
-        if (step_pa.joint_rad < window_acc.pitch_ang_min) window_acc.pitch_ang_min = step_pa.joint_rad;
-        if (step_pa.joint_rad > window_acc.pitch_ang_max) window_acc.pitch_ang_max = step_pa.joint_rad;
+        if (pitch_ang < window_acc.pitch_ang_min) window_acc.pitch_ang_min = pitch_ang;
+        if (pitch_ang > window_acc.pitch_ang_max) window_acc.pitch_ang_max = pitch_ang;
         if (pitch_err > window_acc.pitch_err_abs_max) window_acc.pitch_err_abs_max = pitch_err;
         if (pitch_trq > window_acc.pitch_trq_abs_max) window_acc.pitch_trq_abs_max = pitch_trq;
     }
@@ -264,7 +282,36 @@ bool FireTelemetryConsoleCommand(TextConsole_s *console, const char *line, uint3
     if (BENCH_FRICTION_ACTIVE) FrictionGetTelemetry(&cmd_ft);
     if (BENCH_FRICTION_REMOTE_ACTIVE) FrictionRemoteBenchGetStatus(&cmd_rc);
     if (BENCH_FEEDER_ACTIVE) FeederBenchGetStatus(&cmd_fb);
-    if (BENCH_FRICTION_PITCH_ACTIVE) PitchAimGetStatus(&cmd_pa);
+    memset(&cmd_gb, 0, sizeof(cmd_gb));
+    unsigned pitch_state = 0U;
+    uint32_t pitch_fault = 0U;
+    float cmd_pitch_target = 0.0f;
+    float cmd_pitch_ang = 0.0f;
+    float cmd_pitch_trq = 0.0f;
+    unsigned cmd_pitch_temp = 0U;
+    if (BENCH_FRICTION_GIMBAL_ACTIVE)
+    {
+        GimbalBenchGetStatus(&cmd_gb);
+        bool en = (cmd_gb.runtime.control.enabled_mask & (1U << GIMBAL_PITCH)) != 0U;
+        pitch_state = cmd_gb.runtime.control.fault != 0U ? 3U : (en ? 2U : 0U);
+        pitch_fault = cmd_gb.runtime.control.fault;
+        cmd_pitch_target = (float)cmd_gb.runtime.control.reference[GIMBAL_PITCH].angle_rad;
+        cmd_pitch_ang = cmd_gb.runtime.mechanical_rad[GIMBAL_PITCH];
+        cmd_pitch_trq = fabsf(cmd_gb.runtime.control.axis[GIMBAL_PITCH].torque_nm);
+        uint8_t tm = cmd_gb.runtime.motor[GIMBAL_PITCH].mos_temperature_c;
+        uint8_t tr = cmd_gb.runtime.motor[GIMBAL_PITCH].rotor_temperature_c;
+        cmd_pitch_temp = (unsigned)(tr > tm ? tr : tm);
+    }
+    else if (BENCH_FRICTION_PITCH_ACTIVE)
+    {
+        PitchAimGetStatus(&cmd_pa);
+        pitch_state = (unsigned)cmd_pa.core_output.state;
+        pitch_fault = cmd_pa.core_output.fault;
+        cmd_pitch_target = cmd_pa.core_output.target_rad;
+        cmd_pitch_ang = cmd_pa.joint_rad;
+        cmd_pitch_trq = fabsf(cmd_pa.core_output.torque_nm);
+        cmd_pitch_temp = (unsigned)(cmd_pa.temp_rotor_c > cmd_pa.temp_mos_c ? cmd_pa.temp_rotor_c : cmd_pa.temp_mos_c);
+    }
 
     FireWindow_s win;
     uint32_t lock = ControlPlatformEnter();
@@ -282,10 +329,10 @@ bool FireTelemetryConsoleCommand(TextConsole_s *console, const char *line, uint3
         }
         win.feed_eff_abs_max = cmd_fb.jog_active ? fabsf(cmd_fb.jog_effort) : fabsf(cmd_fb.feeder.effort);
         win.feed_rate_abs_max = fabsf(cmd_fb.disk_rate_rad_s);
-        win.pitch_ang_min = cmd_pa.joint_rad;
-        win.pitch_ang_max = cmd_pa.joint_rad;
-        win.pitch_err_abs_max = fabsf(cmd_pa.core_output.target_rad - cmd_pa.joint_rad);
-        win.pitch_trq_abs_max = fabsf(cmd_pa.core_output.torque_nm);
+        win.pitch_ang_min = cmd_pitch_ang;
+        win.pitch_ang_max = cmd_pitch_ang;
+        win.pitch_err_abs_max = fabsf(cmd_pitch_target - cmd_pitch_ang);
+        win.pitch_trq_abs_max = cmd_pitch_trq;
     }
 
     ++flog_seq;
@@ -338,14 +385,14 @@ bool FireTelemetryConsoleCommand(TextConsole_s *console, const char *line, uint3
         cmd_fb.jog_active ? 1U : 0U,
         cmd_fb.jog_reversing ? 1U : 0U,
         cmd_fb.jog_jam_latched ? 1U : 0U,
-        (unsigned)cmd_pa.core_output.state,
-        (unsigned long)cmd_pa.core_output.fault,
-        MilliInt(cmd_pa.core_output.target_rad),
-        MilliInt(cmd_pa.joint_rad),
+        pitch_state,
+        (unsigned long)pitch_fault,
+        MilliInt(cmd_pitch_target),
+        MilliInt(cmd_pitch_ang),
         MilliInt(win.pitch_ang_max - win.pitch_ang_min),
         MilliInt(win.pitch_err_abs_max),
         MilliInt(win.pitch_trq_abs_max),
-        (unsigned)(cmd_pa.temp_rotor_c > cmd_pa.temp_mos_c ? cmd_pa.temp_rotor_c : cmd_pa.temp_mos_c));
+        cmd_pitch_temp);
 
     lock = ControlPlatformEnter();
     uint32_t unread = ShotEventLogPopUnread(&shot_log, cmd_shot_buf, SHOT_EVENT_CAPACITY);

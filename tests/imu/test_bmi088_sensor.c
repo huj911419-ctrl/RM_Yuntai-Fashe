@@ -15,8 +15,8 @@ static void Ready(Bmi088Sensor_s *sensor, FakeBmi088_s *fake)
         fake->tick += 2U;
     }
     assert(sensor->state == BMI088_SENSOR_READY && fake->reset_count == 2U);
-    assert(fake->registers[BMI088_SENSOR_ACCEL][0x40] == 0xABU);
-    assert(fake->registers[BMI088_SENSOR_ACCEL][0x41] == 1U);
+    assert(fake->registers[BMI088_SENSOR_ACCEL][0x40] == 0x8BU);
+    assert(fake->registers[BMI088_SENSOR_ACCEL][0x41] == 3U);
     assert(fake->registers[BMI088_SENSOR_GYRO][0x10] == 0x82U);
 }
 
@@ -35,7 +35,7 @@ static void TestDecode(void)
     ImuSample_s sample;
     assert(Bmi088SensorStep(&sensor, fake.tick, &sample));
     assert(sample.timestamp_ms == fake.tick && sensor.sample_count == 1U);
-    assert(fabsf(sample.accel_m_s2[0] + 3.0f * 9.80665f) < 0.0001f);
+    assert(fabsf(sample.accel_m_s2[0] + 12.0f * 9.80665f) < 0.0005f);
     assert(fabsf(sample.gyro_rad_s[0] - 17.4532925f) < 0.0001f);
     assert(fabsf(sample.gyro_rad_s[1] + 17.4532925f) < 0.0001f);
     assert(sample.temperature_c == 22.875f);
@@ -119,11 +119,44 @@ static void TestReadFaults(void)
     }
 }
 
+static void TestAccelShockDebounce(void)
+{
+    FakeBmi088_s fake;
+    Bmi088Sensor_s sensor;
+    ImuSample_s sample = {.temperature_c = 25.0f};
+    FakeBmi088Init(&fake);
+    Ready(&sensor, &fake);
+
+    /* Single transient accel saturation is dropped without latching a fault. */
+    FakeBmi088Raw(&fake, BMI088_SENSOR_ACCEL, 0U, INT16_MAX);
+    assert(!Bmi088SensorStep(&sensor, fake.tick, &sample));
+    assert(sensor.state == BMI088_SENSOR_READY && sensor.fault == 0U && sensor.accel_range_streak == 1U);
+
+    /* Next normal sample clears the streak and succeeds. */
+    fake.tick += 2U;
+    FakeBmi088Raw(&fake, BMI088_SENSOR_ACCEL, 0U, 0);
+    assert(Bmi088SensorStep(&sensor, fake.tick, &sample));
+    assert(sensor.accel_range_streak == 0U && sensor.fault == 0U);
+
+    /* 8 consecutive saturated accel samples latch BMI088_SENSOR_ERROR_RANGE. */
+    FakeBmi088Raw(&fake, BMI088_SENSOR_ACCEL, 1U, INT16_MIN);
+    for (unsigned i = 0U; i < 7U; ++i)
+    {
+        fake.tick += 2U;
+        assert(!Bmi088SensorStep(&sensor, fake.tick, &sample));
+        assert(sensor.state == BMI088_SENSOR_READY && sensor.fault == 0U);
+    }
+    fake.tick += 2U;
+    assert(!Bmi088SensorStep(&sensor, fake.tick, &sample));
+    assert(sensor.state == BMI088_SENSOR_FAULT && sensor.fault == BMI088_SENSOR_ERROR_RANGE);
+}
+
 int main(void)
 {
     TestDecode();
     TestStartupFaults();
     TestReadFaults();
-    puts("PASS: sensor startup/readback, SPI dummy bytes, signed SI/temperature conversion, fresh data and fault latching");
+    TestAccelShockDebounce();
+    puts("PASS: sensor startup/readback, SPI dummy bytes, signed SI/temperature conversion, shock debounce and fault latching");
     return 0;
 }

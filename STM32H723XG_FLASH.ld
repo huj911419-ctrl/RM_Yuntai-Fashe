@@ -196,6 +196,15 @@ SECTIONS
     . = ALIGN(8);
   } >DTCMRAM
 
+  /* Uninitialized large diagnostic buffers in 320 KB AXI SRAM (must be initialized in software). */
+  .ram_d1 (NOLOAD) :
+  {
+    . = ALIGN(4);
+    *(.ram_d1)
+    *(.ram_d1*)
+    . = ALIGN(4);
+  } >RAM_D1
+
 
 
   /* Remove information from the standard libraries */

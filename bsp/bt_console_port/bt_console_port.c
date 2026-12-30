@@ -3,9 +3,9 @@
 #include "usart.h"
 #include <string.h>
 
-#if BENCH_BT_UART7_ACTIVE || BENCH_GIMBAL_BT_ACTIVE
+#if BENCH_BT_UART7_ACTIVE || BENCH_BT_USART10_ACTIVE
 
-#if BENCH_GIMBAL_BT_ACTIVE
+#if BENCH_BT_USART10_ACTIVE
 #define BT_UART_HANDLE huart10
 #else
 #define BT_UART_HANDLE huart7
@@ -155,7 +155,7 @@ TextConsolePort_s BtConsolePortInit(uint32_t baudrate)
 
 #ifdef GPIOE
     {
-#if BENCH_GIMBAL_BT_ACTIVE
+#if BENCH_BT_USART10_ACTIVE
         /* Keep USART10_RX (PE2) idle-high and configure TX (PE3) AF11. */
         GPIO_InitTypeDef pin = {0};
         pin.Pin = GPIO_PIN_2;

@@ -12,8 +12,17 @@ static YawVelCascadeStatus_e LatchFault(YawVelCascade_s *ctrl,
     {
         ctrl->fault = status;
         ctrl->last_cmd_rad_s = 0.0f;
+        ctrl->accel_ff_rad_s = 0.0f;
         ctrl->base_rate_seeded = false;
         ctrl->base_rate_filtered_rad_s = 0.0f;
+        ctrl->notch_x1 = 0.0f;
+        ctrl->notch_x2 = 0.0f;
+        ctrl->notch_y1 = 0.0f;
+        ctrl->notch_y2 = 0.0f;
+        ctrl->notch_seeded = false;
+        ctrl->ref_pos_filtered_rad = 0.0;
+        ctrl->integral_rad_s = 0.0f;
+        ctrl->ref_pos_seeded = false;
     }
     if (out != NULL)
     {
@@ -61,10 +70,23 @@ bool YawVelCascadeConfigValid(const YawVelCascadeConfig_s *cfg)
               isfinite(cfg->dt_min_s) && cfg->dt_min_s > 0.0f &&
               isfinite(cfg->dt_max_s) && cfg->dt_max_s >= cfg->dt_min_s &&
               isfinite(cfg->feedback_timeout_s) && cfg->feedback_timeout_s > 0.0f &&
-              isfinite(cfg->reference_timeout_s) && cfg->reference_timeout_s > 0.0f;
+              isfinite(cfg->reference_timeout_s) && cfg->reference_timeout_s > 0.0f &&
+              isfinite(cfg->accel_ff_s) && cfg->accel_ff_s >= 0.0f && cfg->accel_ff_s <= 0.25f &&
+              isfinite(cfg->notch_freq_hz) && cfg->notch_freq_hz >= 0.0f && cfg->notch_freq_hz <= 15.0f &&
+              isfinite(cfg->ref_lpf_tau_s) && cfg->ref_lpf_tau_s >= 0.0f && cfg->ref_lpf_tau_s <= 0.20f &&
+              isfinite(cfg->ki_out_s2) && cfg->ki_out_s2 >= 0.0f && cfg->ki_out_s2 <= 20.0f;
     if (!ok)
     {
         return false;
+    }
+    if (cfg->notch_freq_hz > 0.0f)
+    {
+        if (cfg->notch_freq_hz < 0.5f ||
+            !isfinite(cfg->notch_z_num) || cfg->notch_z_num < 0.05f || cfg->notch_z_num > 1.5f ||
+            !isfinite(cfg->notch_z_den) || cfg->notch_z_den < 0.10f || cfg->notch_z_den > 2.5f)
+        {
+            return false;
+        }
     }
     if (cfg->limit_enabled)
     {
@@ -107,7 +129,16 @@ void YawVelCascadeReset(YawVelCascade_s *ctrl)
     }
     ctrl->base_rate_filtered_rad_s = 0.0f;
     ctrl->last_cmd_rad_s = 0.0f;
+    ctrl->accel_ff_rad_s = 0.0f;
     ctrl->base_rate_seeded = false;
+    ctrl->notch_x1 = 0.0f;
+    ctrl->notch_x2 = 0.0f;
+    ctrl->notch_y1 = 0.0f;
+    ctrl->notch_y2 = 0.0f;
+    ctrl->notch_seeded = false;
+    ctrl->ref_pos_filtered_rad = 0.0;
+    ctrl->integral_rad_s = 0.0f;
+    ctrl->ref_pos_seeded = false;
     ctrl->fault = YAW_VC_OK;
 }
 
@@ -174,6 +205,39 @@ bool YawVelCascadeEstimateBaseRate3D(float roll_rad, float pitch_rad,
     return true;
 }
 
+/* At 500 Hz the +22 to -32 rad/s^2 transition requests a 2.43 rad/s
+ * change at 45 ms lead, versus 0.17 rad/s available at 85 rad/s^2.
+ * Shape the acceleration term before it can excite the notch. The 40 ms
+ * pole spans the short pulse's braking phase. Reserve 40% of slew for
+ * the velocity ramp (32/85) and leave the final output limits intact. */
+static double AccelFeedforward(YawVelCascade_s *ctrl,
+                              const YawVelCascadeReference_s *ref, float dt_s)
+{
+    const YawVelCascadeConfig_s *cfg = &ctrl->config;
+    const double gain = cfg->accel_ff_s;
+    const double raw = gain * ref->acceleration_rad_s2;
+    if (!cfg->shape_accel_ff || gain == 0.0 || cfg->velocity_slew_rad_s2 == 0.0f)
+    {
+        ctrl->accel_ff_rad_s = 0.0f;
+        return raw;
+    }
+
+    const double bound = fmin(cfg->velocity_limit_rad_s, gain * cfg->velocity_slew_rad_s2);
+    const double target = fmin(bound, fmax(-bound, raw));
+    const double max_step = 0.6 * cfg->velocity_slew_rad_s2 * dt_s;
+    const double previous = ctrl->accel_ff_rad_s;
+    /* At cruise, retire residual thrust at the allowed rate. Keep the pole
+     * at rest to avoid a second step as the braking term unwinds. */
+    const bool cruise = target == 0.0 && previous * ref->velocity_rad_s > 0.0;
+    const double alpha = cruise ? 1.0 : dt_s / (0.040 + dt_s);
+    const double delta = alpha * (target - previous);
+    const double shaped = previous + fmin(max_step, fmax(-max_step, delta));
+    /* Reach exact rest below the command resolution. */
+    ctrl->accel_ff_rad_s = (target == 0.0 && fabs(previous) <= fmin(1e-4, max_step))
+                            ? 0.0f : (float)shaped;
+    return ctrl->accel_ff_rad_s;
+}
+
 YawVelCascadeStatus_e YawVelCascadeStep(YawVelCascade_s *ctrl,
                                         const YawVelCascadeFeedback_s *fb,
                                         const YawVelCascadeReference_s *ref,
@@ -211,6 +275,7 @@ YawVelCascadeStatus_e YawVelCascadeStep(YawVelCascade_s *ctrl,
     }
     if (ref == NULL || !ref->valid ||
         !isfinite(ref->position_rad) || !isfinite(ref->velocity_rad_s) ||
+        !isfinite(ref->acceleration_rad_s2) ||
         !isfinite(ref->age_s) || ref->age_s < 0.0f)
     {
         return LatchFault(ctrl, YAW_VC_BAD_REFERENCE, out);
@@ -278,9 +343,64 @@ YawVelCascadeStatus_e YawVelCascadeStep(YawVelCascade_s *ctrl,
         ctrl->base_rate_seeded = true;
     }
 
-    const double ff = cfg->velocity_feedforward ? (double)ref->velocity_rad_s : 0.0;
+    double fb_pos_err = pos_err;
+    if (cfg->ref_lpf_tau_s > 0.0f)
+    {
+        if (!ctrl->ref_pos_seeded)
+        {
+            ctrl->ref_pos_filtered_rad = ref->position_rad;
+            ctrl->ref_pos_seeded = true;
+        }
+        else
+        {
+            const double alpha = (double)dt_s / ((double)cfg->ref_lpf_tau_s + (double)dt_s);
+            const double filt_ref = ctrl->ref_pos_filtered_rad +
+                                    alpha * (ref->position_rad - ctrl->ref_pos_filtered_rad);
+            if (!isfinite(filt_ref))
+            {
+                return LatchFault(ctrl, YAW_VC_NUMERIC_FAULT, out);
+            }
+            ctrl->ref_pos_filtered_rad = filt_ref;
+        }
+        fb_pos_err = ctrl->ref_pos_filtered_rad - fb->world_angle_rad;
+        if (!isfinite(fb_pos_err))
+        {
+            return LatchFault(ctrl, YAW_VC_NUMERIC_FAULT, out);
+        }
+    }
+    else
+    {
+        ctrl->ref_pos_filtered_rad = ref->position_rad;
+        ctrl->ref_pos_seeded = false;
+    }
+
+    if (cfg->ki_out_s2 > 0.0f)
+    {
+        if (fabsf(ref->velocity_rad_s) <= 0.20f && fabs(fb_pos_err) < 0.06)
+        {
+            double cand = (double)ctrl->integral_rad_s + (double)cfg->ki_out_s2 * fb_pos_err * (double)dt_s;
+            if (!isfinite(cand))
+            {
+                return LatchFault(ctrl, YAW_VC_NUMERIC_FAULT, out);
+            }
+            if (cand > 0.20) cand = 0.20;
+            if (cand < -0.20) cand = -0.20;
+            ctrl->integral_rad_s = (float)cand;
+        }
+        else if (fabsf(ref->velocity_rad_s) > 0.20f)
+        {
+            ctrl->integral_rad_s *= 0.96f;
+        }
+    }
+    else
+    {
+        ctrl->integral_rad_s = 0.0f;
+    }
+
+    const double ff = (cfg->velocity_feedforward ? (double)ref->velocity_rad_s : 0.0) +
+                      AccelFeedforward(ctrl, ref, dt_s);
     const double base_ff = cfg->base_rate_feedforward ? (double)ctrl->base_rate_filtered_rad_s : 0.0;
-    const double pos_term = (double)cfg->kp_out_s * pos_err;
+    const double pos_term = (double)cfg->kp_out_s * fb_pos_err + (double)ctrl->integral_rad_s;
     const double unconstrained = ff - base_ff + pos_term;
     if (!isfinite(unconstrained))
     {
@@ -291,6 +411,46 @@ YawVelCascadeStatus_e YawVelCascadeStep(YawVelCascade_s *ctrl,
     if (!isfinite(cmd))
     {
         return LatchFault(ctrl, YAW_VC_NUMERIC_FAULT, out);
+    }
+    if (cfg->notch_freq_hz > 0.0f)
+    {
+        const double wn = 6.28318530717958647692 * (double)cfg->notch_freq_hz;
+        const double k = 2.0 / (double)dt_s;
+        const double wn2 = wn * wn;
+        const double k2 = k * k;
+        const double a0 = k2 + 2.0 * (double)cfg->notch_z_den * wn * k + wn2;
+        const double b0 = (k2 + 2.0 * (double)cfg->notch_z_num * wn * k + wn2) / a0;
+        const double b1 = (2.0 * wn2 - 2.0 * k2) / a0;
+        const double b2 = (k2 - 2.0 * (double)cfg->notch_z_num * wn * k + wn2) / a0;
+        const double a1 = b1;
+        const double a2 = (k2 - 2.0 * (double)cfg->notch_z_den * wn * k + wn2) / a0;
+        if (!ctrl->notch_seeded)
+        {
+            ctrl->notch_x1 = cmd;
+            ctrl->notch_x2 = cmd;
+            ctrl->notch_y1 = cmd;
+            ctrl->notch_y2 = cmd;
+            ctrl->notch_seeded = true;
+        }
+        const double y = b0 * (double)cmd + b1 * (double)ctrl->notch_x1 + b2 * (double)ctrl->notch_x2 -
+                         a1 * (double)ctrl->notch_y1 - a2 * (double)ctrl->notch_y2;
+        if (!isfinite(y))
+        {
+            return LatchFault(ctrl, YAW_VC_NUMERIC_FAULT, out);
+        }
+        ctrl->notch_x2 = ctrl->notch_x1;
+        ctrl->notch_x1 = cmd;
+        ctrl->notch_y2 = ctrl->notch_y1;
+        ctrl->notch_y1 = (float)y;
+        cmd = (float)y;
+    }
+    else
+    {
+        ctrl->notch_seeded = false;
+        ctrl->notch_x1 = 0.0f;
+        ctrl->notch_x2 = 0.0f;
+        ctrl->notch_y1 = 0.0f;
+        ctrl->notch_y2 = 0.0f;
     }
 
     uint32_t flags = 0U;
@@ -313,6 +473,10 @@ YawVelCascadeStatus_e YawVelCascadeStep(YawVelCascade_s *ctrl,
         }
     }
 
+    if (soft_stop)
+    {
+        ctrl->accel_ff_rad_s = 0.0f;
+    }
     if (cmd > cfg->velocity_limit_rad_s)
     {
         cmd = cfg->velocity_limit_rad_s;

@@ -5,6 +5,18 @@
 #include <math.h>
 #include <string.h>
 
+/* HighTorque S2 TINT16 wire scale is 10000 LSB/rev.
+ * Live HTDW-5036-02-CNE Classic 1M feedback wraps single-turn position at
+ * +/-0.5 rev (+/-5000 LSB, period 10000), while multi-turn TINT16 wraps at
+ * int16 +/-32768 LSB (period 65536). Fold +/-10000 only right across the
+ * +/-5000 seam so real position jumps are still caught by the delta budget. */
+enum
+{
+    HT_TINT16_SINGLE_TURN_LSB     = 10000,
+    HT_TINT16_SINGLE_TURN_SEAM_LO = 4000,
+    HT_TINT16_SINGLE_TURN_SEAM_HI = 5100
+};
+
 static uint8_t TargetModeByte(HtFdcanControlMode_e control_mode)
 {
     return (control_mode == HT_CTRL_VELOCITY) ? (uint8_t)HT_MODE_VEL : (uint8_t)HT_MODE_MIT;
@@ -74,6 +86,7 @@ static void Enter(HtFdcanDrive_s *d, HtFdcanDriveState_e state, uint32_t now_ms)
     if (state != HT_DRIVE_RUNNING)
     {
         d->torque_feedback_valid = false;
+        d->pos_hold_phase = HT_POS_HOLD_OFF;
     }
 }
 
@@ -140,6 +153,7 @@ void HtFdcanDriveFault(HtFdcanDrive_s *d, uint32_t fault)
         d->stop_cmd_sent = false;
         d->stop_query_sent = false;
         d->torque_feedback_valid = false;
+        d->pos_hold_phase = HT_POS_HOLD_OFF;
     }
 }
 
@@ -323,9 +337,25 @@ void HtFdcanDriveReceive(HtFdcanDrive_s *d, const HtFdcanFrame_s *frame,
         }
         else
         {
-            int16_t diff = (int16_t)((uint16_t)raw - (uint16_t)d->prev_pos_raw_i16);
+            int32_t raw32 = (int32_t)raw;
+            int32_t prev32 = (int32_t)d->prev_pos_raw_i16;
+            int32_t diff32;
+            if (prev32 >= HT_TINT16_SINGLE_TURN_SEAM_LO && prev32 <= HT_TINT16_SINGLE_TURN_SEAM_HI &&
+                raw32 <= -HT_TINT16_SINGLE_TURN_SEAM_LO && raw32 >= -HT_TINT16_SINGLE_TURN_SEAM_HI)
+            {
+                diff32 = (raw32 - prev32) + HT_TINT16_SINGLE_TURN_LSB;
+            }
+            else if (prev32 <= -HT_TINT16_SINGLE_TURN_SEAM_LO && prev32 >= -HT_TINT16_SINGLE_TURN_SEAM_HI &&
+                     raw32 >= HT_TINT16_SINGLE_TURN_SEAM_LO && raw32 <= HT_TINT16_SINGLE_TURN_SEAM_HI)
+            {
+                diff32 = (raw32 - prev32) - HT_TINT16_SINGLE_TURN_LSB;
+            }
+            else
+            {
+                diff32 = (int32_t)(int16_t)((uint16_t)raw - (uint16_t)d->prev_pos_raw_i16);
+            }
             d->prev_pos_raw_i16 = raw;
-            d->unwrapped_pos_raw_i16 += (int64_t)diff;
+            d->unwrapped_pos_raw_i16 += (int64_t)diff32;
         }
         motor_pos_rad = ((double)d->unwrapped_pos_raw_i16 / HT_FDCAN_TINT16_POS_SCALE) * HT_FDCAN_TWO_PI;
     }
@@ -345,7 +375,7 @@ void HtFdcanDriveReceive(HtFdcanDrive_s *d, const HtFdcanFrame_s *frame,
         if ((d->state == HT_DRIVE_STARTING || d->state == HT_DRIVE_RUNNING) &&
             gap > d->config.feedback_timeout_ms)
         {
-            HtFdcanDriveFault(d, HT_FAULT_POSITION);
+            HtFdcanDriveFault(d, HT_FAULT_TIMEOUT | HT_FAULT_POSITION);
         }
         else if (fabs(delta_rad) > budget)
         {
@@ -439,16 +469,103 @@ void HtFdcanDriveReceive(HtFdcanDrive_s *d, const HtFdcanFrame_s *frame,
 
     if (d->state == HT_DRIVE_RUNNING)
     {
-        if (next.mode != target_mode)
-        {
-            /* HT_MODE_CALIB_CUR_ZERO (0x06) or STOP is NOT allowed in steady RUNNING. */
-            HtFdcanDriveFault(d, HT_FAULT_MODE);
-            return;
-        }
         if (fabsf(next_mech_vel) > d->config.run_velocity_limit_rad_s ||
             fabsf(next.torque_nm) > d->config.run_torque_limit_nm)
         {
             HtFdcanDriveFault(d, HT_FAULT_FEEDBACK);
+            return;
+        }
+        if (d->pos_hold_phase != HT_POS_HOLD_OFF)
+        {
+            d->torque_feedback_valid = false;
+            switch (d->pos_hold_phase)
+            {
+                case HT_POS_HOLD_STOP_TO_POS:
+                    if (next.mode != (uint8_t)HT_MODE_VEL && next.mode != (uint8_t)HT_MODE_STOP)
+                    {
+                        HtFdcanDriveFault(d, HT_FAULT_MODE);
+                        return;
+                    }
+                    if (next.mode == (uint8_t)HT_MODE_STOP)
+                    {
+                        d->pos_hold_target_raw = next.position_raw;
+                        d->pos_hold_start_mech_rad = d->mechanical_rad;
+                        d->pos_hold_phase = HT_POS_HOLD_ENTER_POS;
+                        d->pos_hold_phase_ms = stamp;
+                    }
+                    return;
+
+                case HT_POS_HOLD_ENTER_POS:
+                    if (next.mode != (uint8_t)HT_MODE_STOP &&
+                        next.mode != (uint8_t)HT_MODE_CALIB_CUR_ZERO &&
+                        next.mode != (uint8_t)HT_MODE_POSITION)
+                    {
+                        HtFdcanDriveFault(d, HT_FAULT_MODE);
+                        return;
+                    }
+                    if (fabs(d->mechanical_rad - d->pos_hold_start_mech_rad) > 0.25 ||
+                        fabsf(next_mech_vel) > 2.0f)
+                    {
+                        HtFdcanDriveFault(d, HT_FAULT_POSITION);
+                        return;
+                    }
+                    if (next.mode == (uint8_t)HT_MODE_POSITION)
+                    {
+                        d->pos_hold_phase = HT_POS_HOLD_HOLDING;
+                        d->pos_hold_phase_ms = stamp;
+                    }
+                    return;
+
+                case HT_POS_HOLD_HOLDING:
+                    if (next.mode != (uint8_t)HT_MODE_POSITION)
+                    {
+                        HtFdcanDriveFault(d, HT_FAULT_MODE);
+                        return;
+                    }
+                    if (fabs(d->mechanical_rad - d->pos_hold_start_mech_rad) > 0.25 ||
+                        fabsf(next_mech_vel) > 2.0f)
+                    {
+                        HtFdcanDriveFault(d, HT_FAULT_POSITION);
+                        return;
+                    }
+                    return;
+
+                case HT_POS_HOLD_STOP_TO_VEL:
+                    if (next.mode != (uint8_t)HT_MODE_POSITION && next.mode != (uint8_t)HT_MODE_STOP)
+                    {
+                        HtFdcanDriveFault(d, HT_FAULT_MODE);
+                        return;
+                    }
+                    if (next.mode == (uint8_t)HT_MODE_STOP)
+                    {
+                        d->pos_hold_phase = HT_POS_HOLD_ENTER_VEL;
+                        d->pos_hold_phase_ms = stamp;
+                    }
+                    return;
+
+                case HT_POS_HOLD_ENTER_VEL:
+                    if (next.mode != (uint8_t)HT_MODE_STOP &&
+                        next.mode != (uint8_t)HT_MODE_CALIB_CUR_ZERO &&
+                        next.mode != (uint8_t)HT_MODE_VEL)
+                    {
+                        HtFdcanDriveFault(d, HT_FAULT_MODE);
+                        return;
+                    }
+                    if (next.mode == (uint8_t)HT_MODE_VEL)
+                    {
+                        d->pos_hold_phase = HT_POS_HOLD_OFF;
+                    }
+                    return;
+
+                default:
+                    d->pos_hold_phase = HT_POS_HOLD_OFF;
+                    return;
+            }
+        }
+        if (next.mode != target_mode)
+        {
+            /* HT_MODE_CALIB_CUR_ZERO (0x06) or STOP is NOT allowed in steady RUNNING. */
+            HtFdcanDriveFault(d, HT_FAULT_MODE);
             return;
         }
         d->torque_feedback_valid = !d->config.protocol.classic_can;
@@ -660,6 +777,86 @@ bool HtFdcanDriveStepVelocity(HtFdcanDrive_s *d, bool enable, float joint_veloci
         return EmitStop(d, now_ms, frame);
     }
     return StepCommon(d, enable, joint_velocity_rad_s, NULL, command_ms, now_ms, frame);
+}
+
+bool HtFdcanDriveStepPositionHold(HtFdcanDrive_s *d, bool enable, bool hold_position,
+                                  float joint_velocity_rad_s, uint32_t command_ms,
+                                  uint32_t now_ms, HtFdcanFrame_s *frame)
+{
+    if (frame == NULL)
+    {
+        return false;
+    }
+    memset(frame, 0, sizeof(*frame));
+    if (d == NULL || !d->configured)
+    {
+        return false;
+    }
+    if (d->config.control_mode != HT_CTRL_VELOCITY)
+    {
+        HtFdcanDriveFault(d, HT_FAULT_CONFIG);
+        return EmitStop(d, now_ms, frame);
+    }
+    if (!enable || d->state != HT_DRIVE_RUNNING ||
+        (d->pos_hold_phase == HT_POS_HOLD_OFF && !hold_position))
+    {
+        d->pos_hold_phase = HT_POS_HOLD_OFF;
+        return StepCommon(d, enable, joint_velocity_rad_s, NULL, command_ms, now_ms, frame);
+    }
+    if (!FeedbackFresh(d, now_ms))
+    {
+        HtFdcanDriveFault(d, HT_FAULT_TIMEOUT);
+        return EmitStop(d, now_ms, frame);
+    }
+    if (d->pos_hold_phase == HT_POS_HOLD_OFF && hold_position)
+    {
+        d->pos_hold_phase = HT_POS_HOLD_STOP_TO_POS;
+        d->pos_hold_phase_ms = now_ms;
+    }
+    if ((d->pos_hold_phase == HT_POS_HOLD_STOP_TO_POS ||
+         d->pos_hold_phase == HT_POS_HOLD_ENTER_POS ||
+         d->pos_hold_phase == HT_POS_HOLD_HOLDING) && !hold_position)
+    {
+        d->pos_hold_phase = HT_POS_HOLD_STOP_TO_VEL;
+        d->pos_hold_phase_ms = now_ms;
+    }
+    if (d->pos_hold_phase != HT_POS_HOLD_HOLDING &&
+        (uint32_t)(now_ms - d->pos_hold_phase_ms) > d->config.feedback_timeout_ms * 2U)
+    {
+        HtFdcanDriveFault(d, HT_FAULT_MODE);
+        return EmitStop(d, now_ms, frame);
+    }
+
+    bool ok = false;
+    switch (d->pos_hold_phase)
+    {
+        case HT_POS_HOLD_STOP_TO_POS:
+        case HT_POS_HOLD_STOP_TO_VEL:
+            ok = HtFdcanEncodeStop(&d->config.protocol, d->config.protocol.control_format, frame);
+            break;
+
+        case HT_POS_HOLD_ENTER_POS:
+        case HT_POS_HOLD_HOLDING:
+            ok = HtFdcanEncodePositionRaw(&d->config.protocol, d->pos_hold_target_raw,
+                                          HtFdcanDriveOutputAllowed(d), command_ms, now_ms, frame);
+            break;
+
+        case HT_POS_HOLD_ENTER_VEL:
+            ok = HtFdcanEncodeVelocity(&d->config.protocol, 0.0f,
+                                       HtFdcanDriveOutputAllowed(d), command_ms, now_ms, frame);
+            break;
+
+        default:
+            return StepCommon(d, enable, joint_velocity_rad_s, NULL, command_ms, now_ms, frame);
+    }
+    if (!ok)
+    {
+        HtFdcanDriveFault(d, HT_FAULT_TX);
+        return EmitStop(d, now_ms, frame);
+    }
+    d->last_tx_ms = now_ms;
+    d->have_tx = true;
+    return true;
 }
 
 bool HtFdcanDriveStepMit(HtFdcanDrive_s *d, bool enable, const HtFdcanMitCommand_s *cmd,

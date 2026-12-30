@@ -38,8 +38,10 @@ typedef struct
     bool velocity_feedforward;
     bool acceleration_feedforward;
     bool auto_arm_centered_manual;
+    bool auto_rearm_centered_manual;
     GimbalYawControlMode_e yaw_control_mode;
     YawVelCascadeConfig_s yaw_velocity;
+    bool yaw_window_braking;       /* Fixed-base manual velocity cascade only. */
 } DualGimbalConfig_s;
 
 typedef struct
@@ -83,7 +85,16 @@ typedef struct
     uint8_t enabled_mask;          /* Software request only, never drive-ON evidence. */
     DualGimbalMode_e mode;
     bool needs_off;
+    bool boot_armed_once;
 } DualGimbalStatus_s;
+
+typedef struct
+{
+    bool active;
+    double angle_rad[GIMBAL_AXES];
+    float rate_rad_s[GIMBAL_AXES];
+    uint8_t rate_valid_mask;
+} DualGimbalTrackTarget_s;
 
 typedef struct
 {
@@ -92,6 +103,7 @@ typedef struct
     YawVelCascade_s yaw_cascade;
     GimbalController pitch;
     DualGimbalStatus_s status;
+    DualGimbalTrackTarget_s track_target;
     uint32_t last_ms;
     uint32_t arm_dwell_ms;
     uint32_t reference_id;
@@ -101,6 +113,7 @@ typedef struct
     bool configured;
     bool off_seen;
     bool boot_armed_once;
+    bool prev_track_active;
 } DualGimbal_s;
 
 /** Pure, instance-based single owner. Config copied; no HAL, DBUS or CAN access.
@@ -124,5 +137,9 @@ void DualGimbalInhibit(DualGimbal_s *gimbal, uint32_t fault);
 /** Owner-only during drive startup: track actual pose with zero ESO/trajectory
  * output while preserving authorization. Does not grant actuator permission. */
 void DualGimbalAwaitDrives(DualGimbal_s *gimbal, const DualGimbalFeedback_s *feedback);
+/** Optional hold-on-loss tracking target applied while in MANUAL mode.
+ * When active transitions true -> false, locks actual pose with full gravity
+ * compensation and zero fault. NULL clears active=false. */
+void DualGimbalSetTrackTarget(DualGimbal_s *gimbal, const DualGimbalTrackTarget_s *target);
 
 #endif

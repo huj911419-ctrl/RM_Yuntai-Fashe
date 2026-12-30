@@ -49,7 +49,7 @@ int main(void)
         assert(remote.status.gear == 0U && remote.status.target_rpm == 0.0f);
         time += 10U;
     }
-    const float expected[2][3] = {{2500, 3000, 3500}, {4000, 4500, 5000}};
+    const float expected[2][3] = {{6000, 6000, 6000}, {6000, 6500, 7000}};
     const uint16_t sticks[3] = {364U, 1024U, 1684U};
     for (unsigned group = 0U; group < 2U; ++group)
     {
@@ -100,7 +100,7 @@ int main(void)
     Frame(&remote, 1U, 2U, 1684U, UINT32_MAX - 20U);
     Take(&remote, UINT32_MAX - 20U);
     Frame(&remote, 2U, 3U, 1024U, UINT32_MAX - 10U);
-    assert(Take(&remote, 5U).target_rpm == 4500.0f);
+    assert(Take(&remote, 5U).target_rpm == 6500.0f);
     Frame(&remote, 0U, 1U, 1024U, 20U);
     Frame(&remote, 2U, 1U, 1024U, 30U);
     assert(!Take(&remote, 30U).run && remote.status.needs_off);
@@ -130,7 +130,7 @@ int main(void)
     Frame(&remote, 1U, 2U, 1684U, 10U);
     Take(&remote, 10U);
     Frame(&remote, 2U, 3U, 364U, 20U);
-    assert(Take(&remote, 20U).target_rpm == 4500.0f);
+    assert(Take(&remote, 20U).target_rpm == 6500.0f);
     puts("PASS: nine switch combinations, six fixed gears independent of sticks, startup/loss/error rearm, batched STOP, stale input, wrap and config validation");
     return 0;
 }

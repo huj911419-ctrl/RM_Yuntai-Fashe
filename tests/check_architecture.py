@@ -21,7 +21,7 @@ PURE_DIRS = (
     "module/gimbal_servo", "module/gimbal_trajectory", "module/dm_mit",
     "module/gimbal_lqr_eso/include", "module/gimbal_lqr_eso/src",
     "module/gimbal_lqr_eso/variants/dm4310", "module/gimbal_lqr_eso/variants/gm6020",
-    "module/dm_mit_drive", "module/ht_fdcan", "module/yaw_velocity_cascade", "module/imu_pipeline",
+    "module/dm_mit_drive", "module/ht_fdcan", "module/can2_handover", "module/dge_vision", "module/yaw_velocity_cascade", "module/imu_pipeline",
     "module/parameter_store",
     "module/vofa", "module/speed_ready", "module/dbus_input",
     "module/yaw_rate", "application/gimbal_control",
@@ -47,6 +47,14 @@ PURE_FILES = (
     "application/friction_bench/pitch_aim_core.h",
     "application/friction_bench/hardware_health_core.c",
     "application/friction_bench/hardware_health_core.h",
+    "application/friction_bench/motor_telemetry_core.c",
+    "application/friction_bench/motor_telemetry_core.h",
+    "application/friction_bench/gimbal_tune_core.c",
+    "application/friction_bench/gimbal_tune_core.h",
+    "application/friction_bench/yaw_recorder.c",
+    "application/friction_bench/yaw_recorder.h",
+    "application/friction_bench/yaw_trial.c",
+    "application/friction_bench/yaw_trial.h",
 )
 ADAPTER_FREE_BUSINESS = (
     "application/friction_bench/friction_parameters.c",

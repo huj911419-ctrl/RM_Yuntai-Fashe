@@ -48,4 +48,22 @@ void HwFormatPitchFault(uint32_t fault, char *buf, size_t size);
 /** Format DM MIT drive fault bitmask into concise Chinese tokens without splitting UTF-8. */
 void HwFormatDmDriveFault(uint32_t fault, char *buf, size_t size);
 
+/** Format HighTorque S2 FDCAN drive fault bitmask into concise Chinese tokens. */
+void HwFormatHtDriveFault(uint32_t fault, char *buf, size_t size);
+
+/** Format HighTorque S2 motor fault code into human-readable Chinese. */
+void HwFormatHtMotorError(uint8_t fault_code, char *buf, size_t size);
+
+/** Format HighTorque S2 operating mode code into human-readable Chinese. */
+void HwFormatHtMode(uint8_t mode, char *buf, size_t size);
+
+/** Format BMI088 sensor + attitude fault bitmasks into concise Chinese tokens. */
+void HwFormatImuFault(uint32_t sensor_fault, uint32_t attitude_fault, char *buf, size_t size);
+
+/** Format DualGimbal control fault bitmask into concise Chinese tokens. */
+void HwFormatDualGimbalFault(uint32_t fault, char *buf, size_t size);
+
+/** Format signed tenths of a degree (e.g. -5 -> "-0.5°") safely. */
+void HwFormatDeciDeg(long deg10, char *buf, size_t size);
+
 #endif

@@ -31,6 +31,8 @@ typedef struct
  * Offline fixtures can exercise the historical AUTO decoder behavior. */
 bool DualRemoteInit(DualRemote_s *remote, const DualRemoteConfig_s *config);
 void DualRemoteReceiveByte(DualRemote_s *remote, uint8_t byte, uint32_t received_ms);
+/** Directly copies a decoded DBUS snapshot (for shared-remote merged builds). */
+void DualRemoteApplyInput(DualRemote_s *remote, const DbusInput_s *input);
 void DualRemoteInvalidate(DualRemote_s *remote);
 /** Consumes pending stops once; polling never renews RX time. */
 DualGimbalRequest_s DualRemoteTake(DualRemote_s *remote, uint32_t now_ms);

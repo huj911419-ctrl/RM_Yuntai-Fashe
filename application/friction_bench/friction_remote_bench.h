@@ -10,6 +10,7 @@ typedef struct
     FrictionRemoteStatus_s remote;
     FrictionRcPortStats_s port;
     DbusInput_s observed_input; /* Latest valid DBUS frame, immune to friction source-switch handoff. */
+    DbusInput_s gimbal_input;   /* Safe-hold DBUS frame using GIMBAL_BENCH_REMOTE_TIMEOUT_MS; sticks zeroed on glitch/stale gap. */
     uint32_t sample_ms;
     uint32_t accepted_frames;
     uint32_t gear_changed_ms; /* Original receive time of latest selection change. */

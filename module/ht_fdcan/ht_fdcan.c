@@ -366,6 +366,48 @@ bool HtFdcanEncodeVelocity(const HtFdcanConfig_s *config, float joint_velocity_r
     return true;
 }
 
+bool HtFdcanEncodePositionRaw(const HtFdcanConfig_s *config, int32_t motor_pos_raw,
+                              bool closed_loop_permitted, uint32_t command_ms,
+                              uint32_t now_ms, HtFdcanFrame_s *frame)
+{
+    if (frame == NULL)
+    {
+        return false;
+    }
+    memset(frame, 0, sizeof(*frame));
+    if (!HtFdcanVelocityConfigValid(config) || !closed_loop_permitted)
+    {
+        return false;
+    }
+    if ((uint32_t)(now_ms - command_ms) > config->command_timeout_ms)
+    {
+        return false;
+    }
+    if (config->control_format == HT_FORMAT_TINT16)
+    {
+        if (motor_pos_raw < (int32_t)INT16_MIN || motor_pos_raw > (int32_t)INT16_MAX)
+        {
+            return false;
+        }
+        frame->id = HtFdcanTxId(HT_FDCAN_TYPE_TINT16, config->motor_id);
+        frame->length = 4U;
+        frame->fd_frame = !config->classic_can;
+        frame->brs = config->classic_can ? false : config->use_brs;
+        frame->data[0] = (uint8_t)HT_MODE_POSITION;
+        frame->data[1] = (uint8_t)HT_QUERY_STATE;
+        WriteI16LE(&frame->data[2], (int16_t)motor_pos_raw);
+        return true;
+    }
+    frame->id = HtFdcanTxId(HT_FDCAN_TYPE_TINT32, config->motor_id);
+    frame->length = 6U;
+    frame->fd_frame = true;
+    frame->brs = config->use_brs;
+    frame->data[0] = (uint8_t)HT_MODE_POSITION;
+    frame->data[1] = (uint8_t)HT_QUERY_STATE;
+    WriteI32LE(&frame->data[2], motor_pos_raw);
+    return true;
+}
+
 bool HtFdcanEncodeMit(const HtFdcanConfig_s *config, float position_zero_rad,
                       const HtFdcanMitCommand_s *cmd, bool closed_loop_permitted,
                       uint32_t command_ms, uint32_t now_ms, HtFdcanFrame_s *frame)

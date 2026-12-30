@@ -259,7 +259,7 @@ C_INCLUDES =  \
 # The selected application supplies its own robot entry and task initialization.
 ifeq ($(ROBOT),friction_bench)
 # Match the dedicated friction entry by default; isolated builds may override.
-BENCH_DEFINES ?= -DBENCH_ENABLE_VOFA=1 -DBENCH_ENABLE_RTT_COMMAND=0
+BENCH_DEFINES ?= -DBENCH_ENABLE_VOFA=0 -DBENCH_ENABLE_RTT_COMMAND=0
 include application/friction_bench/build.mk
 else ifeq ($(ROBOT),gimbal_dual)
 ROBOT_APP_DIR = application/gimbal_dual

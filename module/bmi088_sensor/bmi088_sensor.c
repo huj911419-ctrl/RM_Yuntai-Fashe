@@ -18,7 +18,8 @@ enum
     CONFIG_WAIT_MS = 5U,
     INIT_TIMEOUT_MS = 2000U,
     SAMPLE_PERIOD_MS = 2U,
-    SAMPLE_TIMEOUT_MS = 50U
+    SAMPLE_TIMEOUT_MS = 50U,
+    ACCEL_RANGE_STREAK_LIMIT = 8U
 };
 
 typedef struct
@@ -34,8 +35,8 @@ static const RegisterSetting_s settings[] =
 {
     {BMI088_SENSOR_ACCEL, 0x7CU, 0x00U}, /* Active power mode. */
     {BMI088_SENSOR_ACCEL, 0x7DU, 0x04U}, /* Accel + temperature on. */
-    {BMI088_SENSOR_ACCEL, 0x40U, 0xABU}, /* Normal bandwidth, 800 Hz. */
-    {BMI088_SENSOR_ACCEL, 0x41U, 0x01U}, /* +/-6 g. */
+    {BMI088_SENSOR_ACCEL, 0x40U, 0x8BU}, /* OSR4 anti-vibration filter, 800 Hz ODR. */
+    {BMI088_SENSOR_ACCEL, 0x41U, 0x03U}, /* +/-24 g. */
     {BMI088_SENSOR_GYRO, 0x0FU, 0x00U},  /* +/-2000 deg/s. */
     {BMI088_SENSOR_GYRO, 0x10U, 0x82U},  /* 1000 Hz ODR / 116 Hz bandwidth. */
     {BMI088_SENSOR_GYRO, 0x11U, 0x00U}   /* Normal power mode. */
@@ -122,18 +123,36 @@ static bool ReadSample(Bmi088Sensor_s *sensor, uint32_t now, ImuSample_s *sample
         return false;
     }
     ImuSample_s next = {.timestamp_ms = now};
+    bool accel_sat = false;
     for (unsigned i = 0U; i < 3U; ++i)
     {
         int32_t raw_accel = Signed16(accel + 2U * i);
         int32_t raw_gyro = Signed16(gyro + 2U + 2U * i);
-        if (raw_accel <= -32760 || raw_accel >= 32760 || raw_gyro <= -32760 || raw_gyro >= 32760)
+        if (raw_gyro <= -32760 || raw_gyro >= 32760)
         {
             Fail(sensor, BMI088_SENSOR_ERROR_RANGE);
             return false;
         }
-        next.accel_m_s2[i] = (float)raw_accel * (6.0f * 9.80665f / 32768.0f);
+        if (raw_accel <= -32760 || raw_accel >= 32760)
+        {
+            accel_sat = true;
+        }
+        next.accel_m_s2[i] = (float)raw_accel * (24.0f * 9.80665f / 32768.0f);
         next.gyro_rad_s[i] = (float)raw_gyro * (2000.0f * 0.017453292519943295f / 32768.0f);
     }
+    if (accel_sat)
+    {
+        if (sensor->accel_range_streak < 255U)
+        {
+            ++sensor->accel_range_streak;
+        }
+        if (sensor->accel_range_streak >= ACCEL_RANGE_STREAK_LIMIT)
+        {
+            Fail(sensor, BMI088_SENSOR_ERROR_RANGE);
+        }
+        return false;
+    }
+    sensor->accel_range_streak = 0U;
     int32_t raw_temperature = ((int32_t)temperature[0] << 3) | (temperature[1] >> 5);
     if (raw_temperature > 1023)
     {

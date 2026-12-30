@@ -70,6 +70,16 @@ typedef struct
     bool encoder_confirmed;           /* Required for closed-loop output permission. */
 } HtFdcanDriveConfig_s;
 
+typedef enum
+{
+    HT_POS_HOLD_OFF          = 0U,
+    HT_POS_HOLD_STOP_TO_POS  = 1U,
+    HT_POS_HOLD_ENTER_POS    = 2U,
+    HT_POS_HOLD_HOLDING      = 3U,
+    HT_POS_HOLD_STOP_TO_VEL  = 4U,
+    HT_POS_HOLD_ENTER_VEL    = 5U
+} HtFdcanPosHoldPhase_e;
+
 typedef struct
 {
     HtFdcanDriveConfig_s config;
@@ -93,6 +103,10 @@ typedef struct
     int16_t prev_pos_raw_i16;
     int64_t unwrapped_pos_raw_i16;
     bool have_unwrap_i16;
+    HtFdcanPosHoldPhase_e pos_hold_phase;
+    int32_t pos_hold_target_raw;
+    double pos_hold_start_mech_rad;
+    uint32_t pos_hold_phase_ms;
 } HtFdcanDrive_s;
 
 /** Validates config (requires HT_FORMAT_TINT32 and explicit control_mode)
@@ -117,6 +131,12 @@ void HtFdcanDriveReceive(HtFdcanDrive_s *drive, const HtFdcanFrame_s *frame,
  */
 bool HtFdcanDriveStepVelocity(HtFdcanDrive_s *drive, bool enable, float joint_velocity_rad_s,
                               uint32_t command_ms, uint32_t now_ms, HtFdcanFrame_s *frame);
+
+/** Optional Firmware 2 step API: safely switches C2 0x1C <-> STOP <-> internal 0x1D
+ * position hold with 0.25 rad / 2.0 rad/s runaway guard. */
+bool HtFdcanDriveStepPositionHold(HtFdcanDrive_s *drive, bool enable, bool hold_position,
+                                  float joint_velocity_rad_s, uint32_t command_ms,
+                                  uint32_t now_ms, HtFdcanFrame_s *frame);
 
 /** C1 research step API (requires control_mode == HT_CTRL_MIT).
  * Calling on a drive configured for HT_CTRL_VELOCITY latches HT_FAULT_CONFIG and emits STOP.

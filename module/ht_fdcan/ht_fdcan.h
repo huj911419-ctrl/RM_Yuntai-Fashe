@@ -229,6 +229,14 @@ bool HtFdcanEncodeVelocity(const HtFdcanConfig_s *config, float joint_velocity_r
                            bool closed_loop_permitted, uint32_t command_ms,
                            uint32_t now_ms, HtFdcanFrame_s *frame);
 
+/** Encodes an S2 0x1D internal position command using a captured raw motor
+ * position LSB (TINT16: 4 B, +/-32767; TINT32: 6 B).
+ * Requires HtFdcanVelocityConfigValid, closed_loop_permitted, and fresh timestamp.
+ */
+bool HtFdcanEncodePositionRaw(const HtFdcanConfig_s *config, int32_t motor_pos_raw,
+                              bool closed_loop_permitted, uint32_t command_ms,
+                              uint32_t now_ms, HtFdcanFrame_s *frame);
+
 /** Encodes an S2 0x21 MIT command (C1 research path) with SI radian gains.
  * Requires HtFdcanMitConfigValid, closed_loop_permitted, finite fields, non-negative gains,
  * fresh command timestamp, and representable wire integer bounds. Clears frame on failure.

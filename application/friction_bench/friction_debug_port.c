@@ -2,6 +2,7 @@
 #include "main.h"
 #include <string.h>
 #if defined(ROBOT_FRICTION_BENCH)
+#include "../bench_features.h"
 #include "bt_console_port.h"
 extern UART_HandleTypeDef huart7;
 #endif
@@ -49,10 +50,17 @@ void FrictionVofaUart10TxCpltCallback(UART_HandleTypeDef *huart)
 void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart)
 {
 #if defined(ROBOT_FRICTION_BENCH)
+#if BENCH_BT_USART10_ACTIVE
+    if (huart == &huart10 && BtConsolePortOnTxCplt())
+    {
+        return;
+    }
+#elif BENCH_BT_UART7_ACTIVE
     if (huart == &huart7 && BtConsolePortOnTxCplt())
     {
         return;
     }
+#endif
 #endif
     FrictionVofaUart10TxCpltCallback(huart);
 }

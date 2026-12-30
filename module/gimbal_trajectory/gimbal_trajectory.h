@@ -30,6 +30,10 @@ void GimbalTrajectoryCapture(GimbalTrajectory_s *trajectory, double measured_rad
  * Soft target window is a recovery aid, not a physical hard limit. */
 bool GimbalTrajectoryManual(GimbalTrajectory_s *trajectory, const GimbalTrajectoryConfig_s *config,
                             float requested_rate, double measured_rad, float dt_s);
+/** Optional manual trajectory with braking before the target reaches the
+ * tracking window. Measured angle and rate must refer to the same frame. */
+bool GimbalTrajectoryManualBraked(GimbalTrajectory_s *trajectory, const GimbalTrajectoryConfig_s *config,
+                                  float requested_rate, double measured_rad, float measured_rate_rad_s, float dt_s);
 /** Slew toward an absolute continuous target; rate changes are slew-limited and
  * acceleration is bounded, but jerk is not limited. Optional trusted velocity
  * supplies a pursuit feedforward. Single owner; dt in (0,0.1] seconds.

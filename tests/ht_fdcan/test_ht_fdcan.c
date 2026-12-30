@@ -346,6 +346,39 @@ static void TestClassic1MCodec(void)
     assert(!HtFdcanEncodeMit(&c, 0.0f, &cmd, true, 100U, 100U, &frame));
 }
 
+static void TestEncodePositionRaw(void)
+{
+    HtFdcanConfig_s c16 = MakeConfirmedConfig(HT_FORMAT_TINT16);
+    c16.classic_can = true;
+    c16.use_brs = false;
+    c16.mit_protocol_confirmed = false;
+
+    HtFdcanFrame_s frame;
+    /* Classic TINT16 0x1D: 4-byte [0x1D, 0x0B, pos_lo, pos_hi]. */
+    assert(HtFdcanEncodePositionRaw(&c16, -4904, true, 100U, 102U, &frame));
+    assert(frame.id == 0x00018001UL && frame.length == 4U && !frame.fd_frame && !frame.brs);
+    assert(frame.data[0] == HT_MODE_POSITION && frame.data[1] == HT_QUERY_STATE);
+    uint8_t exp16[2];
+    WriteI16LE(exp16, -4904);
+    assert(memcmp(&frame.data[2], exp16, 2U) == 0);
+    assert(frame.data[4] == 0U && frame.data[5] == 0U);
+
+    /* Reject out-of-range int16, closed-loop denied, and stale timestamp. */
+    assert(!HtFdcanEncodePositionRaw(&c16, 32768, true, 100U, 100U, &frame));
+    assert(!HtFdcanEncodePositionRaw(&c16, -32769, true, 100U, 100U, &frame));
+    assert(!HtFdcanEncodePositionRaw(&c16, 100, false, 100U, 100U, &frame));
+    assert(!HtFdcanEncodePositionRaw(&c16, 100, true, 100U, 100U + c16.command_timeout_ms + 1U, &frame));
+
+    /* TINT32 0x1D: 6-byte FD frame. */
+    HtFdcanConfig_s c32 = MakeConfirmedConfig(HT_FORMAT_TINT32);
+    assert(HtFdcanEncodePositionRaw(&c32, 123456, true, 200U, 201U, &frame));
+    assert(frame.id == 0x00028001UL && frame.length == 6U && frame.fd_frame);
+    assert(frame.data[0] == HT_MODE_POSITION && frame.data[1] == HT_QUERY_STATE);
+    uint8_t exp32[4];
+    WriteI32LE(exp32, 123456);
+    assert(memcmp(&frame.data[2], exp32, 4U) == 0);
+}
+
 int main(void)
 {
     TestShortModelBrakeAndVersion();
@@ -353,6 +386,7 @@ int main(void)
     TestStateDecode();
     TestMitSiGainConversionAndGates();
     TestClassic1MCodec();
-    puts("PASS ht_fdcan: C2 0x1C, active brake 0x18, FW v0.8.1 byte order, C1 0x21 SI x2pi gains, P0 timeout gates, Classic 1M");
+    TestEncodePositionRaw();
+    puts("PASS ht_fdcan: C2 0x1C, active brake 0x18, FW v0.8.1 byte order, C1 0x21 SI x2pi gains, P0 timeout gates, Classic 1M, 0x1D pos raw");
     return 0;
 }

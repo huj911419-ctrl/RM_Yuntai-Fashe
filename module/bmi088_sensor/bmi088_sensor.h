@@ -50,10 +50,11 @@ typedef struct
     uint32_t last_sample_ms;
     uint32_t sample_count;
     unsigned config_index;
+    uint8_t accel_range_streak;
 } Bmi088Sensor_s;
 
 /** Pure C, caller-owned instance; one task calls Init/Step. Init performs no IO.
- * Fixed profile: accel +/-6 g, 800 Hz; gyro +/-2000 deg/s, 1000 Hz.
+ * Fixed profile: accel +/-24 g, OSR4 800 Hz; gyro +/-2000 deg/s, 1000 Hz.
  * Initialization is time-stepped with readback and a 2 s deadline, no sleeps,
  * allocation, automatic retry loop, heater, DMA or global driver registry.
  * A fault latches until explicit Init (which restarts the reference chain). */

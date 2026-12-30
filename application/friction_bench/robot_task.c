@@ -5,9 +5,12 @@
 #include "friction_config.h"
 #include "friction_remote_bench.h"
 #include "feeder_bench.h"
+#include "gimbal_bench.h"
+#include "vision_bench.h"
 #include "pitch_aim.h"
 #include "fire_telemetry.h"
 #include "hardware_health.h"
+#include "motor_telemetry.h"
 #include "diagnostics.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -44,12 +47,21 @@ static void MotorTask(void *argument)
         {
             FeederBenchTask();
         }
-        if (BENCH_FRICTION_PITCH_ACTIVE)
+        if (BENCH_USB_VISION_ACTIVE)
+        {
+            VisionBenchStep(HAL_GetTick());
+        }
+        if (BENCH_FRICTION_GIMBAL_ACTIVE)
+        {
+            GimbalBenchTask(HAL_GetTick());
+        }
+        else if (BENCH_FRICTION_PITCH_ACTIVE)
         {
             PitchAimTask();
         }
         FireTelemetryStep(HAL_GetTick());
         HardwareHealthStep(HAL_GetTick());
+        MotorTelemetryStep(HAL_GetTick());
         last_hal_ms = HAL_GetTick();
         have_hal_tick = true;
         /* Only the control task feeds IWDG: a stalled controller must reset. */
@@ -170,18 +182,38 @@ static void DiagnosticTask(void *argument)
     }
 }
 
+static void ImuTask(void *argument)
+{
+    (void)argument;
+    TickType_t wake = xTaskGetTickCount();
+    for (;;)
+    {
+        GimbalImuTask(GimbalBenchCalibrationAllowed());
+        if ((TickType_t)(xTaskGetTickCount() - wake) >= pdMS_TO_TICKS(2U))
+        {
+            wake = xTaskGetTickCount();
+        }
+        vTaskDelayUntil(&wake, pdMS_TO_TICKS(2U));
+    }
+}
+
 void RobotOSTaskInit(void)
 {
-    if (BENCH_ENABLE_USB || BENCH_BT_UART7_ACTIVE)
+    if (BENCH_ENABLE_USB || BENCH_FRICTION_BT_ACTIVE)
     {
         DiagnosticsTaskStart();
     }
     configASSERT(pdMS_TO_TICKS(FRICTION_PERIOD_MS) > 0);
     BaseType_t motor_ok = xTaskCreate(MotorTask, "BenchService", 1024, NULL, tskIDLE_PRIORITY + 3, NULL);
+    BaseType_t imu_ok = pdPASS;
+    if (BENCH_FRICTION_GIMBAL_ACTIVE && BENCH_ENABLE_IMU)
+    {
+        imu_ok = xTaskCreate(ImuTask, "DualIMU", 640U, NULL, tskIDLE_PRIORITY + 2U, NULL);
+    }
     BaseType_t diag_ok = pdPASS;
     if (BENCH_ENABLE_VOFA || BENCH_ENABLE_RTT_COMMAND || BENCH_ENABLE_RTT_LOG)
     {
         diag_ok = xTaskCreate(DiagnosticTask, "fric_diag", 768, NULL, tskIDLE_PRIORITY + 1, NULL);
     }
-    if (motor_ok != pdPASS || diag_ok != pdPASS) Error_Handler();
+    if (motor_ok != pdPASS || imu_ok != pdPASS || diag_ok != pdPASS) Error_Handler();
 }

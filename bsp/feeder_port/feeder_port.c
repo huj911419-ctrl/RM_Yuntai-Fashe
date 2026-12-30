@@ -44,7 +44,7 @@ bool FeederPortInit(uint16_t esc_id, uint16_t master_id)
     initialized = true;
     CAN_Init_Config_s config =
     {
-        .can_handle = &hfdcan2,
+        .can_handle = &hfdcan1,
         .tx_id = esc_id,
         .rx_id = master_id,
         .rx_id_mask = 0U,

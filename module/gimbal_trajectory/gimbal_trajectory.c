@@ -61,8 +61,8 @@ static bool Advance(GimbalTrajectory_s *t, const GimbalTrajectoryConfig_s *c, do
     return true;
 }
 
-bool GimbalTrajectoryManual(GimbalTrajectory_s *t, const GimbalTrajectoryConfig_s *c,
-                            float requested, double measured, float dt_s)
+static bool Manual(GimbalTrajectory_s *t, const GimbalTrajectoryConfig_s *c, double requested,
+                   double measured, float dt_s, bool stick_active)
 {
     if (!isfinite(measured) || !Advance(t, c, requested, dt_s))
     {
@@ -73,7 +73,7 @@ bool GimbalTrajectoryManual(GimbalTrajectory_s *t, const GimbalTrajectoryConfig_
     {
         return false;
     }
-    if ((requested != 0.0f || t->rate_rad_s != 0.0f) && fabs(error) > c->tracking_window_rad)
+    if ((stick_active || t->rate_rad_s != 0.0f) && fabs(error) > c->tracking_window_rad)
     {
         t->angle_rad = measured + copysign(c->tracking_window_rad, error);
         if (t->rate_rad_s * error > 0.0)
@@ -83,6 +83,39 @@ bool GimbalTrajectoryManual(GimbalTrajectory_s *t, const GimbalTrajectoryConfig_
         }
     }
     return true;
+}
+
+bool GimbalTrajectoryManual(GimbalTrajectory_s *t, const GimbalTrajectoryConfig_s *c,
+                            float requested, double measured, float dt_s)
+{
+    return Manual(t, c, requested, measured, dt_s, requested != 0.0f);
+}
+
+bool GimbalTrajectoryManualBraked(GimbalTrajectory_s *t, const GimbalTrajectoryConfig_s *c,
+                                  float requested, double measured, float measured_rate, float dt_s)
+{
+    if (t == NULL || !GimbalTrajectoryConfigValid(c) || !isfinite(measured) ||
+        !isfinite(measured_rate) || !isfinite(requested) || !isfinite(dt_s))
+    {
+        return false;
+    }
+    /* Release and reversals already brake to zero in Advance(). */
+    if (requested == 0.0f || (double)requested * t->rate_rad_s < 0.0)
+    {
+        return GimbalTrajectoryManual(t, c, requested, measured, dt_s);
+    }
+
+    /* Reserve one tick of travel. Limit only the rate at which the reference
+     * pulls ahead of the camera. A 25 ms linear taper near the edge avoids
+     * the square root's high sensitivity to small changes in measured angle. */
+    const double sign = copysign(1.0, requested);
+    const double lead = sign * (t->angle_rad - measured);
+    const double room = fmax(0.0, c->tracking_window_rad - lead - (double)c->max_rate_rad_s * dt_s);
+    const double closing = fmin(sqrt(2.0 * c->deceleration_rad_s2 * room), room / 0.025);
+    const double limit = fmax(0.0, sign * measured_rate) + closing;
+    const double target = sign * fmin(fabs(requested), limit);
+    /* An outward request capped at zero must still run the hard window check. */
+    return Manual(t, c, target, measured, dt_s, true);
 }
 
 bool GimbalTrajectoryTrack(GimbalTrajectory_s *t, const GimbalTrajectoryConfig_s *c,

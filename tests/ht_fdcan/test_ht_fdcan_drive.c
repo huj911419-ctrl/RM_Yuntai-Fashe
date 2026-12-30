@@ -630,6 +630,237 @@ static void TestClassic1MDriveIdentityAndUnwrap(void)
     assert(fabs(d.mechanical_rad - (32836.0 / 10000.0) * HT_FDCAN_TWO_PI) < 1e-4);
 }
 
+static int16_t WrapSingleTurn10000(int64_t raw)
+{
+    int64_t mod = (raw + 5000) % 10000;
+    if (mod < 0)
+    {
+        mod += 10000;
+    }
+    return (int16_t)(mod - 5000);
+}
+
+static void ClassicDriveToRunning(HtFdcanDrive_s *d, int16_t init_pos_raw, uint32_t *now_ms)
+{
+    HtFdcanDriveConfig_s c = MakeDriveConfig(HT_CTRL_VELOCITY, true);
+    c.protocol.classic_can = true;
+    c.protocol.control_format = HT_FORMAT_TINT16;
+    c.protocol.use_brs = false;
+    c.protocol.mit_protocol_confirmed = false;
+    c.max_position_error_rad = 1.0f;
+
+    HtFdcanFrame_s tx, rx;
+    *now_ms = 0U;
+    assert(HtFdcanDriveInit(d, &c, *now_ms));
+    for (uint32_t i = 0U; i < 500U; ++i)
+    {
+        (void)HtFdcanDriveStepVelocity(d, false, 0.0f, *now_ms, *now_ms, &tx);
+        ++(*now_ms);
+    }
+    assert(HtFdcanDriveStepVelocity(d, false, 0.0f, *now_ms, *now_ms, &tx));
+    rx = (HtFdcanFrame_s){.id = 0x00010100UL, .length = 4U, .fd_frame = false,
+                          .data = {HT_QUERY_FW_VERSION, 0x01U, 0x08U, 0x00U}};
+    HtFdcanDriveReceive(d, &rx, *now_ms, *now_ms);
+
+    *now_ms += 20U;
+    assert(HtFdcanDriveStepVelocity(d, false, 0.0f, *now_ms, *now_ms, &tx));
+    *now_ms += 20U;
+    assert(HtFdcanDriveStepVelocity(d, false, 0.0f, *now_ms, *now_ms, &tx));
+    rx = (HtFdcanFrame_s){.id = 0x00010100UL, .length = 8U, .fd_frame = false,
+                          .data = {HT_QUERY_STATE, HT_MODE_STOP, HT_ERR_NONE, 0, 0, 0, 0, 0}};
+    WriteI16LE(&rx.data[3], init_pos_raw);
+    HtFdcanDriveReceive(d, &rx, *now_ms, *now_ms);
+    assert(d->state == HT_DRIVE_READY);
+
+    *now_ms += 20U;
+    assert(HtFdcanDriveStepVelocity(d, true, 0.0f, *now_ms, *now_ms, &tx));
+    rx.data[1] = HT_MODE_VEL;
+    WriteI16LE(&rx.data[3], init_pos_raw);
+    HtFdcanDriveReceive(d, &rx, *now_ms + 1U, *now_ms + 1U);
+    *now_ms += 1U;
+    assert(d->state == HT_DRIVE_RUNNING && d->fault == 0U);
+}
+
+static void TestClassic1MSingleTurn5000Wrap(void)
+{
+    HtFdcanDrive_s d;
+    uint32_t now = 0U;
+    HtFdcanFrame_s rx = {.id = 0x00010100UL, .length = 8U, .fd_frame = false,
+                         .data = {HT_QUERY_STATE, HT_MODE_VEL, HT_ERR_NONE, 0, 0, 0, 0, 0}};
+
+    /* Start at +4915 (+176.9 deg), matching live robot state before turning past +180 deg. */
+    ClassicDriveToRunning(&d, 4915, &now);
+
+    /* Approach seam to +4990, then cross forward +4990 -> -4990 (+20 LSB -> 5010). */
+    now += 20U;
+    WriteI16LE(&rx.data[3], 4990);
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.fault == 0U && d.unwrapped_pos_raw_i16 == 4990);
+
+    now += 20U;
+    WriteI16LE(&rx.data[3], -4990);
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.fault == 0U && d.unwrapped_pos_raw_i16 == 5010);
+    assert(fabs(d.mechanical_rad - (5010.0 / 10000.0) * HT_FDCAN_TWO_PI) < 1e-6);
+
+    /* Cross backward -4990 -> +4990 (-20 LSB -> 4990). */
+    now += 20U;
+    WriteI16LE(&rx.data[3], 4990);
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.fault == 0U && d.unwrapped_pos_raw_i16 == 4990);
+
+    /* 1-LSB float rounding overshoot past +/-5000: +5001 -> -4998 (+1 LSB net -> 5002). */
+    now += 20U;
+    WriteI16LE(&rx.data[3], 5001);
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.fault == 0U && d.unwrapped_pos_raw_i16 == 5001);
+
+    now += 20U;
+    WriteI16LE(&rx.data[3], -4998);
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.fault == 0U && d.unwrapped_pos_raw_i16 == 5002);
+
+    /* Sweep continuously +2.5 rev forward then -2.5 rev backward at ~0.8 rad/s (2 ms steps). */
+    double pos_raw_f = 5002.0;
+    const double step_lsb = (0.8 / HT_FDCAN_TWO_PI) * HT_FDCAN_TINT16_POS_SCALE * 0.002;
+    const int64_t fwd_steps = (int64_t)llround(25000.0 / step_lsb);
+    for (int64_t i = 0; i < fwd_steps; ++i)
+    {
+        now += 2U;
+        pos_raw_f += step_lsb;
+        WriteI16LE(&rx.data[3], WrapSingleTurn10000((int64_t)llround(pos_raw_f)));
+        HtFdcanDriveReceive(&d, &rx, now, now);
+        assert(d.fault == 0U);
+    }
+    double exp_fwd_rad = ((double)llround(pos_raw_f) / HT_FDCAN_TINT16_POS_SCALE) * HT_FDCAN_TWO_PI;
+    assert(fabs(d.mechanical_rad - exp_fwd_rad) < 1e-3);
+
+    for (int64_t i = 0; i < fwd_steps; ++i)
+    {
+        now += 2U;
+        pos_raw_f -= step_lsb;
+        WriteI16LE(&rx.data[3], WrapSingleTurn10000((int64_t)llround(pos_raw_f)));
+        HtFdcanDriveReceive(&d, &rx, now, now);
+        assert(d.fault == 0U);
+    }
+    double exp_back_rad = ((double)llround(pos_raw_f) / HT_FDCAN_TINT16_POS_SCALE) * HT_FDCAN_TWO_PI;
+    assert(fabs(d.mechanical_rad - exp_back_rad) < 1e-3);
+
+    /* Genuine abrupt jump across seam (+4500 -> -4500 = +1000 LSB = 0.628 rad in 2 ms) MUST fault. */
+    ClassicDriveToRunning(&d, 4500, &now);
+    now += 2U;
+    WriteI16LE(&rx.data[3], -4500);
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.state == HT_DRIVE_FAULT && (d.fault & HT_FAULT_POSITION) != 0U);
+    assert(!HtFdcanDriveRecoverOff(&d, now));
+
+    /* Genuine abrupt jump mid-range (+1000 -> +2500 in 2 ms) MUST fault. */
+    ClassicDriveToRunning(&d, 1000, &now);
+    now += 2U;
+    WriteI16LE(&rx.data[3], 2500);
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.state == HT_DRIVE_FAULT && (d.fault & HT_FAULT_POSITION) != 0U);
+    assert(!HtFdcanDriveRecoverOff(&d, now));
+}
+
+static void TestClassic1MPositionHoldLifecycleAndRunawayGuard(void)
+{
+    HtFdcanDrive_s d;
+    uint32_t now = 0U;
+    ClassicDriveToRunning(&d, -2500, &now);
+
+    HtFdcanFrame_s tx;
+    HtFdcanFrame_s rx = {
+        .id = 0x00010100UL, .length = 8U, .fd_frame = false, .brs = false,
+        .data = {HT_QUERY_STATE, HT_MODE_VEL, HT_ERR_NONE, 0U, 0U, 0U, 0U, 0U}
+    };
+    WriteI16LE(&rx.data[3], -2500);
+
+    /* 1. Normal hold=false delegates to 0x1C velocity. */
+    now += 2U;
+    assert(HtFdcanDriveStepPositionHold(&d, true, false, 0.25f, now, now, &tx));
+    assert(tx.length == 4U && tx.data[0] == HT_MODE_VEL && d.pos_hold_phase == HT_POS_HOLD_OFF);
+
+    /* 2. hold=true -> STOP_TO_POS -> emits STOP -> motor replies STOP -> captures raw target. */
+    now += 2U;
+    assert(HtFdcanDriveStepPositionHold(&d, true, true, 0.0f, now, now, &tx));
+    assert(tx.length == 2U && tx.data[0] == HT_MODE_STOP && d.pos_hold_phase == HT_POS_HOLD_STOP_TO_POS);
+    rx.data[1] = HT_MODE_STOP;
+    WriteI16LE(&rx.data[3], -2490);
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.fault == 0U && d.pos_hold_phase == HT_POS_HOLD_ENTER_POS && d.pos_hold_target_raw == -2490);
+
+    /* 3. ENTER_POS emits 0x1D with captured raw LSB, tolerates CALIB_CUR_ZERO (0x06). */
+    now += 2U;
+    assert(HtFdcanDriveStepPositionHold(&d, true, true, 0.0f, now, now, &tx));
+    assert(tx.length == 4U && tx.data[0] == HT_MODE_POSITION && tx.data[1] == HT_QUERY_STATE);
+    int16_t sent_raw = (int16_t)((uint16_t)tx.data[2] | ((uint16_t)tx.data[3] << 8U));
+    assert(sent_raw == -2490);
+    rx.data[1] = HT_MODE_CALIB_CUR_ZERO;
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.fault == 0U && d.pos_hold_phase == HT_POS_HOLD_ENTER_POS);
+
+    /* 4. Motor enters 0x1D -> HOLDING; small disturbance stays healthy. */
+    now += 2U;
+    rx.data[1] = HT_MODE_POSITION;
+    WriteI16LE(&rx.data[3], -2480);
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.fault == 0U && d.pos_hold_phase == HT_POS_HOLD_HOLDING && !d.torque_feedback_valid);
+    assert(HtFdcanDriveStepPositionHold(&d, true, true, 0.0f, now, now, &tx));
+    assert(tx.length == 4U && tx.data[0] == HT_MODE_POSITION);
+
+    /* 5. hold=false -> STOP_TO_VEL -> emits STOP -> ENTER_VEL -> emits 0x1C -> HT_POS_HOLD_OFF. */
+    now += 2U;
+    assert(HtFdcanDriveStepPositionHold(&d, true, false, 0.0f, now, now, &tx));
+    assert(tx.length == 2U && tx.data[0] == HT_MODE_STOP && d.pos_hold_phase == HT_POS_HOLD_STOP_TO_VEL);
+    rx.data[1] = HT_MODE_STOP;
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.fault == 0U && d.pos_hold_phase == HT_POS_HOLD_ENTER_VEL);
+    now += 2U;
+    assert(HtFdcanDriveStepPositionHold(&d, true, false, 0.0f, now, now, &tx));
+    assert(tx.length == 4U && tx.data[0] == HT_MODE_VEL);
+    rx.data[1] = HT_MODE_VEL;
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.fault == 0U && d.pos_hold_phase == HT_POS_HOLD_OFF && d.state == HT_DRIVE_RUNNING);
+
+    /* 6. Runaway guard (> 0.25 rad excursion in 0x1D) latches HT_FAULT_POSITION & emits STOP. */
+    now += 2U;
+    assert(HtFdcanDriveStepPositionHold(&d, true, true, 0.0f, now, now, &tx));
+    rx.data[1] = HT_MODE_STOP;
+    WriteI16LE(&rx.data[3], -2480);
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    now += 2U;
+    assert(HtFdcanDriveStepPositionHold(&d, true, true, 0.0f, now, now, &tx));
+    rx.data[1] = HT_MODE_POSITION;
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.pos_hold_phase == HT_POS_HOLD_HOLDING);
+
+    for (int i = 1; i <= 50 && d.fault == 0U; ++i)
+    {
+        now += 2U;
+        WriteI16LE(&rx.data[3], (int16_t)(-2480 + i * 10)); /* smooth 0.314 rad drift > 0.25 rad */
+        HtFdcanDriveReceive(&d, &rx, now, now);
+    }
+    assert(d.state == HT_DRIVE_FAULT && (d.fault & HT_FAULT_POSITION) != 0U);
+    assert(d.pos_hold_phase == HT_POS_HOLD_OFF);
+
+    /* 7. Runaway guard (> 2.0 rad/s in 0x1D) latches HT_FAULT_POSITION. */
+    ClassicDriveToRunning(&d, 0, &now);
+    now += 2U;
+    assert(HtFdcanDriveStepPositionHold(&d, true, true, 0.0f, now, now, &tx));
+    rx.data[1] = HT_MODE_STOP;
+    WriteI16LE(&rx.data[3], 0);
+    WriteI16LE(&rx.data[5], 0);
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    now += 2U;
+    assert(HtFdcanDriveStepPositionHold(&d, true, true, 0.0f, now, now, &tx));
+    rx.data[1] = HT_MODE_POSITION;
+    WriteI16LE(&rx.data[5], 1500); /* 0.375 rps = 2.356 rad/s > 2.0 rad/s */
+    HtFdcanDriveReceive(&d, &rx, now, now);
+    assert(d.state == HT_DRIVE_FAULT && (d.fault & HT_FAULT_POSITION) != 0U);
+    assert(d.pos_hold_phase == HT_POS_HOLD_OFF);
+}
+
 int main(void)
 {
     TestC2VelocityLifecycleAndMode06();
@@ -637,6 +868,8 @@ int main(void)
     TestC1MitMultiTurnAndFaultRecovery();
     TestLatchedTimeoutOneFrameStopClear();
     TestClassic1MDriveIdentityAndUnwrap();
-    puts("PASS ht_fdcan_drive: C2 primary, CALIB_CUR_ZERO guard, torque validity, P0 timeout lockout, 1-frame STOP clear, C1 multi-turn, Classic 1M unwrap");
+    TestClassic1MSingleTurn5000Wrap();
+    TestClassic1MPositionHoldLifecycleAndRunawayGuard();
+    puts("PASS ht_fdcan_drive: C2 primary, CALIB_CUR_ZERO guard, torque validity, P0 timeout lockout, 1-frame STOP clear, C1 multi-turn, Classic 1M multi-turn, +/-5000 wrap & 0x1D pos hold");
     return 0;
 }

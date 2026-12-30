@@ -158,6 +158,7 @@ static void AlignFromGravity(Attitude_s *attitude)
     q[2] = cr * sp;
     q[3] = -sr * sp; /* ZYX Euler yaw = 0. */
     memcpy(attitude->output.gyro_bias_rad_s, attitude->mean_gyro, sizeof(attitude->mean_gyro));
+    attitude->accel_vib_ema = 0.0f;
     attitude->output.state = ATTITUDE_TRACKING;
     attitude->output.valid = true;
     UpdateAngles(&attitude->output, true);
@@ -225,9 +226,12 @@ static bool Integrate(Attitude_s *attitude, const float gyro[3], const float acc
         omega[i] = gyro[i] - output->gyro_bias_rad_s[i];
     }
     float norm = Norm3(accel);
+    float norm_err = fabsf(norm - attitude->config.gravity_m_s2);
+    float alpha = dt / (0.10f + dt);
+    attitude->accel_vib_ema += alpha * (norm_err - attitude->accel_vib_ema);
     output->accel_correction_used = attitude->config.correction_gain_s > 0.0f &&
-                                    fabsf(norm - attitude->config.gravity_m_s2) <=
-                                    attitude->config.accel_gate_m_s2;
+                                    norm_err <= attitude->config.accel_gate_m_s2 &&
+                                    attitude->accel_vib_ema <= attitude->config.accel_gate_m_s2;
     if (output->accel_correction_used)
     {
         const float up[3] = {2.0f * (q[1] * q[3] - q[0] * q[2]),

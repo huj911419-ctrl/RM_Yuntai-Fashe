@@ -68,6 +68,7 @@ typedef struct
     float min_accel[3];
     float max_accel[3];
     uint32_t last_sample_ms;
+    float accel_vib_ema; /* Smoothed |norm(accel) - g| for vibration gating, m/s^2. */
     bool have_sample;
 } Attitude_s;
 

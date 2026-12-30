@@ -21,6 +21,8 @@ static void Stop(DualGimbal_s *g, uint32_t fault)
     g->status.enabled_mask = 0U;
     g->status.needs_off = true;
     g->off_seen = false;
+    g->arm_dwell_ms = 0U;
+    g->prev_track_active = false;
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
         ResetAxis(g, i);
@@ -43,12 +45,27 @@ void DualGimbalAwaitDrives(DualGimbal_s *g, const DualGimbalFeedback_s *f)
     {
         return;
     }
+    g->prev_track_active = false;
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
         if (g->config.installed_axes & (1U << i))
             GimbalTrajectoryCapture(&g->status.reference[i], f->angle_rad[i]);
         ResetAxis(g, i);
     }
+}
+
+void DualGimbalSetTrackTarget(DualGimbal_s *g, const DualGimbalTrackTarget_s *target)
+{
+    if (g == NULL)
+    {
+        return;
+    }
+    if (target == NULL || !target->active)
+    {
+        g->track_target.active = false;
+        return;
+    }
+    g->track_target = *target;
 }
 
 bool DualGimbalInit(DualGimbal_s *g, const DualGimbalConfig_s *c)
@@ -230,6 +247,7 @@ static uint32_t AxisStep(DualGimbal_s *g, unsigned i, const DualGimbalRequest_s 
     const DualGimbalAxisConfig_s *a = &g->config.axis[i];
     GimbalTrajectory_s *t = &g->status.reference[i];
     bool is_auto = r->mode == DUAL_GIMBAL_AUTO;
+    bool yaw_cascade = i == GIMBAL_YAW && g->config.yaw_control_mode == GIMBAL_YAW_CTRL_VELOCITY_CASCADE;
     bool velocity = is_auto && g->config.velocity_feedforward && (v->rate_valid_mask & (1U << i));
     bool acceleration = is_auto && g->config.acceleration_feedforward && (v->acceleration_valid_mask & (1U << i));
     bool ok;
@@ -245,6 +263,21 @@ static uint32_t AxisStep(DualGimbal_s *g, unsigned i, const DualGimbalRequest_s 
             target = near;
         }
         ok = GimbalTrajectoryTrack(t, &a->trajectory, target, velocity ? v->rate_rad_s[i] : 0.0f, dt);
+    }
+    else if (g->track_target.active)
+    {
+        double target = g->track_target.angle_rad[i];
+        float rate = (g->config.velocity_feedforward &&
+                      (g->track_target.rate_valid_mask & (1U << i)))
+                         ? g->track_target.rate_rad_s[i]
+                         : 0.0f;
+        ok = GimbalTrajectoryTrack(t, &a->trajectory, target, rate, dt);
+    }
+    else if (yaw_cascade && g->config.yaw_window_braking)
+    {
+        /* Use the derivative of the unwrapped heading in the trajectory frame. */
+        ok = GimbalTrajectoryManualBraked(t, &a->trajectory, r->rate_rad_s[i],
+                                          f->angle_rad[i], f->rate_rad_s[i], dt);
     }
     else
     {
@@ -303,7 +336,7 @@ static uint32_t AxisStep(DualGimbal_s *g, unsigned i, const DualGimbalRequest_s 
         if (f->mechanical_rad[i] <= low) lower = 0.0f;
         if (f->mechanical_rad[i] >= high) upper = 0.0f;
     }
-    if (i == GIMBAL_YAW && g->config.yaw_control_mode == GIMBAL_YAW_CTRL_VELOCITY_CASCADE)
+    if (yaw_cascade)
     {
         float world_rate = f->world_yaw_rate_valid ? f->world_yaw_rate_rad_s : f->rate_rad_s[GIMBAL_YAW];
         YawVelCascadeFeedback_s vc_fb = {
@@ -317,6 +350,7 @@ static uint32_t AxisStep(DualGimbal_s *g, unsigned i, const DualGimbalRequest_s 
         YawVelCascadeReference_s vc_ref = {
             .position_rad = t->angle_rad,
             .velocity_rad_s = reference_rate,
+            .acceleration_rad_s2 = t->acceleration_rad_s2,
             .age_s = 0.0f,
             .valid = true
         };
@@ -407,6 +441,7 @@ bool DualGimbalStep(DualGimbal_s *g, const DualGimbalRequest_s *r,
     g->have_step = true;
     g->last_ms = now;
     g->status.sample_ms = now;
+    g->status.boot_armed_once = g->boot_armed_once;
     if (!g->configured)
     {
         Stop(g, DUAL_FAULT_CONFIG);
@@ -460,23 +495,29 @@ bool DualGimbalStep(DualGimbal_s *g, const DualGimbalRequest_s *r,
         Stop(g, fault);
         return false;
     }
-    if (g->config.auto_arm_centered_manual && !g->boot_armed_once &&
+    bool auto_arm_allowed =
+        (g->config.auto_arm_centered_manual && !g->boot_armed_once) ||
+        (g->config.auto_rearm_centered_manual && g->boot_armed_once &&
+         (g->status.fault & DUAL_FAULT_CONFIG) == 0U);
+    if (auto_arm_allowed &&
         r->mode == DUAL_GIMBAL_MANUAL && g->status.enabled_mask == 0U &&
         (g->status.needs_off || g->status.fault != 0U))
     {
         if (centered && !r->stop_requested)
         {
+            uint32_t required_dwell_ms = g->boot_armed_once ? 500U : 300U;
             uint32_t step = elapsed > 0U ? elapsed : 1U;
-            if (g->arm_dwell_ms < 300U)
+            if (g->arm_dwell_ms < required_dwell_ms)
             {
                 g->arm_dwell_ms += step;
             }
-            if (g->arm_dwell_ms >= 300U)
+            if (g->arm_dwell_ms >= required_dwell_ms)
             {
                 g->status.fault = 0U;
                 g->status.needs_off = false;
                 g->off_seen = true;
                 g->boot_armed_once = true;
+                g->status.boot_armed_once = true;
                 g->arm_dwell_ms = 0U;
             }
             else
@@ -517,6 +558,20 @@ bool DualGimbalStep(DualGimbal_s *g, const DualGimbalRequest_s *r,
         g->status.enabled_mask = r->axes;
         /* Entry cycle has no historical integral/target; capture before moving. */
         return true;
+    }
+    if (r->mode == DUAL_GIMBAL_MANUAL && g->status.enabled_mask != 0U)
+    {
+        if (g->prev_track_active && !g->track_target.active)
+        {
+            for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
+            {
+                if (r->axes & (1U << i))
+                {
+                    GimbalTrajectoryCapture(&g->status.reference[i], f->angle_rad[i]);
+                }
+            }
+        }
+        g->prev_track_active = g->track_target.active;
     }
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {

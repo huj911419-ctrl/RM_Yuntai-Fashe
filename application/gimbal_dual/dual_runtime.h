@@ -25,6 +25,7 @@ typedef struct
     float minimum_cos_pitch;
     bool installation_confirmed;
     bool output_enabled; /* Additional deployment gate; false means zero send calls. */
+    bool full_pitch_sweep_mode; /* Use Pitch encoder continuously and bridge Yaw across +/-90 deg. */
 } DualRuntimeConfig_s;
 typedef struct
 {
@@ -48,6 +49,8 @@ typedef struct
     bool yaw_ht_seen;
     bool yaw_ht_model_confirmed;
     bool yaw_ht_torque_valid;
+    bool yaw_external_owner;
+    bool yaw_handover_priming;
     bool host_track_session; /* Opened at centered OFF for the current attitude reference. */
     AttitudeOutput_s attitude;
     uint32_t attitude_reference_id;
@@ -65,6 +68,10 @@ typedef struct
     bool configuration_valid;
     bool output_gate;
     bool motors_confirmed_off; /* Fresh healthy OFF feedback for every installed axis; calibration only. */
+#if defined(BENCH_ENABLE_YAW_POS_LOCK_TEST) && BENCH_ENABLE_YAW_POS_LOCK_TEST
+    uint8_t yaw_pos_hold_phase;
+    int32_t yaw_pos_hold_target_raw;
+#endif
 } DualRuntimeStatus_s;
 typedef struct
 {
@@ -85,6 +92,18 @@ typedef struct
     bool tuning_needs_off;
     uint32_t tuning_off_sequence;
     uint32_t tuning_applied_ms;
+    uint32_t drive_fault_ms[GIMBAL_AXES];
+    bool yaw_external_owner;
+    bool yaw_handover_priming;
+    uint32_t yaw_handover_start_ms;
+    bool yaw_sweep_seeded;
+    bool yaw_sweep_imu_active;
+    double yaw_sweep_angle_rad;
+    float yaw_sweep_prev_imu_rad;
+    float yaw_sweep_prev_mech_rad;
+#if defined(BENCH_ENABLE_YAW_POS_LOCK_TEST) && BENCH_ENABLE_YAW_POS_LOCK_TEST
+    bool yaw_pos_lock_request;
+#endif
 } DualRuntime_s;
 
 /** Init copies all config, never sends. No simulation parameters live here.
@@ -94,6 +113,7 @@ bool DualRuntimeInit(DualRuntime_s *runtime, const DualRuntimeConfig_s *config,
 /** All Receive/Set/Step calls belong to ONE task. IRQs must enqueue timestamped
  * bytes/frames first; these functions do not synchronize concurrent callers. */
 void DualRuntimeRemoteByte(DualRuntime_s *runtime, uint8_t byte, uint32_t received_ms);
+void DualRuntimeRemoteInput(DualRuntime_s *runtime, const DbusInput_s *input);
 void DualRuntimeHostTrackByte(DualRuntime_s *runtime, uint8_t byte, uint32_t received_ms);
 void DualRuntimeCan(DualRuntime_s *runtime, const DmMitFrame_s *frame, uint32_t received_ms, uint32_t now_ms);
 void DualRuntimeHtCan(DualRuntime_s *runtime, const HtFdcanFrame_s *frame, uint32_t received_ms, uint32_t now_ms);
@@ -108,4 +128,16 @@ void DualRuntimeStep(DualRuntime_s *runtime, uint32_t now_ms);
 bool DualRuntimeGainsValid(const float gains[6]);
 bool DualRuntimeTuningStopped(const DualRuntimeStatus_s *status, uint32_t now_ms);
 bool DualRuntimeApplyGains(DualRuntime_s *runtime, const float gains[6], uint32_t now_ms);
+/** Explicit clear to re-enable one-shot auto-arm after a latched fault when stopped. */
+bool DualRuntimeClearAutoArmFault(DualRuntime_s *runtime, uint32_t now_ms);
+/** Mark Yaw as externally owned (e.g. slave board on CAN2 before handover).
+ * When transitioning true -> false, enters seamless handover priming without
+ * resetting Pitch or waiting the cold 500 ms power-up delay. */
+void DualRuntimeSetYawExternalOwner(DualRuntime_s *runtime, bool external_owner, uint32_t now_ms);
+/** Set hold-on-loss vision tracking target for MANUAL mode. */
+void DualRuntimeSetVisionTrack(DualRuntime_s *runtime, const DualGimbalTrackTarget_s *target);
+#if defined(BENCH_ENABLE_YAW_POS_LOCK_TEST) && BENCH_ENABLE_YAW_POS_LOCK_TEST
+/** Firmware 2 test API: request HTDW-5036 internal 3 kHz 0x1D position hold. */
+void DualRuntimeSetYawPosLock(DualRuntime_s *runtime, bool enable);
+#endif
 #endif

@@ -16,7 +16,7 @@ void FakeBmi088Init(FakeBmi088_s *fake)
     fake->registers[BMI088_SENSOR_ACCEL][0] = 0x1EU;
     fake->registers[BMI088_SENSOR_GYRO][0] = 0x0FU;
     fake->registers[BMI088_SENSOR_ACCEL][3] = 0x80U;
-    FakeBmi088Raw(fake, BMI088_SENSOR_ACCEL, 2U, 5461); /* Approx. 1 g. */
+    FakeBmi088Raw(fake, BMI088_SENSOR_ACCEL, 2U, 1365); /* Approx. 1 g at +/-24 g. */
 }
 
 bool FakeBmi088Transfer(void *context, Bmi088Device_e device,

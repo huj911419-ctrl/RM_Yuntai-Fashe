@@ -84,6 +84,15 @@ void DualRuntimeRemoteByte(DualRuntime_s *r, uint8_t byte, uint32_t stamp)
     DualRemoteReceiveByte(&r->remote, byte, stamp);
 }
 
+void DualRuntimeRemoteInput(DualRuntime_s *r, const DbusInput_s *input)
+{
+    if (r == NULL || input == NULL)
+    {
+        return;
+    }
+    DualRemoteApplyInput(&r->remote, input);
+}
+
 static void CloseHostTrack(DualRuntime_s *r)
 {
     r->status.host_track_session = false;
@@ -147,7 +156,8 @@ void DualRuntimeCan(DualRuntime_s *r, const DmMitFrame_s *frame, uint32_t stamp,
 void DualRuntimeHtCan(DualRuntime_s *r, const HtFdcanFrame_s *frame, uint32_t stamp, uint32_t now)
 {
     if (r == NULL || !YawUsesHt(&r->config) ||
-        !(r->config.control.installed_axes & (1U << GIMBAL_YAW)))
+        !(r->config.control.installed_axes & (1U << GIMBAL_YAW)) ||
+        r->yaw_external_owner)
     {
         return;
     }
@@ -157,6 +167,25 @@ void DualRuntimeHtCan(DualRuntime_s *r, const HtFdcanFrame_s *frame, uint32_t st
 void DualRuntimeAttitude(DualRuntime_s *r, const AttitudeOutput_s *a, uint32_t reference, bool valid)
 {
     r->input_attitude_valid = DualGimbalSetAttitude(&r->feedback, a, reference, r->config.minimum_cos_pitch) && valid;
+    if (r->config.full_pitch_sweep_mode && valid && a != NULL && a->valid && a->fault == 0U &&
+        a->state == ATTITUDE_TRACKING && isfinite(a->roll_rad) && isfinite(a->pitch_rad) &&
+        isfinite(a->yaw_rad) && isfinite(a->gyro_rad_s[0]) && isfinite(a->gyro_rad_s[1]) &&
+        isfinite(a->gyro_rad_s[2]))
+    {
+        r->input_attitude_valid = true;
+        r->feedback.attitude_valid = true;
+        r->feedback.attitude_ms = a->sample_ms;
+        r->feedback.reference_id = reference;
+        if (a->heading_valid && fabsf(cosf(a->pitch_rad)) >= r->config.minimum_cos_pitch)
+        {
+            double cp = cos(a->pitch_rad);
+            double sr = sin(a->roll_rad);
+            double cr = cos(a->roll_rad);
+            r->feedback.rate_rad_s[GIMBAL_YAW] = (float)((sr * a->gyro_rad_s[1] + cr * a->gyro_rad_s[2]) / cp);
+            r->feedback.world_yaw_rate_valid = YawVelCascadeEstimateWorldRate3D(
+                a->roll_rad, a->pitch_rad, a->gyro_rad_s, &r->feedback.world_yaw_rate_rad_s);
+        }
+    }
     if (a != NULL)
     {
         r->status.attitude = *a;
@@ -221,6 +250,56 @@ static void UpdateHostTrack(DualRuntime_s *r, uint32_t now)
     }
 }
 
+static void ApplyFullPitchSweepFeedback(DualRuntime_s *r)
+{
+    static const float kPi = 3.14159265358979323846f;
+    r->feedback.angle_rad[GIMBAL_PITCH] = (double)r->feedback.mechanical_rad[GIMBAL_PITCH];
+    r->feedback.rate_rad_s[GIMBAL_PITCH] = r->feedback.joint_velocity_rad_s[GIMBAL_PITCH];
+
+    const AttitudeOutput_s *a = &r->status.attitude;
+    bool imu_yaw_ok = r->input_attitude_valid && a->heading_valid &&
+                      fabsf(cosf(a->pitch_rad)) >= r->config.minimum_cos_pitch;
+    float mech_yaw = r->feedback.mechanical_rad[GIMBAL_YAW];
+
+    if (!r->yaw_sweep_seeded)
+    {
+        r->yaw_sweep_angle_rad = imu_yaw_ok ? (double)a->yaw_rad : (double)mech_yaw;
+        r->yaw_sweep_prev_imu_rad = a->yaw_rad;
+        r->yaw_sweep_prev_mech_rad = mech_yaw;
+        r->yaw_sweep_imu_active = imu_yaw_ok;
+        r->yaw_sweep_seeded = true;
+    }
+    else if (imu_yaw_ok)
+    {
+        if (r->yaw_sweep_imu_active)
+        {
+            float d = a->yaw_rad - r->yaw_sweep_prev_imu_rad;
+            if (d > kPi)
+            {
+                d -= 2.0f * kPi;
+            }
+            else if (d < -kPi)
+            {
+                d += 2.0f * kPi;
+            }
+            r->yaw_sweep_angle_rad += (double)d;
+        }
+        r->yaw_sweep_prev_imu_rad = a->yaw_rad;
+        r->yaw_sweep_prev_mech_rad = mech_yaw;
+        r->yaw_sweep_imu_active = true;
+    }
+    else
+    {
+        r->yaw_sweep_angle_rad += (double)(mech_yaw - r->yaw_sweep_prev_mech_rad);
+        r->yaw_sweep_prev_mech_rad = mech_yaw;
+        r->yaw_sweep_imu_active = false;
+        r->feedback.rate_rad_s[GIMBAL_YAW] = r->feedback.joint_velocity_rad_s[GIMBAL_YAW];
+        r->feedback.world_yaw_rate_valid = true;
+        r->feedback.world_yaw_rate_rad_s = r->feedback.joint_velocity_rad_s[GIMBAL_YAW];
+    }
+    r->feedback.angle_rad[GIMBAL_YAW] = r->yaw_sweep_angle_rad;
+}
+
 static void MotorFeedback(DualRuntime_s *r, uint32_t now)
 {
     r->feedback.drive_ready_mask = 0U;
@@ -236,10 +315,37 @@ static void MotorFeedback(DualRuntime_s *r, uint32_t now)
         if (i == GIMBAL_YAW && YawUsesHt(&r->config))
         {
             const HtFdcanDrive_s *ht = &r->yaw_ht;
+            if (r->yaw_external_owner || r->yaw_handover_priming)
+            {
+                r->status.motors_confirmed_off = false;
+                if (!r->yaw_external_owner && ht->have_feedback &&
+                    ht->feedback.mode == HT_MODE_VEL &&
+                    ht->feedback.fault_code == 0U &&
+                    now - ht->feedback.received_ms <= ht->config.feedback_timeout_ms)
+                {
+                    r->status.motor_on_mask |= 1U << i;
+                }
+                r->feedback.drive_ready_mask |= 1U << i;
+                if ((r->control.status.enabled_mask & (1U << i)) != 0U)
+                {
+                    r->status.motor_running_mask |= 1U << i;
+                }
+                r->feedback.mechanical_rad[i] = r->yaw_external_owner ? 0.0f : (float)ht->mechanical_rad;
+                r->feedback.joint_velocity_rad_s[i] = r->yaw_external_owner ? 0.0f : ht->mechanical_velocity_rad_s;
+                r->feedback.motor_ms[i] = now;
+                r->feedback.temperature_c[i] = 0.0f;
+                continue;
+            }
             bool avail = HtFdcanDriveAvailable(ht, now);
             r->status.motors_confirmed_off = r->status.motors_confirmed_off &&
                 avail && ht->state == HT_DRIVE_READY;
-            if (ht->have_feedback && ht->feedback.mode == HT_MODE_VEL &&
+            if (ht->have_feedback &&
+#if defined(BENCH_ENABLE_YAW_POS_LOCK_TEST) && BENCH_ENABLE_YAW_POS_LOCK_TEST
+                (ht->feedback.mode == HT_MODE_VEL ||
+                 (ht->state == HT_DRIVE_RUNNING && ht->pos_hold_phase != HT_POS_HOLD_OFF)) &&
+#else
+                ht->feedback.mode == HT_MODE_VEL &&
+#endif
                 ht->feedback.fault_code == 0U &&
                 now - ht->feedback.received_ms <= ht->config.feedback_timeout_ms)
             {
@@ -248,7 +354,12 @@ static void MotorFeedback(DualRuntime_s *r, uint32_t now)
             if (avail)
             {
                 r->feedback.drive_ready_mask |= 1U << i;
-                if (ht->state == HT_DRIVE_RUNNING && ht->feedback.mode == HT_MODE_VEL)
+                if (ht->state == HT_DRIVE_RUNNING &&
+#if defined(BENCH_ENABLE_YAW_POS_LOCK_TEST) && BENCH_ENABLE_YAW_POS_LOCK_TEST
+                    (ht->feedback.mode == HT_MODE_VEL || ht->pos_hold_phase != HT_POS_HOLD_OFF))
+#else
+                    ht->feedback.mode == HT_MODE_VEL)
+#endif
                 {
                     r->status.motor_running_mask |= 1U << i;
                 }
@@ -306,7 +417,7 @@ static void FaultPair(DualRuntime_s *r)
     {
         if (i == GIMBAL_YAW && YawUsesHt(&r->config))
         {
-            if (r->yaw_ht.configured)
+            if (r->yaw_ht.configured && !r->yaw_external_owner)
             {
                 HtFdcanDriveFault(&r->yaw_ht, HT_FAULT_TX);
             }
@@ -329,7 +440,7 @@ static void SendEmergencyPair(DualRuntime_s *r)
         ++r->status.tx_batches;
     }
     if (YawUsesHt(&r->config) && (r->config.control.installed_axes & (1U << GIMBAL_YAW)) &&
-        r->config.send_ht != NULL)
+        r->config.send_ht != NULL && !r->yaw_external_owner)
     {
         HtFdcanFrame_s ht_stop;
         if (HtFdcanDriveEmergencyStop(&r->yaw_ht, &ht_stop) &&
@@ -392,19 +503,127 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
     uint8_t previously_enabled = r->control.status.enabled_mask;
     r->status.remote = DualRemoteTake(&r->remote, now);
     r->status.remote.axes &= r->config.control.installed_axes;
-    if (CenteredOff(r, now) && (!r->tuning_needs_off || TuningOffFresh(r)))
+    if (r->yaw_external_owner || r->yaw_handover_priming)
+    {
+        r->status.remote.rate_rad_s[GIMBAL_YAW] = 0.0f;
+    }
+#if defined(BENCH_ENABLE_YAW_POS_LOCK_TEST) && BENCH_ENABLE_YAW_POS_LOCK_TEST
+    if (r->yaw_pos_lock_request || r->yaw_ht.pos_hold_phase != HT_POS_HOLD_OFF)
+    {
+        r->status.remote.rate_rad_s[GIMBAL_YAW] = 0.0f;
+    }
+#endif
+    for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
+    {
+        if (!(r->config.control.installed_axes & (1U << i)))
+        {
+            continue;
+        }
+        if (i == GIMBAL_YAW && YawUsesHt(&r->config))
+        {
+            if (r->yaw_external_owner || r->yaw_handover_priming ||
+                r->yaw_ht.state != HT_DRIVE_FAULT)
+            {
+                r->drive_fault_ms[GIMBAL_YAW] = now;
+            }
+            continue;
+        }
+        if (r->drive[i].state != DM_MIT_FAULT)
+        {
+            r->drive_fault_ms[i] = now;
+        }
+    }
+    bool pre_boot_recover = r->config.control.auto_arm_centered_manual &&
+                            !r->control.boot_armed_once &&
+                            r->control.status.enabled_mask == 0U &&
+                            !r->tuning_needs_off;
+    bool post_fault_recover = r->config.control.auto_rearm_centered_manual &&
+                              r->control.boot_armed_once &&
+                              r->control.status.enabled_mask == 0U &&
+                              !r->tuning_needs_off;
+    bool auto_recover = pre_boot_recover || post_fault_recover;
+    if ((CenteredOff(r, now) && (!r->tuning_needs_off || TuningOffFresh(r))) || auto_recover)
     {
         for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
         {
-            if (i == GIMBAL_YAW && YawUsesHt(&r->config))
+            if (!(r->config.control.installed_axes & (1U << i)))
             {
-                (void)HtFdcanDriveRecoverOff(&r->yaw_ht, now);
                 continue;
             }
-            (void)DmMitDriveRecoverOff(&r->drive[i], now);
+            if (i == GIMBAL_YAW && YawUsesHt(&r->config))
+            {
+                if (r->yaw_external_owner || r->yaw_handover_priming)
+                {
+                    continue;
+                }
+                if (pre_boot_recover && r->yaw_ht.state == HT_DRIVE_FAULT &&
+                    !r->yaw_ht.have_feedback && r->yaw_ht.fault == HT_FAULT_TIMEOUT &&
+                    (uint32_t)(now - r->yaw_ht.stage_ms) >= 500U)
+                {
+                    (void)HtFdcanDriveInit(&r->yaw_ht, &r->config.yaw_ht_drive, now);
+                    r->drive_fault_ms[GIMBAL_YAW] = now;
+                }
+                else
+                {
+                    (void)HtFdcanDriveRecoverOff(&r->yaw_ht, now);
+                    if (post_fault_recover && r->yaw_ht.state == HT_DRIVE_FAULT &&
+                        (r->yaw_ht.fault & (HT_FAULT_CONFIG | HT_FAULT_MODEL)) == 0U &&
+                        (uint32_t)(now - r->drive_fault_ms[GIMBAL_YAW]) >= 500U)
+                    {
+                        bool fb_stale = !r->yaw_ht.have_feedback ||
+                                        (uint32_t)(now - r->yaw_ht.feedback.received_ms) >
+                                            r->config.yaw_ht_drive.feedback_timeout_ms;
+                        bool transient_fault_stopped =
+                            (r->yaw_ht.fault & (HT_FAULT_TIMEOUT | HT_FAULT_TX | HT_FAULT_MODE |
+                                                HT_FAULT_MOTOR_ERROR | HT_FAULT_FEEDBACK)) != 0U &&
+                            r->yaw_ht.feedback.mode == HT_MODE_STOP &&
+                            r->yaw_ht.feedback.fault_code == HT_ERR_NONE;
+                        if (fb_stale || transient_fault_stopped)
+                        {
+                            (void)HtFdcanDriveInit(&r->yaw_ht, &r->config.yaw_ht_drive, now);
+                            r->drive_fault_ms[GIMBAL_YAW] = now;
+                        }
+                    }
+                }
+                continue;
+            }
+            if (pre_boot_recover && r->drive[i].state == DM_MIT_FAULT &&
+                !r->drive[i].have_feedback && r->drive[i].fault == DM_DRIVE_TIMEOUT &&
+                (uint32_t)(now - r->drive[i].stage_ms) >= 500U)
+            {
+                (void)DmMitDriveInit(&r->drive[i], &r->config.drive[i], now);
+                r->drive_fault_ms[i] = now;
+            }
+            else
+            {
+                (void)DmMitDriveRecoverOff(&r->drive[i], now);
+                if (post_fault_recover && r->drive[i].state == DM_MIT_FAULT &&
+                    (r->drive[i].fault & (DM_DRIVE_CONFIG | DM_DRIVE_MODE)) == 0U &&
+                    (uint32_t)(now - r->drive_fault_ms[i]) >= 500U)
+                {
+                    bool not_overheat = !r->drive[i].have_feedback ||
+                        (r->drive[i].feedback.mos_temperature_c < r->config.drive[i].temperature_limit_c &&
+                         r->drive[i].feedback.rotor_temperature_c < r->config.drive[i].temperature_limit_c);
+                    bool fb_stale = !r->drive[i].have_feedback ||
+                                    (uint32_t)(now - r->drive[i].feedback.received_ms) >
+                                        r->config.drive[i].feedback_timeout_ms;
+                    bool transient_fault_stopped =
+                        (r->drive[i].fault & (DM_DRIVE_TIMEOUT | DM_DRIVE_FEEDBACK | DM_DRIVE_TX)) != 0U &&
+                        r->drive[i].feedback.state == 0U;
+                    if (not_overheat && (fb_stale || transient_fault_stopped))
+                    {
+                        (void)DmMitDriveInit(&r->drive[i], &r->config.drive[i], now);
+                        r->drive_fault_ms[i] = now;
+                    }
+                }
+            }
         }
     }
     MotorFeedback(r, now);
+    if (r->config.full_pitch_sweep_mode)
+    {
+        ApplyFullPitchSweepFeedback(r);
+    }
     const GimbalVisionTarget_s *target = NULL;
     if (BENCH_ENABLE_HOST_TRACK && !r->config.remote.manual_only)
     {
@@ -421,6 +640,24 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
     }
     else
     {
+        if (r->yaw_external_owner || r->yaw_handover_priming)
+        {
+            r->control.status.reference[GIMBAL_YAW].angle_rad = r->feedback.angle_rad[GIMBAL_YAW];
+            r->control.status.reference[GIMBAL_YAW].rate_rad_s = 0.0f;
+            r->control.status.reference[GIMBAL_YAW].acceleration_rad_s2 = 0.0f;
+            YawVelCascadeReset(&r->control.yaw_cascade);
+        }
+#if defined(BENCH_ENABLE_YAW_POS_LOCK_TEST) && BENCH_ENABLE_YAW_POS_LOCK_TEST
+        else if (r->yaw_pos_lock_request || r->yaw_ht.pos_hold_phase != HT_POS_HOLD_OFF)
+        {
+            /* Keep IMU trajectory shadow aligned so drift never trips tracking fault
+             * and returning to 0x1C is bumpless. */
+            r->control.status.reference[GIMBAL_YAW].angle_rad = r->feedback.angle_rad[GIMBAL_YAW];
+            r->control.status.reference[GIMBAL_YAW].rate_rad_s = 0.0f;
+            r->control.status.reference[GIMBAL_YAW].acceleration_rad_s2 = 0.0f;
+            YawVelCascadeReset(&r->control.yaw_cascade);
+        }
+#endif
         (void)DualGimbalStep(&r->control, &r->status.remote, target, &r->feedback, now);
     }
     uint8_t enabled = r->control.status.enabled_mask;
@@ -440,8 +677,41 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
         {
             if (i == GIMBAL_YAW && yaw_ht)
             {
+                if (r->yaw_external_owner)
+                {
+                    continue;
+                }
+                if (r->yaw_handover_priming)
+                {
+                    bool yaw_en = (enabled & (1U << i)) != 0U;
+                    if (HtFdcanDriveStepVelocity(&r->yaw_ht, yaw_en, 0.0f, now, now, &ht_frame))
+                    {
+                        send_ht_frame = true;
+                    }
+                    if (r->yaw_ht.fault != 0U)
+                    {
+                        r->yaw_handover_priming = false;
+                        drive_fault = true;
+                    }
+                    else if ((yaw_en && r->yaw_ht.state == HT_DRIVE_RUNNING) ||
+                             (!yaw_en && r->yaw_ht.state == HT_DRIVE_READY))
+                    {
+                        r->yaw_handover_priming = false;
+                        r->control.status.reference[GIMBAL_YAW].angle_rad = r->feedback.angle_rad[GIMBAL_YAW];
+                        r->control.status.reference[GIMBAL_YAW].rate_rad_s = 0.0f;
+                        r->control.status.reference[GIMBAL_YAW].acceleration_rad_s2 = 0.0f;
+                        YawVelCascadeReset(&r->control.yaw_cascade);
+                    }
+                    continue;
+                }
+#if defined(BENCH_ENABLE_YAW_POS_LOCK_TEST) && BENCH_ENABLE_YAW_POS_LOCK_TEST
+                if (HtFdcanDriveStepPositionHold(&r->yaw_ht, (enabled & (1U << i)) != 0U,
+                    r->yaw_pos_lock_request, r->control.status.axis[i].velocity_cmd_rad_s,
+                    r->control.status.sample_ms, now, &ht_frame))
+#else
                 if (HtFdcanDriveStepVelocity(&r->yaw_ht, (enabled & (1U << i)) != 0U,
                     r->control.status.axis[i].velocity_cmd_rad_s, r->control.status.sample_ms, now, &ht_frame))
+#endif
                 {
                     send_ht_frame = true;
                 }
@@ -468,6 +738,10 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
         {
             if (i == GIMBAL_YAW && yaw_ht)
             {
+                if (r->yaw_external_owner)
+                {
+                    continue;
+                }
                 HtFdcanFrame_s unused_ht;
                 (void)HtFdcanDriveStepVelocity(&r->yaw_ht, false, 0.0f, now, now, &unused_ht);
                 send_ht_frame = HtFdcanDriveEmergencyStop(&r->yaw_ht, &ht_frame);
@@ -492,6 +766,12 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
     r->status.yaw_ht_seen = r->yaw_ht.have_feedback;
     r->status.yaw_ht_model_confirmed = r->yaw_ht.model_confirmed;
     r->status.yaw_ht_torque_valid = HtFdcanDriveTorqueValid(&r->yaw_ht, now);
+    r->status.yaw_external_owner = r->yaw_external_owner;
+    r->status.yaw_handover_priming = r->yaw_handover_priming;
+#if defined(BENCH_ENABLE_YAW_POS_LOCK_TEST) && BENCH_ENABLE_YAW_POS_LOCK_TEST
+    r->status.yaw_pos_hold_phase = (uint8_t)r->yaw_ht.pos_hold_phase;
+    r->status.yaw_pos_hold_target_raw = r->yaw_ht.pos_hold_target_raw;
+#endif
     for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
     {
         if (i == GIMBAL_YAW && yaw_ht)
@@ -619,3 +899,82 @@ bool DualRuntimeApplyGains(DualRuntime_s *r, const float gains[6], uint32_t now)
     r->status.control = r->control.status;
     return true;
 }
+
+bool DualRuntimeClearAutoArmFault(DualRuntime_s *r, uint32_t now_ms)
+{
+    if (r == NULL || !r->config.control.auto_arm_centered_manual ||
+        r->control.status.enabled_mask != 0U || r->status.motor_on_mask != 0U)
+    {
+        return false;
+    }
+    r->control.boot_armed_once = false;
+    r->control.status.boot_armed_once = false;
+    r->status.control.boot_armed_once = false;
+    r->control.arm_dwell_ms = 0U;
+    for (unsigned i = 0U; i < GIMBAL_AXES; ++i)
+    {
+        if (!(r->config.control.installed_axes & (1U << i)))
+        {
+            continue;
+        }
+        r->drive_fault_ms[i] = now_ms;
+        if (i == GIMBAL_YAW && YawUsesHt(&r->config))
+        {
+            if (!r->yaw_external_owner)
+            {
+                (void)HtFdcanDriveRecoverOff(&r->yaw_ht, now_ms);
+            }
+            continue;
+        }
+        (void)DmMitDriveRecoverOff(&r->drive[i], now_ms);
+    }
+    return true;
+}
+
+void DualRuntimeSetYawExternalOwner(DualRuntime_s *r, bool external_owner, uint32_t now_ms)
+{
+    if (r == NULL || !YawUsesHt(&r->config) ||
+        !(r->config.control.installed_axes & (1U << GIMBAL_YAW)))
+    {
+        return;
+    }
+    bool was_external = r->yaw_external_owner;
+    r->yaw_external_owner = external_owner;
+    if (external_owner)
+    {
+        r->yaw_handover_priming = false;
+        r->status.yaw_external_owner = true;
+        r->status.yaw_handover_priming = false;
+        return;
+    }
+    r->status.yaw_external_owner = false;
+    if (was_external)
+    {
+        (void)HtFdcanDriveInit(&r->yaw_ht, &r->config.yaw_ht_drive, now_ms);
+        /* Skip cold power-up delay since the slave already had the motor powered. */
+        r->yaw_ht.stage_ms = now_ms - r->config.yaw_ht_drive.power_up_delay_ms;
+        r->drive_fault_ms[GIMBAL_YAW] = now_ms;
+        r->yaw_handover_priming = true;
+        r->yaw_handover_start_ms = now_ms;
+        r->status.yaw_handover_priming = true;
+    }
+}
+
+void DualRuntimeSetVisionTrack(DualRuntime_s *r, const DualGimbalTrackTarget_s *target)
+{
+    if (r == NULL)
+    {
+        return;
+    }
+    DualGimbalSetTrackTarget(&r->control, target);
+}
+
+#if defined(BENCH_ENABLE_YAW_POS_LOCK_TEST) && BENCH_ENABLE_YAW_POS_LOCK_TEST
+void DualRuntimeSetYawPosLock(DualRuntime_s *r, bool enable)
+{
+    if (r != NULL)
+    {
+        r->yaw_pos_lock_request = enable;
+    }
+}
+#endif

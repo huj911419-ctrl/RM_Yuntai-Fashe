@@ -3,6 +3,7 @@
 #include "../../application/bench_features.h"
 #include "friction_remote_bench.h"
 #include "friction_remote_config.h"
+#include "gimbal_bench_config.h"
 #include "friction_usb_command.h"
 #include "control_platform.h"
 #include "runtime_events.h"
@@ -123,7 +124,7 @@ static void ArmRun(void)
 static void TestGearChanges(void)
 {
     const uint8_t switches[3] = {2U, 3U, 1U};
-    const float targets[2][3] = {{2500, 3000, 3500}, {4000, 4500, 5000}};
+    const float targets[2][3] = {{6000, 6000, 6000}, {6000, 6500, 7000}};
     unsigned applies_before = tuning_applies;
     uint32_t epoch = Snapshot().source_epoch;
     for (unsigned group = 0U; group < 2U; ++group)
@@ -144,7 +145,7 @@ static void TestGearChanges(void)
             }
         }
     }
-    /* Settle the reference at 5000 using fresh input, then test a downshift.
+    /* Settle the reference at 7000 using fresh input, then test a downshift.
      * Fake feedback stays zero: this checks command/ramp behavior, not ready. */
     for (unsigned i = 0U; i < 450U; ++i)
     {
@@ -152,7 +153,7 @@ static void TestGearChanges(void)
     }
     unsigned slot = physical_slot[0];
     float reference = Snapshot().status.reference_rpm[slot];
-    assert(reference == 5000.0f);
+    assert(reference == 7000.0f);
     FrictionRemoteBenchStatus_s before, after;
     FrictionRemoteBenchGetStatus(&before);
     Frame(2U, 2U, 1024U);
@@ -201,6 +202,17 @@ static void TestObserverTransientGlitchTolerance(void)
     Tick();
     FrictionRemoteBenchGetStatus(&rc);
     assert(!rc.observed_online && !rc.observed_input.valid && !rc.observed_input.wheel_valid);
+    assert(rc.gimbal_input.valid && rc.gimbal_input.channel[1] == 0.0f && !rc.gimbal_input.wheel_valid);
+
+    while (clock_ms - valid_ms < GIMBAL_BENCH_REMOTE_TIMEOUT_MS)
+    {
+        Tick();
+    }
+    FrictionRemoteBenchGetStatus(&rc);
+    assert(rc.gimbal_input.valid && rc.gimbal_input.channel[1] == 0.0f);
+    Tick();
+    FrictionRemoteBenchGetStatus(&rc);
+    assert(!rc.gimbal_input.valid && !rc.gimbal_input.wheel_valid);
     ArmRun();
 }
 int main(int argc, char **argv)
@@ -257,7 +269,7 @@ int main(int argc, char **argv)
     ArmRun();
     for (unsigned i = 0U; i < 3U; ++i)
     {
-        assert(Snapshot().status.requested_rpm[i] == ((BENCH_FRICTION_MASK & (1U << i)) ? 3000.0f : 0.0f));
+        assert(Snapshot().status.requested_rpm[i] == ((BENCH_FRICTION_MASK & (1U << i)) ? 6000.0f : 0.0f));
     }
     TestGearChanges();
     assert(FrictionUsbExecute("set 7 500 500 500", clock_ms) ==

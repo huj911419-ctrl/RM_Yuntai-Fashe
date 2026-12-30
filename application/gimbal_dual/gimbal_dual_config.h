@@ -1,9 +1,9 @@
 #ifndef GIMBAL_DUAL_CONFIG_H
 #define GIMBAL_DUAL_CONFIG_H
 
-/* Build-time authorization for this physical camera mount. Fill the selected
- * axes' CAN IDs and measured joint travel below. Check encoder zero, direction,
- * transmission, torque budgets and the BMI088 axis map before setting to 1. */
+/* Build-time authorization for this physical camera mount. Verify CAN IDs,
+ * joint travel, encoder zero, direction, transmission, torque budgets and
+ * the BMI088 axis map before setting to 1. */
 #ifndef GIMBAL_ENABLE_MOTOR_OUTPUT
 #define GIMBAL_ENABLE_MOTOR_OUTPUT 0
 #endif
@@ -18,17 +18,42 @@
 #include "dual_gimbal_types.h"
 
 /* Yaw control mode: C2 velocity cascade (0x1C) on HighTorque S2 HTDW-5036-02-CNE.
- * Physical CAN2 FD commissioning gates remain 0 until coexistence & zero are verified. */
+ * CAN2 extended IDs on classic CAN. Output and commissioning gates default to off. */
 #ifndef GIMBAL_YAW_CONTROL_MODE
 #define GIMBAL_YAW_CONTROL_MODE             GIMBAL_YAW_CTRL_VELOCITY_CASCADE
 #endif
 
 #define GIMBAL_YAW_HT_MOTOR_ID              1U
 #define GIMBAL_YAW_HT_MODEL                 "5036_02"
-#define GIMBAL_YAW_VEL_KP_OUT_S             4.5f
+
+/* Fixed-base DT7 profile E, YREC 31/32, confirmed at GTUNE rev 69.
+ * Keep the joystick curve and both trajectory limits with the measured gains. */
+#define GIMBAL_REMOTE_DEADBAND              0.06f
+#define GIMBAL_REMOTE_EXPO                  0.35f
+#define GIMBAL_YAW_RATE_RAD_S               4.5f
+#define GIMBAL_YAW_ACCEL_RAD_S2             30.0f
+#define GIMBAL_YAW_DECEL_RAD_S2             30.0f
+#define GIMBAL_PITCH_RATE_RAD_S             2.2f
+#define GIMBAL_PITCH_ACCEL_RAD_S2           18.0f
+#define GIMBAL_PITCH_DECEL_RAD_S2           30.0f
+
+#define GIMBAL_YAW_VEL_KP_OUT_S             7.5f
+#define GIMBAL_YAW_VEL_KI_OUT_S2            0.0f
 #define GIMBAL_YAW_VEL_LIMIT_RAD_S          5.2359878f /* 50 rpm rated baseline */
-#define GIMBAL_YAW_VEL_SLEW_RAD_S2          15.0f
+#define GIMBAL_YAW_VEL_SLEW_RAD_S2          95.0f
 #define GIMBAL_YAW_VEL_BASE_LPF_TAU_S       0.0f
+#define GIMBAL_YAW_VEL_NOTCH_FREQ_HZ        2.10f
+#define GIMBAL_YAW_VEL_NOTCH_Z_NUM          0.24f
+#define GIMBAL_YAW_VEL_NOTCH_Z_DEN          1.05f
+#define GIMBAL_YAW_VEL_ACCEL_FF_S           0.045f
+#define GIMBAL_YAW_VEL_REF_LPF_TAU_S        0.085f
+/* Independent replay candidates. Keep both off to reproduce E. */
+#ifndef GIMBAL_YAW_WINDOW_BRAKING
+#define GIMBAL_YAW_WINDOW_BRAKING           0
+#endif
+#ifndef GIMBAL_YAW_SHAPE_ACCEL_FF
+#define GIMBAL_YAW_SHAPE_ACCEL_FF           0
+#endif
 #define GIMBAL_YAW_HT_TORQUE_LIMIT_NM       5.5f       /* Verified Flash limit (rated 6.0 Nm) */
 #define GIMBAL_YAW_HT_TIMEOUT_MS            100U       /* Verified Flash comm timeout */
 #define GIMBAL_YAW_HT_DIRECTION             1
@@ -41,10 +66,7 @@
 #endif
 #define GIMBAL_YAW_HT_CLASSIC_CAN           1
 
-/* Pitch: DM4310 (CAN2 ESC_ID=0x04, MASTER_ID=0x54).
- * 2026-12-03/25 verified registers & travel: PMAX=3.14, VMAX=30, TMAX=10,
- * zero=0.326 rad, lower resting stop measured down to -0.694 rad (soft -0.71, hard -0.76),
- * upper limit +0.784 rad, gravity ~1.18 Nm. */
+/* Pitch: DM4310 on CAN2. Limits are joint angles relative to encoder zero. */
 #ifndef GIMBAL_PITCH_ESC_ID
 #define GIMBAL_PITCH_ESC_ID             0x04U
 #endif
@@ -52,12 +74,12 @@
 #define GIMBAL_PITCH_MASTER_ID          0x54U
 #endif
 #ifndef GIMBAL_PITCH_MIN_RAD
-#define GIMBAL_PITCH_MIN_RAD            -0.76f
+#define GIMBAL_PITCH_MIN_RAD            -1.12f
 #endif
 #ifndef GIMBAL_PITCH_MAX_RAD
-#define GIMBAL_PITCH_MAX_RAD            0.78f
+#define GIMBAL_PITCH_MAX_RAD            0.75f
 #endif
-#define GIMBAL_PITCH_MARGIN_RAD         0.05f
+#define GIMBAL_PITCH_MARGIN_RAD         0.09f
 #define GIMBAL_PITCH_MIT_PMAX_RAD       3.14f
 #define GIMBAL_PITCH_MIT_VMAX_RAD_S     30.0f
 #define GIMBAL_PITCH_MIT_TMAX_NM        10.0f
@@ -68,8 +90,8 @@
 #define GIMBAL_PITCH_MOTOR_LIMIT_NM     4.0f
 #define GIMBAL_PITCH_JOINT_LIMIT_NM     4.0f
 #define GIMBAL_PITCH_TEMPERATURE_C      60.0f
-#define GIMBAL_PITCH_GRAVITY_COS_NM     1.18f
-#define GIMBAL_PITCH_GRAVITY_SIN_NM     0.0f
+#define GIMBAL_PITCH_GRAVITY_COS_NM     1.334f
+#define GIMBAL_PITCH_GRAVITY_SIN_NM     0.091f
 #define GIMBAL_PITCH_ESO_GAIN           0.0f /* Observe-only during initial IMU bring-up. */
 
 /* Yaw template. Enter the installed motor's three MIT wire scales here.
@@ -98,13 +120,17 @@
 #define GIMBAL_YAW_JOINT_LIMIT_NM       0.3f
 #define GIMBAL_YAW_TEMPERATURE_C        60.0f
 
-/* Bench starting values for a direct drive. Identify each camera/load in
- * joint coordinates. Inertial angle bounds are independent of joint travel. */
-#define GIMBAL_PITCH_INERTIA_KG_M2      0.02f
-#define GIMBAL_PITCH_DAMPING_NM_S_RAD   0.02f
-#define GIMBAL_PITCH_K_POSITION         12.0f
-#define GIMBAL_PITCH_K_VELOCITY         0.60f
-#define GIMBAL_PITCH_K_INTEGRAL         0.0f
+/* Measured Pitch plant and controller in joint coordinates. */
+#define GIMBAL_PITCH_INERTIA_KG_M2      0.023f
+#define GIMBAL_PITCH_DAMPING_NM_S_RAD   0.060f
+#define GIMBAL_PITCH_COULOMB_NM         0.076f
+#define GIMBAL_PITCH_TORQUE_SLEW_NM_S   180.0f
+#define GIMBAL_PITCH_K_POSITION         45.0f
+#define GIMBAL_PITCH_K_VELOCITY         1.55f
+#define GIMBAL_PITCH_K_INTEGRAL         6.0f
+#define GIMBAL_PITCH_VEL_ERROR_TAU_S    0.0f
+
+/* Only used by the alternative MIT Yaw controller. */
 #define GIMBAL_YAW_INERTIA_KG_M2        0.02f
 #define GIMBAL_YAW_DAMPING_NM_S_RAD     0.02f
 #define GIMBAL_YAW_K_POSITION           1.0f

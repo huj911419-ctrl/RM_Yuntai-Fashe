@@ -46,6 +46,23 @@ void DualRemoteInvalidate(DualRemote_s *r)
     }
 }
 
+void DualRemoteApplyInput(DualRemote_s *r, const DbusInput_s *input)
+{
+    if (r == NULL || !r->configured || input == NULL)
+    {
+        return;
+    }
+    r->decoder.input = *input;
+    if (!input->valid)
+    {
+        r->stop_pending = true;
+    }
+    else if (r->config.direct_manual_control)
+    {
+        r->previous_axes = GIMBAL_BOTH_AXES;
+    }
+}
+
 void DualRemoteReceiveByte(DualRemote_s *r, uint8_t byte, uint32_t stamp)
 {
     if (r == NULL || !r->configured)
