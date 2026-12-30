@@ -98,12 +98,20 @@ typedef struct
 
 typedef struct
 {
+    bool enabled;
+    double center_mech_rad;
+    double half_span_rad;
+} DualGimbalYawSoftSpan_s;
+
+typedef struct
+{
     DualGimbalConfig_s config;
     YawController yaw;
     YawVelCascade_s yaw_cascade;
     GimbalController pitch;
     DualGimbalStatus_s status;
     DualGimbalTrackTarget_s track_target;
+    DualGimbalYawSoftSpan_s yaw_soft_span;
     uint32_t last_ms;
     uint32_t arm_dwell_ms;
     uint32_t reference_id;
@@ -141,5 +149,8 @@ void DualGimbalAwaitDrives(DualGimbal_s *gimbal, const DualGimbalFeedback_s *fee
  * When active transitions true -> false, locks actual pose with full gravity
  * compensation and zero fault. NULL clears active=false. */
 void DualGimbalSetTrackTarget(DualGimbal_s *gimbal, const DualGimbalTrackTarget_s *target);
+/** Configure a non-faulting software travel limit around a boot mechanical Yaw center. */
+void DualGimbalSetYawSoftSpan(DualGimbal_s *gimbal, bool enable,
+                              double center_mech_rad, double half_span_rad);
 
 #endif

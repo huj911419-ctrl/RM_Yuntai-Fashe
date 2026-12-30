@@ -637,12 +637,38 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
             isfinite(r->feedback.angle_rad[GIMBAL_PITCH]))
         {
             static const double kTwoPi = 6.28318530717958647692;
-            double yaw_err = remainder(
-                r->vision_world_target.angle_rad[GIMBAL_YAW] - (double)r->status.attitude.yaw_rad,
-                kTwoPi);
+            if (r->control.yaw_soft_span.enabled)
+            {
+                /* Unwrap world yaw relative to the boot center so sitting at
+                 * the limit edge cannot flip a target across the +/-180 deg seam. */
+                double yaw_offset = r->feedback.angle_rad[GIMBAL_YAW] -
+                                    (double)r->feedback.mechanical_rad[GIMBAL_YAW];
+                double yaw_center_ctrl = yaw_offset + r->control.yaw_soft_span.center_mech_rad;
+                double world_yaw_at_center = (double)r->status.attitude.yaw_rad +
+                                             (yaw_center_ctrl - r->feedback.angle_rad[GIMBAL_YAW]);
+                double rel_center = remainder(
+                    r->vision_world_target.angle_rad[GIMBAL_YAW] - world_yaw_at_center,
+                    kTwoPi);
+                double half_span = r->control.yaw_soft_span.half_span_rad;
+                if (rel_center < -half_span)
+                {
+                    rel_center = -half_span;
+                }
+                if (rel_center > half_span)
+                {
+                    rel_center = half_span;
+                }
+                ctrl_vt.angle_rad[GIMBAL_YAW] = yaw_center_ctrl + rel_center;
+            }
+            else
+            {
+                double yaw_err = remainder(
+                    r->vision_world_target.angle_rad[GIMBAL_YAW] - (double)r->status.attitude.yaw_rad,
+                    kTwoPi);
+                ctrl_vt.angle_rad[GIMBAL_YAW] = r->feedback.angle_rad[GIMBAL_YAW] + yaw_err;
+            }
             double pitch_err = r->vision_world_target.angle_rad[GIMBAL_PITCH] -
                                (double)r->status.attitude.pitch_rad;
-            ctrl_vt.angle_rad[GIMBAL_YAW] = r->feedback.angle_rad[GIMBAL_YAW] + yaw_err;
             ctrl_vt.angle_rad[GIMBAL_PITCH] = r->feedback.angle_rad[GIMBAL_PITCH] + pitch_err;
             if (isfinite(ctrl_vt.angle_rad[GIMBAL_YAW]) && isfinite(ctrl_vt.angle_rad[GIMBAL_PITCH]))
             {
@@ -1019,6 +1045,16 @@ void DualRuntimeSetWorldVisionTrack(DualRuntime_s *r, const DualGimbalTrackTarge
     {
         memset(&r->vision_world_target, 0, sizeof(r->vision_world_target));
     }
+}
+
+void DualRuntimeSetYawSoftSpan(DualRuntime_s *r, bool enable,
+                               double center_mech_rad, double half_span_rad)
+{
+    if (r == NULL)
+    {
+        return;
+    }
+    DualGimbalSetYawSoftSpan(&r->control, enable, center_mech_rad, half_span_rad);
 }
 
 #if defined(BENCH_ENABLE_YAW_POS_LOCK_TEST) && BENCH_ENABLE_YAW_POS_LOCK_TEST

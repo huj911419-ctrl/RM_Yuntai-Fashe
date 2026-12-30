@@ -61,6 +61,26 @@ static uint32_t yaw_obs_last_query_ms;
 static bool yaw_pos_lock_req;
 #endif
 
+typedef enum
+{
+    BOOT_LEVEL_WAIT_ARM = 0,
+    BOOT_LEVEL_MOVING,
+    BOOT_LEVEL_DONE
+} BootLevelState_e;
+
+static BootLevelState_e boot_level_state;
+static double boot_level_yaw_ctrl_rad;
+static uint32_t boot_level_start_ms;
+static uint32_t boot_level_settle_ms;
+static bool yaw_boot_center_seeded;
+static double yaw_boot_center_mech_rad;
+static uint32_t rc_free_seq;
+static bool rc_free_active_state;
+static bool boot_level_done_pub;
+static bool rc_free_pub;
+static bool yaw_soft_limit_pub;
+static double yaw_center_mech_pub;
+
 static int16_t ClampI16Scaled(double value, double scale)
 {
     double s = round(value * scale);
@@ -315,6 +335,14 @@ void GimbalBenchInit(void)
     pending_handover_request = false;
     handover_wheel_pending = false;
     handover_wheel_since_ms = 0U;
+    boot_level_state = (GIMBAL_BENCH_BOOT_LEVEL_PITCH != 0) ? BOOT_LEVEL_WAIT_ARM : BOOT_LEVEL_DONE;
+    boot_level_yaw_ctrl_rad = 0.0;
+    boot_level_start_ms = 0U;
+    boot_level_settle_ms = 0U;
+    yaw_boot_center_seeded = false;
+    yaw_boot_center_mech_rad = 0.0;
+    rc_free_seq = 0U;
+    rc_free_active_state = false;
 #if GIMBAL_BENCH_YAW_EXTERNAL_ONLY
     memset(&yaw_obs_fb, 0, sizeof(yaw_obs_fb));
     yaw_obs_seen = false;
@@ -480,10 +508,23 @@ void GimbalBenchTask(uint32_t now_ms)
     }
 #endif
 
+    if (GIMBAL_BENCH_YAW_HALF_SPAN_RAD > 0.0f &&
+        !yaw_boot_center_seeded &&
+        !runtime.yaw_external_owner &&
+        runtime.yaw_ht.have_feedback)
+    {
+        yaw_boot_center_mech_rad = runtime.yaw_ht.mechanical_rad;
+        yaw_boot_center_seeded = true;
+        DualRuntimeSetYawSoftSpan(&runtime, true, yaw_boot_center_mech_rad,
+                                  (double)GIMBAL_BENCH_YAW_HALF_SPAN_RAD);
+    }
+
 #if BENCH_FRICTION_REMOTE_ACTIVE
     DbusInput_s rc_in = step_rc.gimbal_input;
-    if (step_rc.initialized)
+    bool real_rc_valid = step_rc.initialized && step_rc.gimbal_input.valid;
+    if (real_rc_valid)
     {
+        rc_free_active_state = false;
         float db = runtime.config.remote.deadband;
         bool phys_centered = fabsf(rc_in.channel[0]) <= db && fabsf(rc_in.channel[1]) <= db;
         bool yaw_armed = ((runtime.status.control.enabled_mask >> GIMBAL_YAW) & 1U) != 0U;
@@ -530,8 +571,37 @@ void GimbalBenchTask(uint32_t now_ms)
         }
         DualRuntimeRemoteInput(&runtime, &rc_in);
     }
+    else if (GIMBAL_BENCH_ALLOW_RC_FREE_VISION != 0)
+    {
+        YawTrialStop(&yaw_trial);
+        rc_free_active_state = true;
+        DbusInput_s synth = {
+            .received_ms = now_ms,
+            .sequence = ++rc_free_seq,
+            .valid = true
+        };
+        rc_in = synth;
+        DualRuntimeRemoteInput(&runtime, &synth);
+    }
+    else if (step_rc.initialized)
+    {
+        rc_free_active_state = false;
+        DualRuntimeRemoteInput(&runtime, &rc_in);
+    }
 #else
     DbusInput_s rc_in = {0};
+    bool real_rc_valid = false;
+    if (GIMBAL_BENCH_ALLOW_RC_FREE_VISION != 0)
+    {
+        rc_free_active_state = true;
+        DbusInput_s synth = {
+            .received_ms = now_ms,
+            .sequence = ++rc_free_seq,
+            .valid = true
+        };
+        rc_in = synth;
+        DualRuntimeRemoteInput(&runtime, &synth);
+    }
 #endif
     if (req_clear)
     {
@@ -547,30 +617,102 @@ void GimbalBenchTask(uint32_t now_ms)
 #if BENCH_ENABLE_YAW_POS_LOCK_TEST
     DualRuntimeSetYawPosLock(&runtime, req_pos_lock);
 #endif
-#if BENCH_VISION_ACTIVE
     {
-        VisionBenchControlInput_s vin;
-        VisionBenchGetControlInput(&vin);
-        DualGimbalTrackTarget_s world_vt = {0};
-        if (vin.allow_track && vin.cmd_fresh && vin.cmd.control)
+        uint8_t req_run = runtime.yaw_external_owner ? (1U << GIMBAL_PITCH) : GIMBAL_BOTH_AXES;
+        bool gimbal_running = runtime.status.control.enabled_mask == GIMBAL_BOTH_AXES &&
+                              runtime.status.control.fault == 0U &&
+                              (runtime.status.motor_running_mask & req_run) == req_run &&
+                              runtime.input_attitude_valid &&
+                              runtime.yaw_sweep_seeded;
+        float db = runtime.config.remote.deadband;
+        bool stick_moved = real_rc_valid &&
+                           (fabsf(rc_in.channel[0]) > db || fabsf(rc_in.channel[1]) > db);
+        bool fwd = fabsf(step_imu.attitude.roll_rad) < 1.0f &&
+                   fabsf(step_imu.attitude.pitch_rad) < 1.25f;
+
+        if (boot_level_state == BOOT_LEVEL_WAIT_ARM)
         {
-            DgeVisionTargetOut_s world;
-            if (DgeVisionCmdToImuWorld(&vin.cmd, -0.60f, 0.80f, &world))
+            if (stick_moved)
             {
-                world_vt.active = true;
-                world_vt.angle_rad[GIMBAL_YAW] = world.yaw_rad;
-                world_vt.angle_rad[GIMBAL_PITCH] = world.pitch_rad;
-                if (world.vel_valid)
+                boot_level_state = BOOT_LEVEL_DONE;
+            }
+            else if (gimbal_running)
+            {
+                boot_level_yaw_ctrl_rad = runtime.yaw_sweep_angle_rad;
+                boot_level_start_ms = now_ms;
+                boot_level_settle_ms = 0U;
+                boot_level_state = BOOT_LEVEL_MOVING;
+            }
+        }
+        else if (boot_level_state == BOOT_LEVEL_MOVING)
+        {
+            if (stick_moved)
+            {
+                boot_level_state = BOOT_LEVEL_DONE;
+            }
+            else if (!gimbal_running)
+            {
+                boot_level_state = BOOT_LEVEL_WAIT_ARM;
+            }
+            else
+            {
+                if (fwd && fabsf(step_imu.attitude.pitch_rad) <= 0.035f &&
+                    fabsf(runtime.feedback.rate_rad_s[GIMBAL_PITCH]) <= 0.15f)
                 {
-                    world_vt.rate_valid_mask = GIMBAL_BOTH_AXES;
-                    world_vt.rate_rad_s[GIMBAL_YAW] = world.yaw_vel_rad_s;
-                    world_vt.rate_rad_s[GIMBAL_PITCH] = world.pitch_vel_rad_s;
+                    boot_level_settle_ms += GIMBAL_BENCH_PERIOD_MS;
+                }
+                else
+                {
+                    boot_level_settle_ms = 0U;
+                }
+                if (boot_level_settle_ms >= 150U ||
+                    (uint32_t)(now_ms - boot_level_start_ms) >= 5000U)
+                {
+                    boot_level_state = BOOT_LEVEL_DONE;
                 }
             }
         }
-        DualRuntimeSetWorldVisionTrack(&runtime, &world_vt);
-    }
+
+        if (boot_level_state == BOOT_LEVEL_MOVING)
+        {
+            double pitch_target = fwd
+                ? ((double)runtime.drive[GIMBAL_PITCH].mechanical_rad -
+                   (double)step_imu.attitude.pitch_rad)
+                : 0.0;
+            DualGimbalTrackTarget_s lvl = {
+                .active = true,
+                .angle_rad = {boot_level_yaw_ctrl_rad, pitch_target}
+            };
+            DualRuntimeSetVisionTrack(&runtime, &lvl);
+        }
+        else
+        {
+#if BENCH_VISION_ACTIVE
+            VisionBenchControlInput_s vin;
+            VisionBenchGetControlInput(&vin);
+            DualGimbalTrackTarget_s world_vt = {0};
+            if (vin.allow_track && vin.cmd_fresh && vin.cmd.control)
+            {
+                DgeVisionTargetOut_s world;
+                if (DgeVisionCmdToImuWorld(&vin.cmd, -0.60f, 0.80f, &world))
+                {
+                    world_vt.active = true;
+                    world_vt.angle_rad[GIMBAL_YAW] = world.yaw_rad;
+                    world_vt.angle_rad[GIMBAL_PITCH] = world.pitch_rad;
+                    if (world.vel_valid)
+                    {
+                        world_vt.rate_valid_mask = GIMBAL_BOTH_AXES;
+                        world_vt.rate_rad_s[GIMBAL_YAW] = world.yaw_vel_rad_s;
+                        world_vt.rate_rad_s[GIMBAL_PITCH] = world.pitch_vel_rad_s;
+                    }
+                }
+            }
+            DualRuntimeSetWorldVisionTrack(&runtime, &world_vt);
+#else
+            DualRuntimeSetVisionTrack(&runtime, NULL);
 #endif
+        }
+    }
     DualRuntimeStep(&runtime, now_ms);
 
     const DualRuntimeStatus_s *rs = &runtime.status;
@@ -623,6 +765,10 @@ void GimbalBenchTask(uint32_t now_ms)
     }
 #endif
     published = runtime.status;
+    boot_level_done_pub = (boot_level_state == BOOT_LEVEL_DONE);
+    rc_free_pub = rc_free_active_state;
+    yaw_soft_limit_pub = runtime.control.yaw_soft_span.enabled;
+    yaw_center_mech_pub = yaw_boot_center_mech_rad;
     ytrial_published = yaw_trial;
     imu_published = step_imu;
     port_published = pstats;
@@ -653,6 +799,10 @@ void GimbalBenchGetStatus(GimbalBenchStatus_s *out)
     out->initialized = initialized;
     out->port_ready = port_ready;
     out->commissioned = commissioned;
+    out->boot_level_done = boot_level_done_pub;
+    out->rc_free_active = rc_free_pub;
+    out->yaw_soft_limit_active = yaw_soft_limit_pub;
+    out->yaw_center_mech_rad = yaw_center_mech_pub;
     out->runtime = published;
     out->imu = imu_published;
     out->port = port_published;
@@ -1144,12 +1294,14 @@ bool GimbalBenchConsoleCommand(TextConsole_s *console, const char *line, uint32_
         GimbalBenchGetStatus(&cmd_status);
         const DualRuntimeStatus_s *r = &cmd_status.runtime;
         TextConsolePrint(console,
-            "GIMBAL_MAIN,init=%u,port=%u,cfg=%u,gate=%u,en=0x%x,on=0x%x,run=0x%x,off_ok=%u,fault=0x%lx,needs_off=%u,cyc=%lu",
+            "GIMBAL_MAIN,init=%u,port=%u,cfg=%u,gate=%u,en=0x%x,on=0x%x,run=0x%x,off_ok=%u,fault=0x%lx,needs_off=%u,lvl=%u,rc_free=%u,ylim=%u,cyc=%lu",
             (unsigned)cmd_status.initialized, (unsigned)cmd_status.port_ready,
             (unsigned)r->configuration_valid, (unsigned)r->output_gate,
             (unsigned)r->control.enabled_mask, (unsigned)r->motor_on_mask,
             (unsigned)r->motor_running_mask, (unsigned)r->motors_confirmed_off,
             (unsigned long)r->control.fault, (unsigned)r->control.needs_off,
+            (unsigned)cmd_status.boot_level_done, (unsigned)cmd_status.rc_free_active,
+            (unsigned)cmd_status.yaw_soft_limit_active,
             (unsigned long)r->cycles);
 #if BENCH_ENABLE_YAW_POS_LOCK_TEST
         TextConsolePrint(console,

@@ -141,6 +141,9 @@ void DualRuntimeSetVisionTrack(DualRuntime_s *runtime, const DualGimbalTrackTarg
 /** Set IMU world-frame vision target; mapped to controller frame inside DualRuntimeStep
  *  after MotorFeedback() and ApplyFullPitchSweepFeedback(). */
 void DualRuntimeSetWorldVisionTrack(DualRuntime_s *runtime, const DualGimbalTrackTarget_s *world_target);
+/** Configure a non-faulting software travel limit around a boot mechanical Yaw center. */
+void DualRuntimeSetYawSoftSpan(DualRuntime_s *runtime, bool enable,
+                               double center_mech_rad, double half_span_rad);
 #if defined(BENCH_ENABLE_YAW_POS_LOCK_TEST) && BENCH_ENABLE_YAW_POS_LOCK_TEST
 /** Firmware 2 test API: request HTDW-5036 internal 3 kHz 0x1D position hold. */
 void DualRuntimeSetYawPosLock(DualRuntime_s *runtime, bool enable);

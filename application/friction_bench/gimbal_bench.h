@@ -20,6 +20,10 @@ typedef struct
     bool initialized;
     bool port_ready;
     bool commissioned;
+    bool boot_level_done;
+    bool rc_free_active;
+    bool yaw_soft_limit_active;
+    double yaw_center_mech_rad;
 } GimbalBenchStatus_s;
 
 void GimbalBenchInit(void);

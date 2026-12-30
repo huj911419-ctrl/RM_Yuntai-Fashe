@@ -68,6 +68,27 @@ void DualGimbalSetTrackTarget(DualGimbal_s *g, const DualGimbalTrackTarget_s *ta
     g->track_target = *target;
 }
 
+void DualGimbalSetYawSoftSpan(DualGimbal_s *g, bool enable,
+                              double center_mech_rad, double half_span_rad)
+{
+    if (g == NULL)
+    {
+        return;
+    }
+    if (enable && isfinite(center_mech_rad) && isfinite(half_span_rad) && half_span_rad > 0.0)
+    {
+        g->yaw_soft_span = (DualGimbalYawSoftSpan_s){
+            .enabled = true,
+            .center_mech_rad = center_mech_rad,
+            .half_span_rad = half_span_rad
+        };
+    }
+    else
+    {
+        memset(&g->yaw_soft_span, 0, sizeof(g->yaw_soft_span));
+    }
+}
+
 bool DualGimbalInit(DualGimbal_s *g, const DualGimbalConfig_s *c)
 {
     if (g == NULL)
@@ -250,6 +271,15 @@ static uint32_t AxisStep(DualGimbal_s *g, unsigned i, const DualGimbalRequest_s 
     bool yaw_cascade = i == GIMBAL_YAW && g->config.yaw_control_mode == GIMBAL_YAW_CTRL_VELOCITY_CASCADE;
     bool velocity = is_auto && g->config.velocity_feedforward && (v->rate_valid_mask & (1U << i));
     bool acceleration = is_auto && g->config.acceleration_feedforward && (v->acceleration_valid_mask & (1U << i));
+    bool yaw_soft_active = (i == GIMBAL_YAW) && g->yaw_soft_span.enabled;
+    double yaw_min = 0.0;
+    double yaw_max = 0.0;
+    if (yaw_soft_active)
+    {
+        double yaw_offset = f->angle_rad[GIMBAL_YAW] - (double)f->mechanical_rad[GIMBAL_YAW];
+        yaw_min = yaw_offset + (g->yaw_soft_span.center_mech_rad - g->yaw_soft_span.half_span_rad);
+        yaw_max = yaw_offset + (g->yaw_soft_span.center_mech_rad + g->yaw_soft_span.half_span_rad);
+    }
     bool ok;
     if (is_auto)
     {
@@ -271,21 +301,53 @@ static uint32_t AxisStep(DualGimbal_s *g, unsigned i, const DualGimbalRequest_s 
                       (g->track_target.rate_valid_mask & (1U << i)))
                          ? g->track_target.rate_rad_s[i]
                          : 0.0f;
+        if (yaw_soft_active)
+        {
+            target = fmin(yaw_max, fmax(yaw_min, target));
+            if ((target <= yaw_min && rate < 0.0f) || (target >= yaw_max && rate > 0.0f))
+            {
+                rate = 0.0f;
+            }
+        }
         ok = GimbalTrajectoryTrack(t, &a->trajectory, target, rate, dt);
     }
     else if (yaw_cascade && g->config.yaw_window_braking)
     {
+        float req_rate = r->rate_rad_s[i];
+        if (yaw_soft_active &&
+            ((t->angle_rad <= yaw_min && req_rate < 0.0f) ||
+             (t->angle_rad >= yaw_max && req_rate > 0.0f)))
+        {
+            req_rate = 0.0f;
+        }
         /* Use the derivative of the unwrapped heading in the trajectory frame. */
-        ok = GimbalTrajectoryManualBraked(t, &a->trajectory, r->rate_rad_s[i],
+        ok = GimbalTrajectoryManualBraked(t, &a->trajectory, req_rate,
                                           f->angle_rad[i], f->rate_rad_s[i], dt);
     }
     else
     {
-        ok = GimbalTrajectoryManual(t, &a->trajectory, r->rate_rad_s[i], f->angle_rad[i], dt);
+        float req_rate = r->rate_rad_s[i];
+        if (yaw_soft_active &&
+            ((t->angle_rad <= yaw_min && req_rate < 0.0f) ||
+             (t->angle_rad >= yaw_max && req_rate > 0.0f)))
+        {
+            req_rate = 0.0f;
+        }
+        ok = GimbalTrajectoryManual(t, &a->trajectory, req_rate, f->angle_rad[i], dt);
     }
     if (!ok)
     {
         return DUAL_FAULT_DATA;
+    }
+    if (yaw_soft_active && (t->angle_rad < yaw_min || t->angle_rad > yaw_max))
+    {
+        t->angle_rad = fmin(yaw_max, fmax(yaw_min, t->angle_rad));
+        if ((t->angle_rad <= yaw_min && t->rate_rad_s < 0.0f) ||
+            (t->angle_rad >= yaw_max && t->rate_rad_s > 0.0f))
+        {
+            t->rate_rad_s = 0.0f;
+            t->acceleration_rad_s2 = 0.0f;
+        }
     }
     float lower = -a->lqr.torque_limit_nm;
     float upper = a->lqr.torque_limit_nm;

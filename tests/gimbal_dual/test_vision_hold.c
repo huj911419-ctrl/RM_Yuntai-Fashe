@@ -308,6 +308,305 @@ static void TestWorldVisionFullPitchSweepOrder(void)
     assert(rt.control.status.axis[GIMBAL_PITCH].gravity_nm > 1.0f);
 }
 
+static DualRuntimeConfig_s MakeSweepRuntimeConfig(void)
+{
+    DualRuntimeConfig_s rcfg = {0};
+    rcfg.control = MakeConfig();
+    rcfg.remote = (DualRemoteConfig_s){
+        .channel = {0U, 1U},
+        .direction = {-1, 1},
+        .max_rate_rad_s = {0.8f, 0.8f},
+        .deadband = 0.05f,
+        .expo = 0.0f,
+        .timeout_ms = 400U,
+        .manual_only = true,
+        .direct_manual_control = true
+    };
+    rcfg.yaw_ht_drive = (HtFdcanDriveConfig_s){
+        .control_mode = HT_CTRL_VELOCITY,
+        .protocol = {
+            .motor_id = 1U,
+            .expected_model = "5036_02",
+            .control_format = HT_FORMAT_TINT16,
+            .classic_can = true,
+            .motor_rad_per_joint_rad = 1.0f,
+            .direction = 1,
+            .velocity_limit_rad_s = 5.2f,
+            .torque_ff_limit_nm = 2.0f,
+            .command_timeout_ms = 10U,
+            .transport_confirmed = true,
+            .velocity_protocol_confirmed = true,
+            .global_torque_limit_confirmed = true,
+            .comm_timeout_confirmed = true
+        },
+        .power_up_delay_ms = 500U,
+        .feedback_timeout_ms = 100U,
+        .setup_timeout_ms = 3000U,
+        .retry_ms = 20U,
+        .stop_velocity_limit_rad_s = 0.5f,
+        .stop_torque_limit_nm = 0.5f,
+        .run_velocity_limit_rad_s = 5.2f,
+        .run_torque_limit_nm = 2.0f,
+        .max_position_error_rad = 0.5f,
+        .encoder_confirmed = true
+    };
+    rcfg.drive[GIMBAL_PITCH] = (DmMitDriveConfig_s){
+        .protocol = {
+            .esc_id = 0x04U,
+            .master_id = 0x54U,
+            .pmax_rad = 12.5f,
+            .vmax_rad_s = 30.0f,
+            .tmax_nm = 10.0f,
+            .motor_torque_limit_nm = 4.0f,
+            .joint_torque_limit_nm = 4.0f,
+            .direction = 1,
+            .motor_rad_per_joint_rad = 1.0f,
+            .command_timeout_ms = 10U,
+            .protocol_confirmed = true
+        },
+        .position_zero_motor_rad = 0.0f,
+        .position_wrap_rad = 25.0f,
+        .temperature_limit_c = 60.0f,
+        .feedback_timeout_ms = 100U,
+        .setup_timeout_ms = 3000U,
+        .retry_ms = 20U,
+        .encoder_confirmed = true
+    };
+    rcfg.send_ht = DummySendHt;
+    rcfg.minimum_cos_pitch = 0.2f;
+    rcfg.installation_confirmed = true;
+    rcfg.output_enabled = false;
+    rcfg.full_pitch_sweep_mode = true;
+    return rcfg;
+}
+
+static void ArmRuntimeForTest(DualRuntime_s *rt, uint32_t t, double yaw_angle, float pitch_angle)
+{
+    rt->yaw_sweep_seeded = true;
+    rt->yaw_sweep_imu_active = true;
+    rt->yaw_sweep_angle_rad = yaw_angle;
+    rt->yaw_sweep_prev_imu_rad = (float)yaw_angle;
+    rt->yaw_sweep_prev_mech_rad = (float)yaw_angle;
+    rt->drive[GIMBAL_PITCH].have_feedback = true;
+    rt->drive[GIMBAL_PITCH].feedback.received_ms = t;
+    rt->drive[GIMBAL_PITCH].feedback.mos_temperature_c = 25U;
+    rt->drive[GIMBAL_PITCH].feedback.rotor_temperature_c = 25U;
+    rt->drive[GIMBAL_PITCH].feedback.state = 1U;
+    rt->drive[GIMBAL_PITCH].feedback.on = true;
+    rt->drive[GIMBAL_PITCH].mechanical_rad = pitch_angle;
+    rt->drive[GIMBAL_PITCH].state = DM_MIT_RUNNING;
+    rt->drive[GIMBAL_PITCH].mode_confirmed = true;
+    rt->yaw_ht.have_feedback = true;
+    rt->yaw_ht.feedback.received_ms = t;
+    rt->yaw_ht.feedback.mode = HT_MODE_VEL;
+    rt->yaw_ht.feedback.fault_code = 0U;
+    rt->yaw_ht.mechanical_rad = yaw_angle;
+    rt->yaw_ht.state = HT_DRIVE_RUNNING;
+    rt->yaw_ht.model_confirmed = true;
+    rt->control.status.needs_off = false;
+    rt->control.boot_armed_once = true;
+    rt->control.status.boot_armed_once = true;
+    rt->control.status.enabled_mask = GIMBAL_BOTH_AXES;
+    rt->control.status.mode = DUAL_GIMBAL_MANUAL;
+    rt->control.previous_mode = DUAL_GIMBAL_MANUAL;
+    rt->control.previous_axes = GIMBAL_BOTH_AXES;
+    rt->control.have_step = true;
+    rt->control.last_ms = t;
+    rt->control.reference_id = 1U;
+    rt->control.status.reference[GIMBAL_YAW].angle_rad = yaw_angle;
+    rt->control.status.reference[GIMBAL_YAW].rate_rad_s = 0.0f;
+    rt->control.status.reference[GIMBAL_YAW].acceleration_rad_s2 = 0.0f;
+    rt->control.status.reference[GIMBAL_PITCH].angle_rad = (double)pitch_angle;
+    rt->control.status.reference[GIMBAL_PITCH].rate_rad_s = 0.0f;
+    rt->control.status.reference[GIMBAL_PITCH].acceleration_rad_s2 = 0.0f;
+}
+
+static void TestYawSoftSpanClampAndUnwrap(void)
+{
+    static const double kPiOver3 = 1.04719755119659774615;
+    const double center = 0.20;
+    const double yaw_max = center + kPiOver3;
+    const double yaw_min = center - kPiOver3;
+
+    DualRuntimeConfig_s rcfg = MakeSweepRuntimeConfig();
+    DualRuntime_s rt;
+    uint32_t t = 100U;
+    uint32_t seq = 1U;
+    assert(DualRuntimeInit(&rt, &rcfg, DummySendDm, NULL, t));
+    DualRuntimeSetYawSoftSpan(&rt, true, center, kPiOver3);
+    ArmRuntimeForTest(&rt, t, yaw_max - 0.005, 0.0f);
+
+    /* (a) Manual push past +60 deg clamps at yaw_max without DUAL_FAULT_LIMIT. */
+    AttitudeOutput_s att = {
+        .yaw_rad = (float)(yaw_max - 0.005),
+        .yaw_unwrapped_rad = yaw_max - 0.005,
+        .pitch_rad = 0.0f,
+        .sample_ms = t,
+        .state = ATTITUDE_TRACKING,
+        .valid = true,
+        .heading_valid = true,
+        .yaw_continuous = true,
+        .fault = 0U
+    };
+    DbusInput_s rc_in = {.channel = {-1.0f, 0.0f, 0.0f, 0.0f}, .received_ms = t, .sequence = seq++, .valid = true};
+    for (unsigned k = 0U; k < 80U; ++k)
+    {
+        t += 2U;
+        att.sample_ms = t;
+        DualRuntimeAttitude(&rt, &att, 1U, true);
+        rc_in.received_ms = t;
+        rc_in.sequence = seq++;
+        DualRuntimeRemoteInput(&rt, &rc_in);
+        rt.drive[GIMBAL_PITCH].feedback.received_ms = t;
+        rt.yaw_ht.feedback.received_ms = t;
+        DualRuntimeStep(&rt, t);
+        assert(rt.control.status.fault == 0U);
+        assert(rt.control.status.reference[GIMBAL_YAW].angle_rad <= yaw_max + 1e-6);
+    }
+    assert(fabs(rt.control.status.reference[GIMBAL_YAW].angle_rad - yaw_max) < 1e-5);
+    assert(fabsf(rt.control.status.reference[GIMBAL_YAW].rate_rad_s) < 1e-6f);
+
+    /* Reversing stick moves inward immediately. */
+    rc_in.channel[0] = 1.0f;
+    for (unsigned k = 0U; k < 10U; ++k)
+    {
+        t += 2U;
+        att.sample_ms = t;
+        DualRuntimeAttitude(&rt, &att, 1U, true);
+        rc_in.received_ms = t;
+        rc_in.sequence = seq++;
+        DualRuntimeRemoteInput(&rt, &rc_in);
+        rt.drive[GIMBAL_PITCH].feedback.received_ms = t;
+        rt.yaw_ht.feedback.received_ms = t;
+        DualRuntimeStep(&rt, t);
+        assert(rt.control.status.fault == 0U);
+    }
+    assert(rt.control.status.reference[GIMBAL_YAW].angle_rad < yaw_max - 1e-4);
+
+    /* Manual push past -60 deg clamps cleanly at yaw_min. */
+    ArmRuntimeForTest(&rt, t, yaw_min + 0.005, 0.0f);
+    att.yaw_rad = (float)(yaw_min + 0.005);
+    att.yaw_unwrapped_rad = yaw_min + 0.005;
+    rc_in.channel[0] = 1.0f;
+    for (unsigned k = 0U; k < 80U; ++k)
+    {
+        t += 2U;
+        att.sample_ms = t;
+        DualRuntimeAttitude(&rt, &att, 1U, true);
+        rc_in.received_ms = t;
+        rc_in.sequence = seq++;
+        DualRuntimeRemoteInput(&rt, &rc_in);
+        rt.drive[GIMBAL_PITCH].feedback.received_ms = t;
+        rt.yaw_ht.feedback.received_ms = t;
+        DualRuntimeStep(&rt, t);
+        assert(rt.control.status.fault == 0U);
+        assert(rt.control.status.reference[GIMBAL_YAW].angle_rad >= yaw_min - 1e-6);
+    }
+    assert(fabs(rt.control.status.reference[GIMBAL_YAW].angle_rad - yaw_min) < 1e-5);
+
+    /* (b) World vision target at +120 deg clamps to +60 deg;
+     *     sitting at +60.5 deg, target at -120 deg (180.5 deg away) unwraps
+     *     relative to center and clamps to -60 deg (NOT +60 deg). */
+    const double yaw_over = yaw_max + 0.0087266; /* +60.5 deg from center */
+    ArmRuntimeForTest(&rt, t, yaw_over, 0.0f);
+    att.yaw_rad = (float)yaw_over;
+    att.yaw_unwrapped_rad = yaw_over;
+    rc_in.channel[0] = 0.0f;
+    DualGimbalTrackTarget_s wvt = {.active = true, .angle_rad = {center + 2.0943951, 0.0}};
+    DualRuntimeSetWorldVisionTrack(&rt, &wvt);
+    t += 2U;
+    att.sample_ms = t;
+    DualRuntimeAttitude(&rt, &att, 1U, true);
+    rc_in.received_ms = t;
+    rc_in.sequence = seq++;
+    DualRuntimeRemoteInput(&rt, &rc_in);
+    rt.drive[GIMBAL_PITCH].feedback.received_ms = t;
+    rt.yaw_ht.feedback.received_ms = t;
+    DualRuntimeStep(&rt, t);
+    assert(rt.control.status.fault == 0U);
+    assert(rt.control.track_target.active);
+    assert(fabs(rt.control.track_target.angle_rad[GIMBAL_YAW] - yaw_max) < 1e-5);
+
+    /* Target at -120 deg from center while Yaw sits at +60.5 deg. */
+    wvt.angle_rad[GIMBAL_YAW] = center - 2.0943951;
+    DualRuntimeSetWorldVisionTrack(&rt, &wvt);
+    t += 2U;
+    att.sample_ms = t;
+    DualRuntimeAttitude(&rt, &att, 1U, true);
+    rc_in.received_ms = t;
+    rc_in.sequence = seq++;
+    DualRuntimeRemoteInput(&rt, &rc_in);
+    rt.drive[GIMBAL_PITCH].feedback.received_ms = t;
+    rt.yaw_ht.feedback.received_ms = t;
+    DualRuntimeStep(&rt, t);
+    assert(rt.control.status.fault == 0U);
+    assert(rt.control.track_target.active);
+    assert(fabs(rt.control.track_target.angle_rad[GIMBAL_YAW] - yaw_min) < 1e-4);
+}
+
+static void TestBootPitchLevelingTrajectory(void)
+{
+    DualRuntimeConfig_s rcfg = MakeSweepRuntimeConfig();
+    DualRuntime_s rt;
+    uint32_t t = 100U;
+    uint32_t seq = 1U;
+    assert(DualRuntimeInit(&rt, &rcfg, DummySendDm, NULL, t));
+    ArmRuntimeForTest(&rt, t, 0.0, -0.79f);
+
+    double pitch = -0.79;
+    AttitudeOutput_s att = {
+        .yaw_rad = 0.0f,
+        .yaw_unwrapped_rad = 0.0,
+        .pitch_rad = (float)pitch,
+        .sample_ms = t,
+        .state = ATTITUDE_TRACKING,
+        .valid = true,
+        .heading_valid = true,
+        .yaw_continuous = true,
+        .fault = 0U
+    };
+    DbusInput_s rc_in = {.received_ms = t, .sequence = seq++, .valid = true};
+    for (unsigned k = 0U; k < 450U; ++k)
+    {
+        t += 2U;
+        double pitch_target = (double)rt.drive[GIMBAL_PITCH].mechanical_rad - pitch;
+        DualGimbalTrackTarget_s lvl = {.active = true, .angle_rad = {0.0, pitch_target}};
+        DualRuntimeSetVisionTrack(&rt, &lvl);
+        att.pitch_rad = (float)pitch;
+        att.sample_ms = t;
+        DualRuntimeAttitude(&rt, &att, 1U, true);
+        rc_in.received_ms = t;
+        rc_in.sequence = seq++;
+        DualRuntimeRemoteInput(&rt, &rc_in);
+        rt.drive[GIMBAL_PITCH].mechanical_rad = (float)pitch;
+        rt.drive[GIMBAL_PITCH].feedback.received_ms = t;
+        rt.yaw_ht.feedback.received_ms = t;
+        DualRuntimeStep(&rt, t);
+        assert(rt.control.status.fault == 0U);
+        /* Idealized plant follows reference smoothly. */
+        pitch = rt.control.status.reference[GIMBAL_PITCH].angle_rad;
+    }
+    assert(fabs(pitch) < 0.01);
+
+    /* Switching to inactive world vision target holds at 0.0 rad with gravity comp. */
+    DualRuntimeSetWorldVisionTrack(&rt, NULL);
+    t += 2U;
+    att.pitch_rad = (float)pitch;
+    att.sample_ms = t;
+    DualRuntimeAttitude(&rt, &att, 1U, true);
+    rc_in.received_ms = t;
+    rc_in.sequence = seq++;
+    DualRuntimeRemoteInput(&rt, &rc_in);
+    rt.drive[GIMBAL_PITCH].mechanical_rad = (float)pitch;
+    rt.drive[GIMBAL_PITCH].feedback.received_ms = t;
+    rt.yaw_ht.feedback.received_ms = t;
+    DualRuntimeStep(&rt, t);
+    assert(rt.control.status.fault == 0U);
+    assert(!rt.control.track_target.active);
+    assert(fabs(rt.control.status.reference[GIMBAL_PITCH].angle_rad) < 0.01);
+    assert(rt.control.status.axis[GIMBAL_PITCH].gravity_nm > 1.0f);
+}
+
 int main(void)
 {
     DualGimbal_s g;
@@ -400,5 +699,9 @@ int main(void)
     puts("PASS: hold-on-loss vision tracking preserves gravity compensation and auto-recovers");
     TestWorldVisionFullPitchSweepOrder();
     puts("PASS: DualRuntime world vision target maps after full_pitch_sweep feedback update");
+    TestYawSoftSpanClampAndUnwrap();
+    puts("PASS: Yaw +/-60 deg soft span clamps manual/vision without fault and unwraps at center");
+    TestBootPitchLevelingTrajectory();
+    puts("PASS: Boot Pitch leveling slews -45 deg -> 0 deg cleanly and holds with gravity comp");
     return 0;
 }

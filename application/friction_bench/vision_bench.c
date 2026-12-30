@@ -85,6 +85,8 @@ static bool fire_enabled = true;
 
 static bool last_track_active;
 static bool last_barrel_forward;
+static bool last_level_ready;
+static bool last_rc_online;
 static uint8_t last_mode;
 
 static VisionBenchControlInput_s published_input;
@@ -112,6 +114,8 @@ void VisionBenchInit(void)
     fire_enabled = true;
     last_track_active = false;
     last_barrel_forward = false;
+    last_level_ready = false;
+    last_rc_online = false;
     last_mode = DGE_VISION_MODE_IDLE;
     VisionPortInit();
 }
@@ -145,9 +149,12 @@ void VisionBenchStep(uint32_t now_ms)
                         gb.runtime.control.enabled_mask == GIMBAL_BOTH_AXES &&
                         gb.runtime.control.fault == 0U;
 
+    bool level_ready = gb.initialized && gb.boot_level_done;
+    bool rc_online = false;
 #if BENCH_FRICTION_REMOTE_ACTIVE
     static FrictionRemoteBenchStatus_s rc;
     FrictionRemoteBenchGetStatus(&rc);
+    rc_online = rc.initialized && rc.remote.online && rc.observed_input.valid;
     if (rc.initialized && rc.gimbal_input.valid)
     {
         float db = gb.runtime.configuration.remote.deadband;
@@ -169,7 +176,7 @@ void VisionBenchStep(uint32_t now_ms)
     }
 
     bool cmd_fresh = have_cmd && (uint32_t)(now_ms - last_cmd.received_ms) <= VISION_CMD_TIMEOUT_MS;
-    bool allow_track = gimbal_armed && barrel_forward && !manual_override_active;
+    bool allow_track = gimbal_armed && barrel_forward && level_ready && !manual_override_active;
     bool track_active = allow_track && cmd_fresh && last_cmd.control;
 
     uint32_t lock = ControlPlatformEnter();
@@ -185,8 +192,10 @@ void VisionBenchStep(uint32_t now_ms)
 
     last_track_active = track_active;
     last_barrel_forward = barrel_forward;
+    last_level_ready = level_ready;
+    last_rc_online = rc_online;
 
-    /* Gated auto-fire on shoot==1 while tracking is active. */
+    /* Gated auto-fire on shoot==1 while tracking is active and DT7 RC is online. */
     if (fire_en && track_active && last_cmd.shoot)
     {
         bool trigger = false;
@@ -204,7 +213,7 @@ void VisionBenchStep(uint32_t now_ms)
         }
         if (trigger)
         {
-            if (FeederBenchRequestVisionShot(now_ms))
+            if (rc_online && FeederBenchRequestVisionShot(now_ms))
             {
                 ++auto_shots;
                 last_accepted_shot_ms = now_ms;
@@ -222,9 +231,9 @@ void VisionBenchStep(uint32_t now_ms)
     }
     prev_cmd_shoot = cmd_fresh && last_cmd.shoot;
 
-    /* Stagger USB CDC TX packets: 0xAA IMU on even ms (500 Hz),
+    /* Stagger TX packets: 0xAA IMU on even ms (500 Hz),
      * 0xBB/0xBC status on odd ms (50 Hz) so two packets never collide. */
-    uint8_t mode = (imu_valid && barrel_forward && gimbal_armed)
+    uint8_t mode = (imu_valid && barrel_forward && gimbal_armed && level_ready)
                        ? DGE_VISION_MODE_AUTO_AIM
                        : DGE_VISION_MODE_IDLE;
     last_mode = mode;
@@ -247,7 +256,7 @@ void VisionBenchStep(uint32_t now_ms)
         DgeVisionStatus_s st = {
             .bullet_speed_mps = speed_mps,
             .mode = mode,
-            .shooter_ready = FeederBenchIsShooterReady(),
+            .shooter_ready = rc_online && FeederBenchIsShooterReady(),
             .shot_count = FeederBenchGetShotCount(),
             .vx_self_mps = 0.0f,
             .vy_self_mps = 0.0f,
@@ -317,6 +326,8 @@ bool VisionBenchConsoleCommand(TextConsole_s *console, const char *line, uint32_
         uint32_t bs = blocked_shots;
         bool trk = last_track_active;
         bool fwd = last_barrel_forward;
+        bool lvl = last_level_ready;
+        bool rc_ok = last_rc_online;
         bool ov = manual_override_active;
         uint8_t mode = last_mode;
         ControlPlatformExit(lock);
@@ -324,10 +335,10 @@ bool VisionBenchConsoleCommand(TextConsole_s *console, const char *line, uint32_
         long age_ms = got ? (long)(now_ms - cmd.received_ms) : -1L;
 #if BENCH_UART7_VISION_ACTIVE
         TextConsolePrint(console,
-            "VISION,link=UART7,baud=%lu,started=%u,proto=%s,mode=%u,speed_cmps=%ld,fire_en=%u,track=%u,fwd=%u,man_ov=%u",
+            "VISION,link=UART7,baud=%lu,started=%u,proto=%s,mode=%u,speed_cmps=%ld,fire_en=%u,track=%u,fwd=%u,lvl=%u,rc=%u,man_ov=%u",
             (unsigned long)u7.baudrate, (unsigned)u7.started, ext_tx ? "ext" : "std",
             (unsigned)mode, (long)TextConsoleScaled(speed_mps, 100.0),
-            (unsigned)fire_en, (unsigned)trk, (unsigned)fwd, (unsigned)ov);
+            (unsigned)fire_en, (unsigned)trk, (unsigned)fwd, (unsigned)lvl, (unsigned)rc_ok, (unsigned)ov);
         TextConsolePrint(console,
             "VISION_IO,rx_cc=%lu,rx_cd=%lu,rx_bad=%lu,rx_ovf=%lu,tx_imu=%lu,tx_st=%lu,tx_busy=%lu,io_err=%lu,rearm=%lu",
             (unsigned long)rx_cc, (unsigned long)rx_cd, (unsigned long)rx_bad,
@@ -335,10 +346,10 @@ bool VisionBenchConsoleCommand(TextConsole_s *console, const char *line, uint32_
             (unsigned long)u7.tx_busy, (unsigned long)u7.io_errors, (unsigned long)u7.rx_rearms);
 #else
         TextConsolePrint(console,
-            "VISION,usb_cfg=%u,dtr=%u,proto=%s,mode=%u,speed_cmps=%ld,fire_en=%u,track=%u,fwd=%u,man_ov=%u",
+            "VISION,usb_cfg=%u,dtr=%u,proto=%s,mode=%u,speed_cmps=%ld,fire_en=%u,track=%u,fwd=%u,lvl=%u,rc=%u,man_ov=%u",
             (unsigned)usb.configured, (unsigned)usb.dtr, ext_tx ? "ext" : "std",
             (unsigned)mode, (long)TextConsoleScaled(speed_mps, 100.0),
-            (unsigned)fire_en, (unsigned)trk, (unsigned)fwd, (unsigned)ov);
+            (unsigned)fire_en, (unsigned)trk, (unsigned)fwd, (unsigned)lvl, (unsigned)rc_ok, (unsigned)ov);
         TextConsolePrint(console,
             "VISION_IO,rx_cc=%lu,rx_cd=%lu,rx_bad=%lu,rx_ovf=%lu,tx_imu=%lu,tx_st=%lu,tx_busy=%lu,io_err=%lu",
             (unsigned long)rx_cc, (unsigned long)rx_cd, (unsigned long)rx_bad,
