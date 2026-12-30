@@ -258,6 +258,7 @@ static void ApplyFullPitchSweepFeedback(DualRuntime_s *r)
 
     const AttitudeOutput_s *a = &r->status.attitude;
     bool imu_yaw_ok = r->input_attitude_valid && a->heading_valid &&
+                      fabsf(a->roll_rad) < 1.0f &&
                       fabsf(cosf(a->pitch_rad)) >= r->config.minimum_cos_pitch;
     float mech_yaw = r->feedback.mechanical_rad[GIMBAL_YAW];
 

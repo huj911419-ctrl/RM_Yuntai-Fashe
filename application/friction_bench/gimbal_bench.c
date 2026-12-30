@@ -70,6 +70,8 @@ typedef enum
 
 static BootLevelState_e boot_level_state;
 static double boot_level_yaw_ctrl_rad;
+static double boot_level_pitch_target_rad;
+static bool boot_level_target_from_fwd;
 static uint32_t boot_level_start_ms;
 static uint32_t boot_level_settle_ms;
 static bool yaw_boot_center_seeded;
@@ -337,6 +339,8 @@ void GimbalBenchInit(void)
     handover_wheel_since_ms = 0U;
     boot_level_state = (GIMBAL_BENCH_BOOT_LEVEL_PITCH != 0) ? BOOT_LEVEL_WAIT_ARM : BOOT_LEVEL_DONE;
     boot_level_yaw_ctrl_rad = 0.0;
+    boot_level_pitch_target_rad = 0.0;
+    boot_level_target_from_fwd = false;
     boot_level_start_ms = 0U;
     boot_level_settle_ms = 0U;
     yaw_boot_center_seeded = false;
@@ -639,6 +643,11 @@ void GimbalBenchTask(uint32_t now_ms)
             else if (gimbal_running)
             {
                 boot_level_yaw_ctrl_rad = runtime.yaw_sweep_angle_rad;
+                boot_level_target_from_fwd = fwd;
+                boot_level_pitch_target_rad = fwd
+                    ? ((double)runtime.drive[GIMBAL_PITCH].mechanical_rad -
+                       (double)step_imu.attitude.pitch_rad)
+                    : 0.0;
                 boot_level_start_ms = now_ms;
                 boot_level_settle_ms = 0U;
                 boot_level_state = BOOT_LEVEL_MOVING;
@@ -656,6 +665,13 @@ void GimbalBenchTask(uint32_t now_ms)
             }
             else
             {
+                if (!boot_level_target_from_fwd && fwd)
+                {
+                    boot_level_pitch_target_rad =
+                        (double)runtime.drive[GIMBAL_PITCH].mechanical_rad -
+                        (double)step_imu.attitude.pitch_rad;
+                    boot_level_target_from_fwd = true;
+                }
                 if (fwd && fabsf(step_imu.attitude.pitch_rad) <= 0.035f &&
                     fabsf(runtime.feedback.rate_rad_s[GIMBAL_PITCH]) <= 0.15f)
                 {
@@ -675,13 +691,9 @@ void GimbalBenchTask(uint32_t now_ms)
 
         if (boot_level_state == BOOT_LEVEL_MOVING)
         {
-            double pitch_target = fwd
-                ? ((double)runtime.drive[GIMBAL_PITCH].mechanical_rad -
-                   (double)step_imu.attitude.pitch_rad)
-                : 0.0;
             DualGimbalTrackTarget_s lvl = {
                 .active = true,
-                .angle_rad = {boot_level_yaw_ctrl_rad, pitch_target}
+                .angle_rad = {boot_level_yaw_ctrl_rad, boot_level_pitch_target_rad}
             };
             DualRuntimeSetVisionTrack(&runtime, &lvl);
         }

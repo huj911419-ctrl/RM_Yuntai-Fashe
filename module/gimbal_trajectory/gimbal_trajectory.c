@@ -130,6 +130,10 @@ bool GimbalTrajectoryTrack(GimbalTrajectory_s *t, const GimbalTrajectoryConfig_s
     {
         return false;
     }
-    double approach = copysign(sqrt(2.0 * c->deceleration_rad_s2 * fabs(error)), error);
+    /* Match GimbalTrajectoryManualBraked: a 25 ms linear taper near zero
+     * avoids the square root's infinite slope and discrete-time chatter. */
+    double abs_err = fabs(error);
+    double speed = fmin(sqrt(2.0 * c->deceleration_rad_s2 * abs_err), abs_err / 0.025);
+    double approach = copysign(speed, error);
     return Advance(t, c, approach + velocity, dt_s);
 }

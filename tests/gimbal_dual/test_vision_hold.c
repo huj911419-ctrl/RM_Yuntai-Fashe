@@ -587,6 +587,8 @@ static void TestBootPitchLevelingTrajectory(void)
         pitch = rt.control.status.reference[GIMBAL_PITCH].angle_rad;
     }
     assert(fabs(pitch) < 0.01);
+    assert(fabsf(rt.control.status.reference[GIMBAL_PITCH].rate_rad_s) < 0.02f);
+    assert(fabsf(rt.control.status.reference[GIMBAL_PITCH].acceleration_rad_s2) < 1.0f);
 
     /* Switching to inactive world vision target holds at 0.0 rad with gravity comp. */
     DualRuntimeSetWorldVisionTrack(&rt, NULL);
