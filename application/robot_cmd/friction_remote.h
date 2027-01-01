@@ -17,6 +17,11 @@ typedef struct
     uint8_t gear_s2[FRICTION_REMOTE_GEARS_PER_GROUP]; /* Three distinct values 1..3. */
     uint8_t channel;    /* CH0..CH3 observation only; never controls speed/rearm. */
     int8_t direction;   /* Observation sign only, +1 or -1. */
+    /* Optional 2D stop switch (0 = legacy: stop_s1 stops for any S2).
+     * When stop_s2 is 1..3, only (stop_s1, stop_s2) stops/unlocks; the other two
+     * S2 positions use stop_group_rpm[] (slot matching stop_s2 must be 0.0f). */
+    uint8_t stop_s2;
+    float stop_group_rpm[FRICTION_REMOTE_GEARS_PER_GROUP];
 } FrictionRemoteConfig_s;
 
 typedef struct
@@ -25,11 +30,11 @@ typedef struct
     float stick;
     float target_rpm;
     float selected_rpm; /* Switch selection, even when inhibited; not motor output. */
-    uint8_t group;      /* 0=STOP/invalid, 1=low, 2=high. */
-    uint8_t gear;       /* 0=STOP/invalid, 1..6=configured gear. */
+    uint8_t group;      /* 0=STOP/invalid, 1=low, 2=high, 3=stop_s1 run group. */
+    uint8_t gear;       /* 0=STOP/invalid, 1..9=configured gear. */
     bool online;
     bool switches_on;
-    bool needs_off;     /* Requires a NEW S1 STOP frame; sticks are irrelevant. */
+    bool needs_off;     /* Requires a NEW STOP frame; sticks are irrelevant. */
 } FrictionRemoteStatus_s;
 
 typedef struct

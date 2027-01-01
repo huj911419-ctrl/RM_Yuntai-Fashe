@@ -1,5 +1,6 @@
 #include "dual_gimbal.h"
 #include "dual_runtime.h"
+#include "friction_guard.h"
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -609,6 +610,265 @@ static void TestBootPitchLevelingTrajectory(void)
     assert(rt.control.status.axis[GIMBAL_PITCH].gravity_nm > 1.0f);
 }
 
+static void TestDualRuntimeAxesHealthy(void)
+{
+    uint32_t now = 1000U;
+    DualRuntimeStatus_s st = {0};
+    st.configuration_valid = true;
+    st.output_gate = true;
+    st.attitude_valid_for_control = true;
+    st.control.fault = 0U;
+    st.control.enabled_mask = GIMBAL_BOTH_AXES;
+    st.motor_running_mask = GIMBAL_BOTH_AXES;
+    st.configuration.drive[GIMBAL_PITCH].feedback_timeout_ms = 100U;
+    st.configuration.yaw_ht_drive.feedback_timeout_ms = 100U;
+
+    st.drive_fault[GIMBAL_PITCH] = 0U;
+    st.drive_state[GIMBAL_PITCH] = DM_MIT_RUNNING;
+    st.motor_seen[GIMBAL_PITCH] = true;
+    st.motor[GIMBAL_PITCH].received_ms = now;
+
+    st.yaw_ht_fault = 0U;
+    st.yaw_ht_state = HT_DRIVE_RUNNING;
+    st.yaw_ht_seen = true;
+    st.yaw_ht_motor.fault_code = 0U;
+    st.yaw_ht_motor.received_ms = now;
+
+    assert(DualRuntimeAxesHealthy(&st, now));
+    assert(!DualRuntimeAxesHealthy(NULL, now));
+
+    /* Pitch faults / dropout / non-running */
+    DualRuntimeStatus_s bad = st;
+    bad.drive_fault[GIMBAL_PITCH] = 1U;
+    assert(!DualRuntimeAxesHealthy(&bad, now));
+
+    bad = st;
+    bad.drive_state[GIMBAL_PITCH] = DM_MIT_READY;
+    assert(!DualRuntimeAxesHealthy(&bad, now));
+
+    bad = st;
+    bad.motor[GIMBAL_PITCH].received_ms = now - 101U;
+    assert(!DualRuntimeAxesHealthy(&bad, now));
+
+    /* Yaw faults / dropout / non-running / motor fault_code */
+    bad = st;
+    bad.yaw_ht_fault = 1U;
+    assert(!DualRuntimeAxesHealthy(&bad, now));
+
+    bad = st;
+    bad.yaw_ht_state = HT_DRIVE_FAULT;
+    assert(!DualRuntimeAxesHealthy(&bad, now));
+
+    bad = st;
+    bad.yaw_ht_motor.fault_code = 2U;
+    assert(!DualRuntimeAxesHealthy(&bad, now));
+
+    bad = st;
+    bad.yaw_ht_motor.received_ms = now - 101U;
+    assert(!DualRuntimeAxesHealthy(&bad, now));
+
+    /* Control fault / IMU invalid */
+    bad = st;
+    bad.control.fault = DUAL_FAULT_MOTOR;
+    assert(!DualRuntimeAxesHealthy(&bad, now));
+
+    bad = st;
+    bad.attitude_valid_for_control = false;
+    assert(!DualRuntimeAxesHealthy(&bad, now));
+}
+
+static void TestYawEncoderFeedbackAndVision(void)
+{
+    static const double kPiOver3 = 1.04719755119659774615;
+    DualRuntimeConfig_s rcfg = MakeSweepRuntimeConfig();
+    rcfg.yaw_use_encoder_feedback = true;
+    DualRuntime_s rt;
+    uint32_t t = 100U;
+    uint32_t seq = 1U;
+    assert(DualRuntimeInit(&rt, &rcfg, DummySendDm, NULL, t));
+    DualRuntimeSetYawSoftSpan(&rt, true, 0.0, kPiOver3);
+    ArmRuntimeForTest(&rt, t, 0.10, 0.0f);
+    rt.yaw_sweep_imu_active = false;
+
+    /* Drifting IMU yaw by +0.30 rad while encoder stays at 0.10 must NOT move Yaw ref. */
+    AttitudeOutput_s att = {
+        .yaw_rad = 0.0f,
+        .yaw_unwrapped_rad = 0.0,
+        .pitch_rad = 0.0f,
+        .sample_ms = t,
+        .state = ATTITUDE_TRACKING,
+        .valid = true,
+        .heading_valid = true,
+        .yaw_continuous = true,
+        .fault = 0U
+    };
+    DbusInput_s rc_in = {.received_ms = t, .sequence = seq++, .valid = true};
+    for (unsigned k = 0U; k < 20U; ++k)
+    {
+        t += 2U;
+        att.yaw_rad = 0.30f;
+        att.yaw_unwrapped_rad = 0.30;
+        att.sample_ms = t;
+        DualRuntimeAttitude(&rt, &att, 1U, true);
+        rc_in.received_ms = t;
+        rc_in.sequence = seq++;
+        DualRuntimeRemoteInput(&rt, &rc_in);
+        rt.drive[GIMBAL_PITCH].feedback.received_ms = t;
+        rt.yaw_ht.feedback.received_ms = t;
+        DualRuntimeStep(&rt, t);
+        assert(rt.control.status.fault == 0U);
+        assert(fabs(rt.feedback.angle_rad[GIMBAL_YAW] - 0.10) < 1e-6);
+        assert(fabs(rt.control.status.reference[GIMBAL_YAW].angle_rad - 0.10) < 1e-6);
+    }
+
+    /* World vision target (att.yaw_rad + 0.15) maps onto encoder frame (0.10 + 0.15 = 0.25). */
+    DualGimbalTrackTarget_s wvt = {.active = true, .angle_rad = {(double)att.yaw_rad + 0.15, 0.0}};
+    DualRuntimeSetWorldVisionTrack(&rt, &wvt);
+    t += 2U;
+    att.sample_ms = t;
+    DualRuntimeAttitude(&rt, &att, 1U, true);
+    rc_in.received_ms = t;
+    rc_in.sequence = seq++;
+    DualRuntimeRemoteInput(&rt, &rc_in);
+    rt.drive[GIMBAL_PITCH].feedback.received_ms = t;
+    rt.yaw_ht.feedback.received_ms = t;
+    DualRuntimeStep(&rt, t);
+    assert(rt.control.status.fault == 0U);
+    assert(rt.control.track_target.active);
+    assert(fabs(rt.control.track_target.angle_rad[GIMBAL_YAW] - 0.25) < 1e-5);
+
+    /* Large world target clamps cleanly at +60 deg around center=0.0. */
+    wvt.angle_rad[GIMBAL_YAW] = (double)att.yaw_rad + 1.50;
+    DualRuntimeSetWorldVisionTrack(&rt, &wvt);
+    t += 2U;
+    att.sample_ms = t;
+    DualRuntimeAttitude(&rt, &att, 1U, true);
+    rc_in.received_ms = t;
+    rc_in.sequence = seq++;
+    DualRuntimeRemoteInput(&rt, &rc_in);
+    rt.drive[GIMBAL_PITCH].feedback.received_ms = t;
+    rt.yaw_ht.feedback.received_ms = t;
+    DualRuntimeStep(&rt, t);
+    assert(rt.control.status.fault == 0U);
+    assert(fabs(rt.control.track_target.angle_rad[GIMBAL_YAW] - kPiOver3) < 1e-5);
+}
+
+static void TestFrictionGuard(void)
+{
+    FrictionGuard_s g;
+    Friction_Status_s st = {0};
+    float out[FRICTION_MOTOR_COUNT] = {0};
+    uint8_t wheel = 0U;
+    uint32_t t = 1000U;
+
+    /* Baseline: 6000 RPM steady + 3 consecutive real shots (-1050 RPM, 12000 raw for 60 ms / 700 ms). */
+    FrictionGuardInit(&g, t);
+    st.enabled_mask = FRICTION_ALL_MOTORS;
+    st.online_mask = FRICTION_ALL_MOTORS;
+    for (unsigned i = 0U; i < FRICTION_MOTOR_COUNT; ++i)
+    {
+        st.reference_rpm[i] = 6000.0f;
+        st.feedback[i] = (Friction_Feedback_s){.rpm = 6000.0f, .current_raw = 700, .temperature_c = 20U, .valid = 1U};
+        out[i] = 700.0f;
+    }
+    for (unsigned ms = 0U; ms < 3000U; ++ms)
+    {
+        t += 1U;
+        unsigned phase = ms % 700U;
+        bool shot = (phase >= 100U && phase < 160U);
+        for (unsigned i = 0U; i < FRICTION_MOTOR_COUNT; ++i)
+        {
+            st.feedback[i].rpm = shot ? 4950.0f : 6000.0f;
+            st.feedback[i].current_raw = shot ? 12000 : 700;
+            out[i] = shot ? 12000.0f : 700.0f;
+        }
+        assert(FrictionGuardStep(&g, &st, out, t, &wheel) == FRICTION_GUARD_NONE);
+    }
+
+    /* 1. STALL on F1. */
+    FrictionGuardInit(&g, t);
+    st.feedback[0].rpm = 0.0f;
+    st.feedback[0].current_raw = 4000;
+    out[0] = 4000.0f;
+    uint32_t f = 0U;
+    for (unsigned ms = 0U; ms < 260U && f == 0U; ++ms)
+    {
+        t += 1U;
+        f = FrictionGuardStep(&g, &st, out, t, &wheel);
+    }
+    assert((f & FRICTION_GUARD_STALL) != 0U && wheel == 1U);
+
+    /* 2. OVERCURRENT (leaky I^2*t) on F2 (even at spinning speed). */
+    FrictionGuardInit(&g, t);
+    for (unsigned i = 0U; i < FRICTION_MOTOR_COUNT; ++i)
+    {
+        st.feedback[i].rpm = 5500.0f;
+        st.feedback[i].current_raw = 700;
+        out[i] = 700.0f;
+    }
+    st.feedback[1].current_raw = 12000;
+    out[1] = 12000.0f;
+    f = 0U;
+    for (unsigned ms = 0U; ms < 300U && f == 0U; ++ms)
+    {
+        t += 1U;
+        f = FrictionGuardStep(&g, &st, out, t, &wheel);
+    }
+    assert((f & FRICTION_GUARD_OVERCURRENT) != 0U && wheel == 2U);
+
+    /* 3. ASYM_LOAD on F3 (3800 vs peer mean 700 -> > 2500 excess, below I^2*t threshold). */
+    FrictionGuardInit(&g, t);
+    for (unsigned i = 0U; i < FRICTION_MOTOR_COUNT; ++i)
+    {
+        st.feedback[i].rpm = 6000.0f;
+        st.feedback[i].current_raw = 700;
+        out[i] = 700.0f;
+    }
+    st.feedback[2].current_raw = 3800;
+    out[2] = 3800.0f;
+    f = 0U;
+    for (unsigned ms = 0U; ms < 650U && f == 0U; ++ms)
+    {
+        t += 1U;
+        f = FrictionGuardStep(&g, &st, out, t, &wheel);
+    }
+    assert((f & FRICTION_GUARD_ASYM_LOAD) != 0U && wheel == 3U);
+
+    /* 4. TEMP_DELTA on F1 (48 C vs 20 C). */
+    FrictionGuardInit(&g, t);
+    for (unsigned i = 0U; i < FRICTION_MOTOR_COUNT; ++i)
+    {
+        st.feedback[i].rpm = 6000.0f;
+        st.feedback[i].current_raw = 700;
+        st.feedback[i].temperature_c = 20U;
+        out[i] = 700.0f;
+    }
+    st.feedback[0].temperature_c = 48U;
+    f = 0U;
+    for (unsigned ms = 0U; ms < 520U && f == 0U; ++ms)
+    {
+        t += 1U;
+        f = FrictionGuardStep(&g, &st, out, t, &wheel);
+    }
+    assert((f & FRICTION_GUARD_TEMP_DELTA) != 0U && wheel == 1U);
+
+    /* 5. TEMP_RISE on F2 (+14 C in 5 s -> trips). */
+    FrictionGuardInit(&g, t);
+    for (unsigned i = 0U; i < FRICTION_MOTOR_COUNT; ++i)
+    {
+        st.feedback[i].temperature_c = 25U;
+    }
+    for (unsigned s = 0U; s < 5U; ++s)
+    {
+        t += 1000U;
+        assert(FrictionGuardStep(&g, &st, out, t, &wheel) == FRICTION_GUARD_NONE);
+    }
+    t += 1000U;
+    st.feedback[1].temperature_c = 39U;
+    f = FrictionGuardStep(&g, &st, out, t, &wheel);
+    assert((f & FRICTION_GUARD_TEMP_RISE) != 0U && wheel == 2U);
+}
+
 int main(void)
 {
     DualGimbal_s g;
@@ -705,5 +965,11 @@ int main(void)
     puts("PASS: Yaw +/-60 deg soft span clamps manual/vision without fault and unwraps at center");
     TestBootPitchLevelingTrajectory();
     puts("PASS: Boot Pitch leveling slews -45 deg -> 0 deg cleanly and holds with gravity comp");
+    TestDualRuntimeAxesHealthy();
+    puts("PASS: DualRuntimeAxesHealthy rejects Pitch/Yaw/IMU/control faults and stale feedback");
+    TestYawEncoderFeedbackAndVision();
+    puts("PASS: Yaw encoder feedback blocks IMU drift while preserving world vision mapping");
+    TestFrictionGuard();
+    puts("PASS: FrictionGuard passes 6000 RPM shots and trips STALL/I2T/ASYM/TEMP_DELTA/TEMP_RISE");
     return 0;
 }

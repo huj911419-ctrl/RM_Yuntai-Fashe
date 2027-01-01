@@ -37,6 +37,34 @@ bool FrictionRemoteInit(FrictionRemote_s *remote, const FrictionRemoteConfig_s *
             }
         }
     }
+    if (config->stop_s2 != 0U)
+    {
+        if (config->stop_s2 > 3U)
+        {
+            return false;
+        }
+        bool matched_stop_s2 = false;
+        for (unsigned gear = 0U; gear < FRICTION_REMOTE_GEARS_PER_GROUP; ++gear)
+        {
+            float rpm = config->stop_group_rpm[gear];
+            if (config->gear_s2[gear] == config->stop_s2)
+            {
+                matched_stop_s2 = true;
+                if (!isfinite(rpm) || rpm != 0.0f)
+                {
+                    return false;
+                }
+            }
+            else if (!isfinite(rpm) || rpm <= 0.0f || rpm > config->max_rpm)
+            {
+                return false;
+            }
+        }
+        if (!matched_stop_s2)
+        {
+            return false;
+        }
+    }
     memset(remote, 0, sizeof(*remote));
     remote->config = *config;
     remote->needs_off = true;
@@ -56,14 +84,42 @@ void FrictionRemoteInvalidate(FrictionRemote_s *remote)
     FrictionRemoteDisarm(remote);
 }
 
+static bool IsStopSwitch(const FrictionRemoteConfig_s *config, uint8_t s1, uint8_t s2)
+{
+    if (s1 != config->stop_s1)
+    {
+        return false;
+    }
+    return config->stop_s2 == 0U || s2 == config->stop_s2;
+}
+
 static uint8_t SelectedGroup(const FrictionRemote_s *remote)
 {
     if (!remote->decoder.input.valid)
     {
         return 0U;
     }
-    return remote->decoder.input.s1 == remote->config.low_s1 ? 1U :
-           remote->decoder.input.s1 == remote->config.high_s1 ? 2U : 0U;
+    uint8_t s1 = remote->decoder.input.s1;
+    uint8_t s2 = remote->decoder.input.s2;
+    if (s1 == remote->config.low_s1)
+    {
+        return 1U;
+    }
+    if (s1 == remote->config.high_s1)
+    {
+        return 2U;
+    }
+    if (s1 == remote->config.stop_s1 && remote->config.stop_s2 != 0U && s2 != remote->config.stop_s2)
+    {
+        for (unsigned gear = 0U; gear < FRICTION_REMOTE_GEARS_PER_GROUP; ++gear)
+        {
+            if (s2 == remote->config.gear_s2[gear])
+            {
+                return 3U;
+            }
+        }
+    }
+    return 0U;
 }
 
 static uint8_t SelectedGear(const FrictionRemote_s *remote, uint8_t group)
@@ -100,7 +156,7 @@ void FrictionRemotePush(FrictionRemote_s *remote, uint8_t byte, uint32_t receive
     {
         FrictionRemoteDisarm(remote);
     }
-    if (remote->decoder.input.s1 == remote->config.stop_s1)
+    if (IsStopSwitch(&remote->config, remote->decoder.input.s1, remote->decoder.input.s2))
     {
         remote->stop_pending = true;
         remote->needs_off = false;
@@ -120,8 +176,10 @@ void FrictionRemoteTake(FrictionRemote_s *remote, uint32_t now_ms, FrictionRemot
     float stick = input->channel[remote->config.channel] * remote->config.direction;
     uint8_t group = SelectedGroup(remote);
     uint8_t gear = SelectedGear(remote, group);
-    float rpm = gear != 0U ?
-        remote->config.gear_rpm[group - 1U][(gear - 1U) % FRICTION_REMOTE_GEARS_PER_GROUP] : 0.0f;
+    uint8_t gear_idx = gear != 0U ? (uint8_t)((gear - 1U) % FRICTION_REMOTE_GEARS_PER_GROUP) : 0U;
+    float rpm = gear == 0U ? 0.0f :
+                group == 3U ? remote->config.stop_group_rpm[gear_idx] :
+                remote->config.gear_rpm[group - 1U][gear_idx];
     bool switches_on = gear != 0U;
     bool run = online && !remote->needs_off && switches_on && rpm > 0.0f && !remote->stop_pending;
     *request = (FrictionRemoteRequest_s){
@@ -131,7 +189,7 @@ void FrictionRemoteTake(FrictionRemote_s *remote, uint32_t now_ms, FrictionRemot
         .new_frame = new_frame,
         .run = run,
         .stop_requested = remote->stop_pending || (online && new_frame && !run),
-        .qualified_off = online && new_frame && input->s1 == remote->config.stop_s1,
+        .qualified_off = online && new_frame && IsStopSwitch(&remote->config, input->s1, input->s2),
     };
     remote->status = (FrictionRemoteStatus_s){
         .input = *input, .stick = stick, .target_rpm = run ? rpm : 0.0f,

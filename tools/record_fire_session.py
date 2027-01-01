@@ -133,7 +133,18 @@ def _capture_snapshot(sock: socket.socket, label: str) -> dict[str, list[str]]:
         snap["gtune"] = _query_lines(sock, "gtune show", wait=1.8, stop_prefix="GTUNE_T,")
     snap["feed"] = _query_lines(sock, "feed status", wait=1.8, stop_prefix="FEEDER_STAGE,")
     snap["gimbal"] = _query_lines(sock, "gimbal status", wait=1.8, stop_prefix="GIMBAL_PORT,")
+    snap["vision"] = _query_lines(sock, "vision status", wait=1.5, stop_prefix="VISION_CMD,")
     return snap
+
+
+def _parse_kv_lines(lines: list[str]) -> dict[str, str]:
+    kv: dict[str, str] = {}
+    for ln in lines:
+        for tok in ln.split(","):
+            if "=" in tok:
+                k, v = tok.split("=", 1)
+                kv[k.strip()] = v.strip()
+    return kv
 
 
 def _parse_tag_row(line: str, cols_map: dict[str, list[str]]) -> tuple[str, dict[str, int]] | None:
@@ -334,6 +345,35 @@ def _build_summary(
                 f"| Yaw `{max(s['y_epk'] for s in shots)} mrad` (`{max(s['y_epk'] for s in shots) * 180.0 / (math.pi * 1000.0):.2f}°`)"
             )
 
+    if (pre and pre.get("vision")) or (post and post.get("vision")):
+        v_pre = _parse_kv_lines(pre.get("vision", [])) if pre else {}
+        v_post = _parse_kv_lines(post.get("vision", [])) if post else {}
+        v_cur = v_post or v_pre
+        lines.append("")
+        lines.append("## MiniPC 视觉与自动发射统计")
+        lines.append(
+            f"- 链路: `{v_cur.get('link', '?')}` `{v_cur.get('baud', '?')} bps` | "
+            f"`mode={v_cur.get('mode', '?')}` `track={v_cur.get('track', '?')}` "
+            f"`lvl={v_cur.get('lvl', '?')}` `rc={v_cur.get('rc', '?')}` "
+            f"`fire_en={v_cur.get('fire_en', '?')}`"
+        )
+        if v_pre and v_post:
+            def _dv(key: str) -> str:
+                try:
+                    return f"+{int(v_post[key]) - int(v_pre[key])} (总 {v_post[key]})"
+                except (KeyError, ValueError):
+                    return v_post.get(key, "?")
+            lines.append(
+                f"- 本次增量: `rx_cc` {_dv('rx_cc')} | `rx_bad` {_dv('rx_bad')} | "
+                f"`tx_imu` {_dv('tx_imu')} | `auto_shots` {_dv('auto_shots')} | `blocked` {_dv('blocked')}"
+            )
+        else:
+            lines.append(
+                f"- 累计计数: `rx_cc={v_cur.get('rx_cc', '?')}` | `rx_bad={v_cur.get('rx_bad', '?')}` | "
+                f"`tx_imu={v_cur.get('tx_imu', '?')}` | `auto_shots={v_cur.get('auto_shots', '?')}` | "
+                f"`blocked={v_cur.get('blocked', '?')}`"
+            )
+
     if pre:
         lines.append("")
         lines.append("## 发射前参数与状态 (`pre`)")
@@ -357,7 +397,7 @@ def _build_summary(
                     f"- **UART5 增量**: 串口错 `+{u1['err'] - u0['err']}` | 溢出 `+{u1['ovf'] - u0['ovf']}` "
                     f"| 掉线 `+{u1['drop_cnt'] - u0['drop_cnt']}` 次 (最长 `{u1['drop_max_ms']} ms`)"
                 )
-        for key in ("hw", "feed", "gimbal"):
+        for key in ("hw", "feed", "gimbal", "vision"):
             if post.get(key):
                 lines.append(f"### `{key}`")
                 lines.append("```text")

@@ -9,6 +9,7 @@
 #endif
 #include "gimbal_bench.h"
 #include "friction_remote_bench.h"
+#include "friction_remote_config.h"
 #include "feeder_bench.h"
 #include "control_platform.h"
 #include <math.h>
@@ -151,10 +152,12 @@ void VisionBenchStep(uint32_t now_ms)
 
     bool level_ready = gb.initialized && gb.boot_level_done;
     bool rc_online = false;
+    bool auto_aim_selected = true;
 #if BENCH_FRICTION_REMOTE_ACTIVE
     static FrictionRemoteBenchStatus_s rc;
     FrictionRemoteBenchGetStatus(&rc);
     rc_online = rc.initialized && rc.remote.online && rc.observed_input.valid;
+    auto_aim_selected = (!rc_online) || (rc.observed_input.s1 == FRICTION_REMOTE_AUTO_AIM_S1);
     if (rc.initialized && rc.gimbal_input.valid)
     {
         float db = gb.runtime.configuration.remote.deadband;
@@ -176,7 +179,8 @@ void VisionBenchStep(uint32_t now_ms)
     }
 
     bool cmd_fresh = have_cmd && (uint32_t)(now_ms - last_cmd.received_ms) <= VISION_CMD_TIMEOUT_MS;
-    bool allow_track = gimbal_armed && barrel_forward && level_ready && !manual_override_active;
+    bool allow_track = gimbal_armed && barrel_forward && level_ready &&
+                       !manual_override_active && auto_aim_selected;
     bool track_active = allow_track && cmd_fresh && last_cmd.control;
 
     uint32_t lock = ControlPlatformEnter();
@@ -233,7 +237,7 @@ void VisionBenchStep(uint32_t now_ms)
 
     /* Stagger TX packets: 0xAA IMU on even ms (500 Hz),
      * 0xBB/0xBC status on odd ms (50 Hz) so two packets never collide. */
-    uint8_t mode = (imu_valid && barrel_forward && gimbal_armed && level_ready)
+    uint8_t mode = (imu_valid && barrel_forward && gimbal_armed && level_ready && auto_aim_selected)
                        ? DGE_VISION_MODE_AUTO_AIM
                        : DGE_VISION_MODE_IDLE;
     last_mode = mode;
@@ -256,7 +260,7 @@ void VisionBenchStep(uint32_t now_ms)
         DgeVisionStatus_s st = {
             .bullet_speed_mps = speed_mps,
             .mode = mode,
-            .shooter_ready = rc_online && FeederBenchIsShooterReady(),
+            .shooter_ready = rc_online && auto_aim_selected && FeederBenchIsShooterReady(),
             .shot_count = FeederBenchGetShotCount(),
             .vx_self_mps = 0.0f,
             .vy_self_mps = 0.0f,

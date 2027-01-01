@@ -257,7 +257,8 @@ static void ApplyFullPitchSweepFeedback(DualRuntime_s *r)
     r->feedback.rate_rad_s[GIMBAL_PITCH] = r->feedback.joint_velocity_rad_s[GIMBAL_PITCH];
 
     const AttitudeOutput_s *a = &r->status.attitude;
-    bool imu_yaw_ok = r->input_attitude_valid && a->heading_valid &&
+    bool imu_yaw_ok = !r->config.yaw_use_encoder_feedback &&
+                      r->input_attitude_valid && a->heading_valid &&
                       fabsf(a->roll_rad) < 1.0f &&
                       fabsf(cosf(a->pitch_rad)) >= r->config.minimum_cos_pitch;
     float mech_yaw = r->feedback.mechanical_rad[GIMBAL_YAW];
@@ -624,13 +625,33 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
     if (r->config.full_pitch_sweep_mode)
     {
         ApplyFullPitchSweepFeedback(r);
+        if (r->input_attitude_valid &&
+            fabsf(r->status.attitude.roll_rad) < 1.0f &&
+            isfinite(r->feedback.mechanical_rad[GIMBAL_PITCH]) &&
+            isfinite(r->status.attitude.pitch_rad))
+        {
+            double raw_off = (double)r->feedback.mechanical_rad[GIMBAL_PITCH] -
+                             (double)r->status.attitude.pitch_rad;
+            if (!r->pitch_sweep_offset_seeded)
+            {
+                r->pitch_sweep_offset_rad = raw_off;
+                r->pitch_sweep_offset_seeded = true;
+            }
+            else
+            {
+                /* Low-pass filter (tau ~ 0.5 s at 500 Hz) so dynamic IMU/encoder
+                 * phase lag never feeds back into the vision pitch reference. */
+                r->pitch_sweep_offset_rad += 0.004 * (raw_off - r->pitch_sweep_offset_rad);
+            }
+        }
     }
     if (r->vision_world_mode)
     {
         DualGimbalTrackTarget_s ctrl_vt = {0};
         if (r->vision_world_target.active && r->input_attitude_valid &&
             r->status.attitude.heading_valid &&
-            (!r->config.full_pitch_sweep_mode || (r->yaw_sweep_seeded && r->yaw_sweep_imu_active)) &&
+            (!r->config.full_pitch_sweep_mode ||
+             (r->yaw_sweep_seeded && (r->yaw_sweep_imu_active || r->config.yaw_use_encoder_feedback))) &&
             isfinite(r->status.attitude.yaw_rad) && isfinite(r->status.attitude.pitch_rad) &&
             isfinite(r->vision_world_target.angle_rad[GIMBAL_YAW]) &&
             isfinite(r->vision_world_target.angle_rad[GIMBAL_PITCH]) &&
@@ -668,9 +689,17 @@ void DualRuntimeStep(DualRuntime_s *r, uint32_t now)
                     kTwoPi);
                 ctrl_vt.angle_rad[GIMBAL_YAW] = r->feedback.angle_rad[GIMBAL_YAW] + yaw_err;
             }
-            double pitch_err = r->vision_world_target.angle_rad[GIMBAL_PITCH] -
-                               (double)r->status.attitude.pitch_rad;
-            ctrl_vt.angle_rad[GIMBAL_PITCH] = r->feedback.angle_rad[GIMBAL_PITCH] + pitch_err;
+            if (r->config.full_pitch_sweep_mode && r->pitch_sweep_offset_seeded)
+            {
+                ctrl_vt.angle_rad[GIMBAL_PITCH] =
+                    r->vision_world_target.angle_rad[GIMBAL_PITCH] + r->pitch_sweep_offset_rad;
+            }
+            else
+            {
+                double pitch_err = r->vision_world_target.angle_rad[GIMBAL_PITCH] -
+                                   (double)r->status.attitude.pitch_rad;
+                ctrl_vt.angle_rad[GIMBAL_PITCH] = r->feedback.angle_rad[GIMBAL_PITCH] + pitch_err;
+            }
             if (isfinite(ctrl_vt.angle_rad[GIMBAL_YAW]) && isfinite(ctrl_vt.angle_rad[GIMBAL_PITCH]))
             {
                 ctrl_vt.active = true;
@@ -1056,6 +1085,47 @@ void DualRuntimeSetYawSoftSpan(DualRuntime_s *r, bool enable,
         return;
     }
     DualGimbalSetYawSoftSpan(&r->control, enable, center_mech_rad, half_span_rad);
+}
+
+bool DualRuntimeAxesHealthy(const DualRuntimeStatus_s *status, uint32_t now_ms)
+{
+    if (status == NULL ||
+        !status->configuration_valid ||
+        !status->output_gate ||
+        !status->attitude_valid_for_control ||
+        status->control.fault != 0U ||
+        status->control.enabled_mask != GIMBAL_BOTH_AXES)
+    {
+        return false;
+    }
+
+    /* Pitch (DM4310 MIT) must be fault-free, actively running, and fresh. */
+    if (status->drive_fault[GIMBAL_PITCH] != 0U ||
+        status->drive_state[GIMBAL_PITCH] != DM_MIT_RUNNING ||
+        (status->motor_running_mask & (1U << GIMBAL_PITCH)) == 0U ||
+        !status->motor_seen[GIMBAL_PITCH] ||
+        (uint32_t)(now_ms - status->motor[GIMBAL_PITCH].received_ms) >
+            status->configuration.drive[GIMBAL_PITCH].feedback_timeout_ms)
+    {
+        return false;
+    }
+
+    /* Yaw (HighTorque S2) must be fault-free, actively running, and fresh when owned. */
+    if (!status->yaw_external_owner)
+    {
+        if (status->yaw_ht_fault != 0U ||
+            status->yaw_ht_state != HT_DRIVE_RUNNING ||
+            (status->motor_running_mask & (1U << GIMBAL_YAW)) == 0U ||
+            !status->yaw_ht_seen ||
+            status->yaw_ht_motor.fault_code != 0U ||
+            (uint32_t)(now_ms - status->yaw_ht_motor.received_ms) >
+                status->configuration.yaw_ht_drive.feedback_timeout_ms)
+        {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 #if defined(BENCH_ENABLE_YAW_POS_LOCK_TEST) && BENCH_ENABLE_YAW_POS_LOCK_TEST

@@ -130,10 +130,10 @@ bool GimbalTrajectoryTrack(GimbalTrajectory_s *t, const GimbalTrajectoryConfig_s
     {
         return false;
     }
-    /* Match GimbalTrajectoryManualBraked: a 25 ms linear taper near zero
-     * avoids the square root's infinite slope and discrete-time chatter. */
+    /* Linear taper near zero avoids the square root's infinite slope and
+     * keeps phase margin positive under camera/UART7 vision transport delay. */
     double abs_err = fabs(error);
-    double speed = fmin(sqrt(2.0 * c->deceleration_rad_s2 * abs_err), abs_err / 0.025);
+    double speed = fmin(sqrt(2.0 * c->deceleration_rad_s2 * abs_err), abs_err / 0.080);
     double approach = copysign(speed, error);
     return Advance(t, c, approach + velocity, dt_s);
 }

@@ -31,6 +31,7 @@ void GimbalBenchTask(uint32_t now_ms);
 /** Stack-light calibration permission check for the independent 2 ms ImuTask. */
 bool GimbalBenchCalibrationAllowed(void);
 void GimbalBenchGetStatus(GimbalBenchStatus_s *out);
+bool GimbalBenchAxesHealthy(uint32_t now_ms);
 #if defined(BENCH_ENABLE_YAW_POS_LOCK_TEST) && BENCH_ENABLE_YAW_POS_LOCK_TEST
 void GimbalBenchSetYawPosLock(bool enable);
 bool GimbalBenchGetYawPosLock(void);

@@ -152,9 +152,9 @@ const char *HwS1Name(uint8_t s1)
 {
     switch (s1)
     {
-        case 1U: return "上(停)";
-        case 3U: return "中(低速)";
-        case 2U: return "下(高速)";
+        case 1U: return "上(自瞄)";
+        case 3U: return "中(手动)";
+        case 2U: return "下(停/手动)";
         default: return "未知";
     }
 }

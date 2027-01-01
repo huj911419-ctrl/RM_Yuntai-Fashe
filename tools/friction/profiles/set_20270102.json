@@ -1,0 +1,107 @@
+{
+  "schema": "friction-wheel-profile/1",
+  "name": "set_20270102",
+  "created_at": "2027-01-02T00:08:13",
+  "notes": "Tuned wheels [1, 2, 3]; multi={'3000': {'per_wheel': {'1': {'mean_rpm': 3003.3, 'tail_pk2pk': 93, 'iqpk': 580}, '2': {'mean_rpm': 2997, 'tail_pk2pk': 67, 'iqpk': 532}, '3': {'mean_rpm': 2990, 'tail_pk2pk': 53, 'iqpk': 522}}, 'spread_rpm': 13.3, 'all_ready': True}, '5000': {'per_wheel': {'1': {'mean_rpm': 4999.7, 'tail_pk2pk': 57, 'iqpk': 918}, '2': {'mean_rpm': 5008.7, 'tail_pk2pk': 49, 'iqpk': 842}, '3': {'mean_rpm': 4989, 'tail_pk2pk': 46, 'iqpk': 737}}, 'spread_rpm': 19.7, 'all_ready': True}}",
+  "wheels": {
+    "1": {
+      "can_bus": 1,
+      "id": 1,
+      "direction": 1,
+      "kp": 1.77,
+      "ki": 0.21,
+      "kd": 0.0,
+      "current_limit": 14000.0,
+      "model": {
+        "alpha_rpm_s_per_raw": 4.266,
+        "coast_decel_rpm_s": 716.8,
+        "ss_low_iq": 538.0,
+        "ss_high_iq": 574.0,
+        "ramp_points": 1,
+        "quality": "coarse"
+      },
+      "verify": {
+        "ok": true,
+        "windows": 25,
+        "tail_pk2pk": 50.0,
+        "tail_bias": -2.5,
+        "overshoot": 29.0,
+        "tail_iqpk_max": 933,
+        "tail_sat_ms": 0,
+        "total_sat_ms": 0,
+        "settle_s": 3.08,
+        "tail_ready_ratio": 1.0,
+        "score": 3.7653,
+        "kp": 1.77,
+        "ki": 0.21,
+        "target_rpm": 6000
+      }
+    },
+    "2": {
+      "can_bus": 1,
+      "id": 2,
+      "direction": 1,
+      "kp": 2.02,
+      "ki": 0.24,
+      "kd": 0.0,
+      "current_limit": 14000.0,
+      "model": {
+        "alpha_rpm_s_per_raw": 3.754,
+        "coast_decel_rpm_s": 596.4,
+        "ss_low_iq": 450.0,
+        "ss_high_iq": 625.0,
+        "ramp_points": 1,
+        "quality": "coarse"
+      },
+      "verify": {
+        "ok": true,
+        "windows": 25,
+        "tail_pk2pk": 37.0,
+        "tail_bias": -3.2,
+        "overshoot": 24.0,
+        "tail_iqpk_max": 967,
+        "tail_sat_ms": 0,
+        "total_sat_ms": 7,
+        "settle_s": 3.06,
+        "tail_ready_ratio": 1.0,
+        "score": 3.5862,
+        "kp": 2.02,
+        "ki": 0.24,
+        "target_rpm": 6000
+      }
+    },
+    "3": {
+      "can_bus": 1,
+      "id": 3,
+      "direction": 1,
+      "kp": 2.27,
+      "ki": 0.18,
+      "kd": 0.0,
+      "current_limit": 14000.0,
+      "model": {
+        "alpha_rpm_s_per_raw": 4.631,
+        "coast_decel_rpm_s": 522.1,
+        "ss_low_iq": 501.0,
+        "ss_high_iq": 512.5,
+        "ramp_points": 1,
+        "quality": "coarse"
+      },
+      "verify": {
+        "ok": true,
+        "windows": 25,
+        "tail_pk2pk": 35.0,
+        "tail_bias": 0.0,
+        "overshoot": 18.0,
+        "tail_iqpk_max": 898,
+        "tail_sat_ms": 0,
+        "total_sat_ms": 14,
+        "settle_s": 3.07,
+        "tail_ready_ratio": 1.0,
+        "score": 3.3501,
+        "kp": 2.27,
+        "ki": 0.18,
+        "target_rpm": 6000
+      }
+    }
+  }
+}

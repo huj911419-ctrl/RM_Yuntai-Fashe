@@ -409,10 +409,12 @@ static uint32_t AxisStep(DualGimbal_s *g, unsigned i, const DualGimbalRequest_s 
             .age_s = (g->last_ms - f->attitude_ms) / 1000.0f,
             .valid = true
         };
+        bool suppress_track_accel = !is_auto && g->track_target.active &&
+                                    ((g->track_target.rate_valid_mask & (1U << GIMBAL_YAW)) == 0U);
         YawVelCascadeReference_s vc_ref = {
             .position_rad = t->angle_rad,
             .velocity_rad_s = reference_rate,
-            .acceleration_rad_s2 = t->acceleration_rad_s2,
+            .acceleration_rad_s2 = suppress_track_accel ? 0.0f : t->acceleration_rad_s2,
             .age_s = 0.0f,
             .valid = true
         };

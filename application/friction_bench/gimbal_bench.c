@@ -76,6 +76,9 @@ static uint32_t boot_level_start_ms;
 static uint32_t boot_level_settle_ms;
 static bool yaw_boot_center_seeded;
 static double yaw_boot_center_mech_rad;
+static bool vis_lpf_seeded;
+static double vis_lpf_yaw_rad;
+static double vis_lpf_pitch_rad;
 static uint32_t rc_free_seq;
 static bool rc_free_active_state;
 static bool boot_level_done_pub;
@@ -187,7 +190,8 @@ static DualRuntimeConfig_s BuildConfig(void)
         .minimum_cos_pitch = 0.2f,
         .installation_confirmed = GIMBAL_IMU_MOUNTING_CONFIRMED,
         .output_enabled = enabled,
-        .full_pitch_sweep_mode = true
+        .full_pitch_sweep_mode = true,
+        .yaw_use_encoder_feedback = (GIMBAL_BENCH_YAW_USE_ENCODER_FEEDBACK != 0)
     };
 
     c.drive[GIMBAL_PITCH] = (DmMitDriveConfig_s){
@@ -345,6 +349,9 @@ void GimbalBenchInit(void)
     boot_level_settle_ms = 0U;
     yaw_boot_center_seeded = false;
     yaw_boot_center_mech_rad = 0.0;
+    vis_lpf_seeded = false;
+    vis_lpf_yaw_rad = 0.0;
+    vis_lpf_pitch_rad = 0.0;
     rc_free_seq = 0U;
     rc_free_active_state = false;
 #if GIMBAL_BENCH_YAW_EXTERNAL_ONLY
@@ -691,6 +698,9 @@ void GimbalBenchTask(uint32_t now_ms)
 
         if (boot_level_state == BOOT_LEVEL_MOVING)
         {
+            vis_lpf_seeded = false;
+            vis_lpf_yaw_rad = 0.0;
+            vis_lpf_pitch_rad = 0.0;
             DualGimbalTrackTarget_s lvl = {
                 .active = true,
                 .angle_rad = {boot_level_yaw_ctrl_rad, boot_level_pitch_target_rad}
@@ -703,21 +713,54 @@ void GimbalBenchTask(uint32_t now_ms)
             VisionBenchControlInput_s vin;
             VisionBenchGetControlInput(&vin);
             DualGimbalTrackTarget_s world_vt = {0};
-            if (vin.allow_track && vin.cmd_fresh && vin.cmd.control)
+            if (boot_level_state == BOOT_LEVEL_DONE &&
+                vin.allow_track && vin.cmd_fresh && vin.cmd.control)
             {
                 DgeVisionTargetOut_s world;
                 if (DgeVisionCmdToImuWorld(&vin.cmd, -0.60f, 0.80f, &world))
                 {
-                    world_vt.active = true;
-                    world_vt.angle_rad[GIMBAL_YAW] = world.yaw_rad;
-                    world_vt.angle_rad[GIMBAL_PITCH] = world.pitch_rad;
-                    if (world.vel_valid)
+                    static const double kTwoPi = 6.28318530717958647692;
+                    if (!vis_lpf_seeded && imu_ctrl_ok &&
+                        isfinite(step_imu.attitude.yaw_rad) &&
+                        isfinite(step_imu.attitude.pitch_rad))
                     {
-                        world_vt.rate_valid_mask = GIMBAL_BOTH_AXES;
-                        world_vt.rate_rad_s[GIMBAL_YAW] = world.yaw_vel_rad_s;
-                        world_vt.rate_rad_s[GIMBAL_PITCH] = world.pitch_vel_rad_s;
+                        vis_lpf_yaw_rad = (double)step_imu.attitude.yaw_rad;
+                        vis_lpf_pitch_rad = (double)step_imu.attitude.pitch_rad;
+                        vis_lpf_seeded = true;
+                    }
+                    if (vis_lpf_seeded)
+                    {
+                        double db = (double)GIMBAL_BENCH_VISION_DEADBAND_RAD;
+                        double dt = (double)GIMBAL_BENCH_PERIOD_MS * 0.001;
+                        double tau = (double)GIMBAL_BENCH_VISION_LPF_TAU_S;
+                        double alpha = (tau > 0.0) ? (dt / (tau + dt)) : 1.0;
+
+                        double d_yaw = remainder(world.yaw_rad - vis_lpf_yaw_rad, kTwoPi);
+                        double d_pitch = world.pitch_rad - vis_lpf_pitch_rad;
+                        double eff_yaw = (fabs(d_yaw) > db) ? (d_yaw - copysign(db, d_yaw)) : 0.0;
+                        double eff_pitch = (fabs(d_pitch) > db) ? (d_pitch - copysign(db, d_pitch)) : 0.0;
+                        vis_lpf_yaw_rad = remainder(vis_lpf_yaw_rad + alpha * eff_yaw, kTwoPi);
+                        vis_lpf_pitch_rad += alpha * eff_pitch;
+
+                        world_vt.active = true;
+                        world_vt.angle_rad[GIMBAL_YAW] = vis_lpf_yaw_rad;
+                        world_vt.angle_rad[GIMBAL_PITCH] = vis_lpf_pitch_rad;
+                        if (world.vel_valid)
+                        {
+                            world_vt.rate_valid_mask = GIMBAL_BOTH_AXES;
+                            world_vt.rate_rad_s[GIMBAL_YAW] = world.yaw_vel_rad_s;
+                            world_vt.rate_rad_s[GIMBAL_PITCH] = world.pitch_vel_rad_s;
+                        }
                     }
                 }
+                else
+                {
+                    vis_lpf_seeded = false;
+                }
+            }
+            else
+            {
+                vis_lpf_seeded = false;
             }
             DualRuntimeSetWorldVisionTrack(&runtime, &world_vt);
 #else
@@ -1357,5 +1400,25 @@ bool GimbalBenchConsoleCommand(TextConsole_s *console, const char *line, uint32_
         return true;
     }
     TextConsolePrint(console, "[ERR] SYNTAX: 可用 gimbal status / gimbal clear / pitch status");
+    return true;
+}
+
+bool GimbalBenchAxesHealthy(uint32_t now_ms)
+{
+    if (!initialized || !port_ready || !commissioned)
+    {
+        return false;
+    }
+    if (!DualRuntimeAxesHealthy(&runtime.status, now_ms))
+    {
+        return false;
+    }
+#if GIMBAL_BENCH_YAW_EXTERNAL_ONLY
+    if (!yaw_obs_seen || yaw_obs_fb.fault_code != 0U ||
+        (uint32_t)(now_ms - yaw_obs_last_rx_ms) > GIMBAL_BENCH_YAW_HT_TIMEOUT_MS)
+    {
+        return false;
+    }
+#endif
     return true;
 }

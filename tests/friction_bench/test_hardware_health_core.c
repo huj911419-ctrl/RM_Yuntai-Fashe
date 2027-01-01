@@ -101,9 +101,9 @@ static void TestLinkTracker(void)
 
 static void TestSwitchNames(void)
 {
-    assert(strcmp(HwS1Name(1U), "上(停)") == 0);
-    assert(strcmp(HwS1Name(3U), "中(低速)") == 0);
-    assert(strcmp(HwS1Name(2U), "下(高速)") == 0);
+    assert(strcmp(HwS1Name(1U), "上(自瞄)") == 0);
+    assert(strcmp(HwS1Name(3U), "中(手动)") == 0);
+    assert(strcmp(HwS1Name(2U), "下(停/手动)") == 0);
     assert(strcmp(HwS1Name(0U), "未知") == 0);
     assert(strcmp(HwS1Name(9U), "未知") == 0);
 

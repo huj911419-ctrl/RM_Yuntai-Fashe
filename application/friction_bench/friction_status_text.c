@@ -147,10 +147,10 @@ static void PrintRemote(TextConsole_s *console, const FrictionRemoteBenchStatus_
     }
     TextConsolePrint(console, "[遥控] %s；S1=%u，S2=%u；摇杆不控制摩擦轮。",
                      online ? "在线，数据有效" : "数据不可用，请查连接或原始报告", rc->remote.input.s1, rc->remote.input.s2);
-    static const char *const groups[] = {"停止", "低速组", "高速组"};
+    static const char *const groups[] = {"停止", "低速组", "高速组", "起转组"};
     unsigned group = rc->remote.group;
     TextConsolePrint(console, "[档位] %s / %u档；开关选择%ld RPM，生成目标%ld RPM。",
-                     group < 3U ? groups[group] : "无效组", rc->remote.gear,
+                     group < 4U ? groups[group] : "无效组", rc->remote.gear,
                      Rounded(rc->remote.selected_rpm), Rounded(rc->remote.target_rpm));
     TextConsolePrint(console, "[提示] 档位选择不等于已运行；只有当前来源为遥控时才控制电机。");
     TextConsolePrint(console, "[解锁] %s；串口错误%lu次，接收溢出%lu次（均为累计）。",

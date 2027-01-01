@@ -1194,7 +1194,7 @@ void HardwareHealthReport(TextConsole_s *console, uint32_t now_ms)
         {
             (void)snprintf(ff, sizeof(ff), "%s", "等待解锁");
         }
-        TextConsolePrint(console, "[解锁]  摩擦轮%s；S1拨到最上(停止位)保持一下即可解锁", ff);
+        TextConsolePrint(console, "[解锁]  摩擦轮%s；S1和S2均拨到最下(停止位)保持一下即可解锁", ff);
     }
 
     if (err_count > 0U || warn_count > 0U)

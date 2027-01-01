@@ -3,9 +3,11 @@
 #include "friction.h"
 #include "friction_debug.h"
 #include "friction_config.h"
+#include "friction_guard.h"
 #include "friction_remote_bench.h"
 #include "feeder_bench.h"
 #include "gimbal_bench.h"
+#include "gimbal_bench_config.h"
 #include "vision_bench.h"
 #include "pitch_aim.h"
 #include "fire_telemetry.h"
@@ -28,6 +30,10 @@ static void MotorTask(void *argument)
     TickType_t wake = xTaskGetTickCount();
     bool have_hal_tick = false;
     uint32_t last_hal_ms = 0U;
+    static FrictionGuard_s friction_guard;
+    static uint32_t prev_guard_fault;
+    FrictionGuardInit(&friction_guard, HAL_GetTick());
+    prev_guard_fault = 0U;
     for (;;)
     {
         if (have_hal_tick)
@@ -38,10 +44,54 @@ static void MotorTask(void *argument)
             {
             }
         }
+        uint32_t tick_ms = HAL_GetTick();
         if (BENCH_FRICTION_ACTIVE)
         {
-            FrictionRemoteBenchPoll(HAL_GetTick());
+            FrictionRemoteBenchPoll(tick_ms);
+        }
+        if (BENCH_FRICTION_GIMBAL_ACTIVE)
+        {
+            GimbalBenchTask(tick_ms);
+            if (GIMBAL_BENCH_STOP_FRICTION_ON_FAULT &&
+                BENCH_FRICTION_ACTIVE &&
+                !GimbalBenchAxesHealthy(tick_ms))
+            {
+                Friction_Telemetry_s ft;
+                FrictionGetTelemetry(&ft);
+                if (ft.command_source != FRICTION_SOURCE_NONE ||
+                    ft.pending_mask_now != 0U ||
+                    ft.status.enabled_mask != 0U)
+                {
+                    FrictionDisable();
+                }
+            }
+        }
+        else if (BENCH_FRICTION_PITCH_ACTIVE)
+        {
+            PitchAimTask();
+        }
+        if (BENCH_FRICTION_ACTIVE)
+        {
             FrictionTask();
+            Friction_Telemetry_s ft;
+            FrictionGetTelemetry(&ft);
+            uint8_t bad_wheel = 0U;
+            uint32_t guard_fault = FrictionGuardStep(&friction_guard, &ft.status, ft.output, tick_ms, &bad_wheel);
+            if (guard_fault != 0U)
+            {
+                if (ft.command_source != FRICTION_SOURCE_NONE ||
+                    ft.pending_mask_now != 0U ||
+                    ft.status.enabled_mask != 0U)
+                {
+                    FrictionDisable();
+                }
+                if (guard_fault != prev_guard_fault)
+                {
+                    LOGWARNING("[friction_guard] trip=0x%lx wheel=F%u -> STOP",
+                               (unsigned long)guard_fault, (unsigned)bad_wheel);
+                }
+            }
+            prev_guard_fault = guard_fault;
         }
         if (BENCH_FEEDER_ACTIVE)
         {
@@ -49,20 +99,12 @@ static void MotorTask(void *argument)
         }
         if (BENCH_VISION_ACTIVE)
         {
-            VisionBenchStep(HAL_GetTick());
+            VisionBenchStep(tick_ms);
         }
-        if (BENCH_FRICTION_GIMBAL_ACTIVE)
-        {
-            GimbalBenchTask(HAL_GetTick());
-        }
-        else if (BENCH_FRICTION_PITCH_ACTIVE)
-        {
-            PitchAimTask();
-        }
-        FireTelemetryStep(HAL_GetTick());
-        HardwareHealthStep(HAL_GetTick());
-        MotorTelemetryStep(HAL_GetTick());
-        last_hal_ms = HAL_GetTick();
+        FireTelemetryStep(tick_ms);
+        HardwareHealthStep(tick_ms);
+        MotorTelemetryStep(tick_ms);
+        last_hal_ms = tick_ms;
         have_hal_tick = true;
         /* Only the control task feeds IWDG: a stalled controller must reset. */
         HAL_IWDG_Refresh(&hiwdg1);

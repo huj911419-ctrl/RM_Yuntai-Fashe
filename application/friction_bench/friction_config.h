@@ -13,18 +13,21 @@
  * Loaded-shot muzzle-speed and sustained thermal validation remain.
  * These defaults do not enable motors or restore a previous speed command.
  */
+/* Balanced friction gains (2027-01-02 after F1 motor replacement):
+ * Kp=3.00, Ki=0.35 (raw/(deg/s)), current_limit=15500 for smooth idling
+ * and crisp loaded-shot recovery; thermal ceiling tightened to 60 C. */
 #ifndef FRICTION_MOTOR_CONFIGS
 #define FRICTION_MOTOR_CONFIGS { \
-    {.can_bus = 1, .id = 1, .direction = 1, .kp = 4.00f, .ki = 0.50f, .current_limit = 15500.0f}, \
-    {.can_bus = 1, .id = 2, .direction = 1, .kp = 4.00f, .ki = 0.50f, .current_limit = 15500.0f}, \
-    {.can_bus = 1, .id = 3, .direction = 1, .kp = 4.00f, .ki = 0.50f, .current_limit = 15500.0f}  \
+    {.can_bus = 1, .id = 1, .direction = 1, .kp = 3.00f, .ki = 0.35f, .current_limit = 15500.0f}, \
+    {.can_bus = 1, .id = 2, .direction = 1, .kp = 3.00f, .ki = 0.35f, .current_limit = 15500.0f}, \
+    {.can_bus = 1, .id = 3, .direction = 1, .kp = 3.00f, .ki = 0.35f, .current_limit = 15500.0f}  \
 }
 #endif
 
 #define FRICTION_CONTROL_CONFIG { \
     .max_rpm = 7500.0f, .ramp_rpm_s = 2000.0f, \
     .command_timeout_ms = 250U, .feedback_timeout_ms = 50U, \
-    .max_step_ms = 5U, .max_temperature_c = 70U \
+    .max_step_ms = 5U, .max_temperature_c = 60U \
 }
 
 #define FRICTION_PERIOD_MS 1U

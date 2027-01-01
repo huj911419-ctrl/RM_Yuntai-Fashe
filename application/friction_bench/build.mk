@@ -20,6 +20,7 @@ C_SOURCES += \
     application/parameters/friction_profile_service.c \
     application/friction_bench/friction.c \
     application/friction_bench/friction_control.c \
+    application/friction_bench/friction_guard.c \
     application/friction_bench/friction_monitor.c \
     application/friction_bench/friction_debug.c \
     application/friction_bench/friction_debug_port.c \

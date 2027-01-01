@@ -26,6 +26,7 @@ typedef struct
     bool installation_confirmed;
     bool output_enabled; /* Additional deployment gate; false means zero send calls. */
     bool full_pitch_sweep_mode; /* Use Pitch encoder continuously and bridge Yaw across +/-90 deg. */
+    bool yaw_use_encoder_feedback; /* Lock Yaw loop to motor encoder to eliminate 6-axis IMU drift. */
 } DualRuntimeConfig_s;
 typedef struct
 {
@@ -101,6 +102,8 @@ typedef struct
     double yaw_sweep_angle_rad;
     float yaw_sweep_prev_imu_rad;
     float yaw_sweep_prev_mech_rad;
+    double pitch_sweep_offset_rad;
+    bool pitch_sweep_offset_seeded;
     DualGimbalTrackTarget_s vision_world_target;
     bool vision_world_mode;
 #if defined(BENCH_ENABLE_YAW_POS_LOCK_TEST) && BENCH_ENABLE_YAW_POS_LOCK_TEST
@@ -144,6 +147,9 @@ void DualRuntimeSetWorldVisionTrack(DualRuntime_s *runtime, const DualGimbalTrac
 /** Configure a non-faulting software travel limit around a boot mechanical Yaw center. */
 void DualRuntimeSetYawSoftSpan(DualRuntime_s *runtime, bool enable,
                                double center_mech_rad, double half_span_rad);
+/** True only when IMU/control and every owned gimbal axis (Yaw + Pitch) are
+ *  fault-free, actively running, and have fresh motor feedback. */
+bool DualRuntimeAxesHealthy(const DualRuntimeStatus_s *status, uint32_t now_ms);
 #if defined(BENCH_ENABLE_YAW_POS_LOCK_TEST) && BENCH_ENABLE_YAW_POS_LOCK_TEST
 /** Firmware 2 test API: request HTDW-5036 internal 3 kHz 0x1D position hold. */
 void DualRuntimeSetYawPosLock(DualRuntime_s *runtime, bool enable);
